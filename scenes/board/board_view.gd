@@ -432,7 +432,7 @@ func _refresh_dependencies(animate_unlocks: bool) -> void:
 			view.key_badge_direction = key_directions[id]
 		if pending_count > 0:
 			view.is_locked = true
-		elif view.is_locked and animate_unlocks:
+		elif view.is_locked and animate_unlocks and not view.is_unlocking():
 			view.play_unlock(UNLOCK_DELAY_SECONDS)
 		elif not view.is_unlocking():
 			view.is_locked = false

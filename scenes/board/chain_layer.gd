@@ -2,6 +2,10 @@ class_name ChainLayer
 extends Node2D
 ## Draws the chains between locked arrows and the keys they wait for, as
 ## polished metal links alternating face-on and side-on like a real chain.
+##
+## Each chain is its own child node, so breaking one chain removes just that
+## node; the others keep their cached drawing. (Redrawing every link of every
+## chain after each release stalled phones for ~0.1 s on big boards.)
 
 ## Distance between link centres, in cells.
 const LINK_SPACING_CELLS := 0.13
@@ -11,33 +15,45 @@ const END_INSET_CELLS := 0.36
 
 var cell_size: float = 64.0:
 	set(value):
+		if is_equal_approx(value, cell_size):
+			return
 		cell_size = value
-		queue_redraw()
+		for chain: ChainSegment in _chains.values():
+			chain.cell_size = value
 
 ## Each entry is [lock_point, key_point] in this node's coordinates.
 var _segments: Array[PackedVector2Array] = []
+## One drawn chain per segment, keyed by its end points.
+var _chains: Dictionary[String, ChainSegment] = {}
 
 
 func set_segments(segments: Array[PackedVector2Array]) -> void:
 	_segments = segments
-	queue_redraw()
+	var wanted: Dictionary[String, PackedVector2Array] = {}
+	for segment: PackedVector2Array in segments:
+		wanted[_key(segment)] = segment
+	for key: String in _chains.keys():
+		if not wanted.has(key):
+			_chains[key].queue_free()
+			_chains.erase(key)
+	for key: String in wanted:
+		if not _chains.has(key):
+			var chain := ChainSegment.new()
+			chain.setup(wanted[key], cell_size)
+			add_child(chain)
+			_chains[key] = chain
 
 
 func clear() -> void:
-	_segments = []
-	queue_redraw()
+	set_segments([])
 
 
 func get_segment_count() -> int:
 	return _segments.size()
 
 
-func _draw() -> void:
-	for segment: PackedVector2Array in _segments:
-		var angle := segment[0].angle_to_point(segment[1])
-		var points := link_positions(segment[0], segment[1], cell_size)
-		for index: int in points.size():
-			draw_link(self, points[index], angle, index % 2 == 1, cell_size)
+static func _key(segment: PackedVector2Array) -> String:
+	return "%.1f,%.1f>%.1f,%.1f" % [segment[0].x, segment[0].y, segment[1].x, segment[1].y]
 
 
 ## Link centres along a chain from [param from] to [param to] (arrow centres).

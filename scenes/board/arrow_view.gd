@@ -38,7 +38,7 @@ var arrow_id: int = -1
 ## Light / mid / dark stops for a free arrow's metal (the arrow theme).
 var metal: PackedColorArray = ArrowTheme.colors_of(ArrowTheme.THEMES[0]):
 	set(value):
-		if value.size() == 3:
+		if value.size() == 3 and value != metal:
 			metal = value
 			queue_redraw()
 var direction: Arrow.Direction = Arrow.Direction.RIGHT
@@ -48,6 +48,11 @@ var is_exiting: bool = false
 ## play_unlock() to animate the change from locked to free.
 var is_locked: bool = false:
 	set(value):
+		# Unchanged values must not redraw: the board re-applies these to
+		# every arrow after each release, and redrawing all of them at once
+		# made releases stutter on phones.
+		if value == is_locked:
+			return
 		is_locked = value
 		_warmth = 0.0 if value else 1.0
 		_unlock_progress = 0.0
@@ -56,12 +61,16 @@ var is_locked: bool = false:
 ## How many keys it still waits for; 2 or more shows "×2".
 var lock_count: int = 0:
 	set(value):
+		if value == lock_count:
+			return
 		lock_count = value
 		queue_redraw()
 
 ## Other arrows wait for this one: shows the teal key ring.
 var is_key: bool = false:
 	set(value):
+		if value == is_key:
+			return
 		is_key = value
 		queue_redraw()
 
@@ -69,11 +78,15 @@ var is_key: bool = false:
 ## clears the level.
 var is_master: bool = false:
 	set(value):
+		if value == is_master:
+			return
 		is_master = value
 		queue_redraw()
 
 var cell_size: float = 64.0:
 	set(value):
+		if is_equal_approx(value, cell_size):
+			return
 		cell_size = value
 		queue_redraw()
 
@@ -81,10 +94,14 @@ var cell_size: float = 64.0:
 ## padlock and key ring sit on the chain ends. Zero means "use the default".
 var lock_badge_direction: Vector2 = Vector2.ZERO:
 	set(value):
+		if value.is_equal_approx(lock_badge_direction):
+			return
 		lock_badge_direction = value
 		queue_redraw()
 var key_badge_direction: Vector2 = Vector2.ZERO:
 	set(value):
+		if value.is_equal_approx(key_badge_direction):
+			return
 		key_badge_direction = value
 		queue_redraw()
 
@@ -127,6 +144,8 @@ var _unlock_progress: float = 0.0:
 ## Badges fade in after the level-start fly-in.
 var badge_alpha: float = 1.0:
 	set(value):
+		if is_equal_approx(value, badge_alpha):
+			return
 		badge_alpha = value
 		queue_redraw()
 

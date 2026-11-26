@@ -85,6 +85,7 @@ func _ready() -> void:
 	_hint_button.pressed.connect(use_hint)
 	_wrong_flash.color = Palette.CORAL
 	_wrong_flash.modulate.a = 0.0
+	_wrong_flash.visible = false
 	_wrong_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_wrong_flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_wrong_flash)
@@ -445,9 +446,12 @@ func _flash_wrong() -> void:
 	if _wrong_flash_tween != null and _wrong_flash_tween.is_valid():
 		_wrong_flash_tween.kill()
 	_wrong_flash.modulate.a = 0.0
+	_wrong_flash.visible = true
 	_wrong_flash_tween = create_tween()
 	_wrong_flash_tween.tween_property(_wrong_flash, "modulate:a", WRONG_FLASH_PEAK, WRONG_FLASH_SECONDS * 0.3).set_trans(Tween.TRANS_SINE)
 	_wrong_flash_tween.tween_property(_wrong_flash, "modulate:a", 0.0, WRONG_FLASH_SECONDS * 0.7).set_trans(Tween.TRANS_SINE)
+	# Off when idle: no full-screen layer to draw every frame.
+	_wrong_flash_tween.tween_callback(_wrong_flash.hide)
 
 
 func get_wrong_flash() -> ColorRect:
