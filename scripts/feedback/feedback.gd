@@ -3,7 +3,7 @@ extends Node
 ## Plays sound effects and vibration, respecting the player's settings.
 ## Created once by Main and handed to the screens that need it.
 
-enum Sound { EXIT, BLOCKED, CHAIN_BREAK, UNLOCK, LEVEL_COMPLETE, BUTTON, LEVEL_START, PRAISE, LINK_JOIN, SPLASH_RISE, CHAIN_SLIDE, LOCK_SNAP, TITLE_CHIME }
+enum Sound { EXIT, BLOCKED, CHAIN_BREAK, UNLOCK, LEVEL_COMPLETE, BUTTON, LEVEL_START, PRAISE, LINK_JOIN, SPLASH_RISE, CHAIN_SLIDE, LOCK_SNAP, TITLE_CHIME, SPINNER_TURN, ICE_CRACK, TWINS_RELEASE }
 
 const STREAMS: Dictionary[Sound, AudioStream] = {
 	Sound.EXIT: preload("res://assets/audio/exit.wav"),
@@ -19,11 +19,15 @@ const STREAMS: Dictionary[Sound, AudioStream] = {
 	Sound.CHAIN_SLIDE: preload("res://assets/audio/chain_slide.wav"),
 	Sound.LOCK_SNAP: preload("res://assets/audio/lock_snap.wav"),
 	Sound.TITLE_CHIME: preload("res://assets/audio/title_chime.wav"),
+	Sound.SPINNER_TURN: preload("res://assets/audio/spinner_turn.wav"),
+	Sound.ICE_CRACK: preload("res://assets/audio/ice_crack.wav"),
+	Sound.TWINS_RELEASE: preload("res://assets/audio/twins_release.wav"),
 }
 ## Sounds that repeat quickly get a small random pitch change each time so a
 ## run of taps doesn't sound mechanical.
 const PITCH_VARIATION: Dictionary[Sound, float] = {
 	Sound.CHAIN_BREAK: 0.04,
+	Sound.SPINNER_TURN: 0.05,
 }
 ## Enough voices for quick taps to overlap without cutting each other off.
 const VOICE_COUNT := 6

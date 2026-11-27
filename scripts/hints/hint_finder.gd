@@ -14,6 +14,9 @@ static func best_arrow(board: BoardState) -> int:
 	for arrow: Arrow in board.get_arrows():
 		if not board.can_exit(arrow.id):
 			continue
+		# A free spinner first: waiting can only turn it away again.
+		if arrow.spinner:
+			return arrow.id
 		var score := _frees(board, arrow)
 		if score > best_score:
 			best_score = score

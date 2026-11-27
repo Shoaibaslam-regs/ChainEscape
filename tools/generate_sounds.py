@@ -81,6 +81,87 @@ def band_noise(duration, low_hz, high_hz, rng):
     return out
 
 
+def make_lock_snap():
+    """Splash and "locked out" padlock: option D, chosen by the user. A soft
+    latch slide, then a sharp snap with a metallic ring and a low thump.
+    Kept exactly as first rendered (its own seed and peak normalising), so
+    re-running rebuilds the identical file."""
+    rng = random.Random("lock-options-2")
+    noise = [rng.uniform(-1, 1) for _ in range(RATE)]
+
+    def high_passed(index, amount=0.85):
+        return noise[index % RATE] - amount * noise[(index - 1) % RATE]
+
+    def snap_sample(t):
+        index = int(t * RATE)
+        value = 0.0
+        if t < 0.05:
+            value += high_passed(index) * 0.18 * math.sin(math.pi * t / 0.05)
+        dt = t - 0.055
+        if dt >= 0:
+            value += high_passed(index, 0.95) * envelope(dt, 0.0002, 0.006) * 0.9
+            value += (tone(3150, dt) * 0.5 + tone(4720, dt) * 0.35 + tone(6080, dt) * 0.2) * envelope(dt, 0.0005, 0.04) * 0.45
+            value += tone(180, dt) * envelope(dt, 0.002, 0.03) * 0.35
+        return value
+
+    count = int(0.35 * RATE)
+    fade = int(0.02 * RATE)
+    samples = [max(-1, min(1, snap_sample(i / RATE))) * min(1.0, (count - i) / fade) for i in range(count)]
+    peak = max(abs(v) for v in samples) or 1.0
+    scale = 0.85 / peak if peak > 0.85 else 1.0
+    OUT.mkdir(parents=True, exist_ok=True)
+    with wave.open(str(OUT / "lock_snap.wav"), "wb") as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(RATE)
+        out.writeframes(b"".join(struct.pack("<h", int(v * scale * 32767)) for v in samples))
+    print("wrote lock_snap")
+
+
+def make_special_arrow_sounds():
+    """Spinner turning (A: ratchet), ice thawing (A: crack and tinkle) and
+    twins leaving (B: double zing), as chosen by the user on 2026-11-27."""
+    # Spinner turning: three quick metal clicks, like a ratchet.
+    clicks = band_noise(0.2, 2500.0, 7000.0, random.Random(11))
+
+    def spinner_sample(t):
+        total = 0.0
+        for start in (0.0, 0.045, 0.09):
+            if t >= start:
+                local = t - start
+                total += clicks[int(t * RATE) % len(clicks)] * envelope(local, 0.001, 0.008) * 1.2
+                total += tone(2400 + start * 3000, local) * envelope(local, 0.001, 0.02) * 0.35
+        return total * 0.6
+    save("spinner_turn", render(0.2, spinner_sample), 0.6)
+
+    # Ice thawing: a sharp crack, then glassy tinkles as the ice falls away.
+    crack = band_noise(0.12, 1800.0, 9000.0, random.Random(23))
+    rng = random.Random(3)
+    tinkles = [(0.05 + i * 0.055 + rng.uniform(0, 0.02), rng.choice([2637, 3136, 3520, 4186, 3951])) for i in range(6)]
+
+    def ice_sample(t):
+        total = crack[int(t * RATE) % len(crack)] * envelope(t, 0.001, 0.025) * 1.4 if t < 0.12 else 0.0
+        for start, freq in tinkles:
+            if t >= start:
+                local = t - start
+                total += (tone(freq, local) + 0.3 * tone(freq * 2.01, local)) * envelope(local, 0.001, 0.07) * 0.28
+        return total * 0.6
+    save("ice_crack", render(0.6, ice_sample), 0.6)
+
+    # Twins leaving: two quick plucked zings a hair apart.
+    zing_low = pluck(1046.5, 0.6, 0.996, random.Random(2))
+    zing_high = pluck(1568.0, 0.6, 0.996, random.Random(9))
+
+    def twins_sample(t):
+        index = int(t * RATE)
+        total = zing_low[index] * envelope(t, 0.001, 0.25) if index < len(zing_low) else 0.0
+        late = int((t - 0.035) * RATE)
+        if t >= 0.035 and late < len(zing_high):
+            total += zing_high[late] * envelope(t - 0.035, 0.001, 0.25)
+        return total * 0.45
+    save("twins_release", render(0.6, twins_sample), 0.6)
+
+
 def main():
     noise = random.Random(7)
 
@@ -158,9 +239,7 @@ def main():
         return value
     save("chain_slide", render(0.3, chain_slide_sample), 0.32)
 
-    # Splash padlock snap: NOT generated here. assets/audio/lock_snap.wav is
-    # option "D" (latch slide + bright snap), chosen by the user; its recipe
-    # lives with the previews (docs/audio_previews/lock_D_padlock_snap.wav).
+    make_lock_snap()
 
     # Splash: the title appears. A warm, quiet D-major chime (D5 F#5 A5),
     # notes rolled gently one after another.
@@ -207,6 +286,8 @@ def main():
                 total += (tone(freq, local) + 0.25 * tone(freq * 2, local)) * envelope(local, 0.005, 0.35)
         return total * 0.28
     save("level_complete", render(1.0, complete_sample), 0.6)
+
+    make_special_arrow_sounds()
 
     # Button: a tiny tick.
     def button_sample(t):

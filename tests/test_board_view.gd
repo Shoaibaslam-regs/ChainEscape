@@ -203,7 +203,8 @@ func test_intro_finishes_on_its_own() -> void:
 	var finished := [false]
 	_view.intro_finished.connect(func() -> void: finished[0] = true)
 	_view.play_intro()
-	await wait_seconds(BoardView.INTRO_STAGGER_SECONDS + BoardView.INTRO_FLIGHT_SECONDS + BoardView.INTRO_BADGES_SECONDS + 0.2)
+	check(_view.get_intro_seconds() < 3.0, "the level start stays short (%.1f s)" % _view.get_intro_seconds())
+	await wait_seconds(_view.get_intro_seconds() + 0.2)
 	check(finished[0] and not _view.is_intro_playing(), "intro completes")
 	check_eq(_view.get_arrow_view(_free_id).position, _view.cell_to_local(Vector2i(2, 1)), "arrow in its cell")
 	await _teardown()
@@ -308,4 +309,30 @@ func test_tap_blocked_by_chain_flashes_its_key() -> void:
 	if blocked.size() == 1:
 		check_eq(blocked[0], [runner, key], "the chain's key arrow is shown as the cause")
 	check(_view.is_marked_wrong(runner), "and the arrow turns red")
+	await _teardown()
+
+
+func test_special_arrows_signal_for_sounds() -> void:
+	var board := BoardState.new(Vector2i(5, 3))
+	var spinner := board.add_arrow(Vector2i(2, 1), Arrow.Direction.LEFT)
+	var cold := board.add_arrow(Vector2i(0, 2), Arrow.Direction.DOWN)
+	var first := board.add_arrow(Vector2i(4, 0), Arrow.Direction.UP)
+	var twin_a := board.add_arrow(Vector2i(4, 2), Arrow.Direction.DOWN)
+	var twin_b := board.add_arrow(Vector2i(3, 2), Arrow.Direction.DOWN)
+	board.set_spinner(spinner)
+	board.set_frozen(cold, 1)
+	board.set_twins(twin_a, twin_b)
+	await _setup(board)
+	var turns := [0]
+	var thawed: Array[Arrow] = []
+	var pairs := [0]
+	_view.spinners_turned.connect(func() -> void: turns[0] += 1)
+	_view.ice_thawed.connect(func(arrow: Arrow) -> void: thawed.append(arrow))
+	_view.twins_released.connect(func(_a: Arrow, _b: Arrow) -> void: pairs[0] += 1)
+	_view.tap_at(_view.cell_to_local(Vector2i(4, 0)))
+	check_eq(turns[0], 1, "a release turns the spinner (one sound)")
+	check_eq(thawed.size(), 1, "and thaws the arrow frozen for one release")
+	_view.tap_at(_view.cell_to_local(Vector2i(4, 2)))
+	check_eq(pairs[0], 1, "twins leave together (one sound)")
+	check_eq(turns[0], 2, "and the spinner turns again")
 	await _teardown()

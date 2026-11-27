@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b77ya2hjpbsph"
-path="res://.godot/imported/hourglass.svg-3d5e07873e667341609a52081074cebe.ctex"
+uid="uid://0bssakk0btkb"
+path="res://.godot/imported/spinners.svg-867925be9341b29bfebb60fe4a59bf18.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/avatars/hourglass.svg"
-dest_files=["res://.godot/imported/hourglass.svg-3d5e07873e667341609a52081074cebe.ctex"]
+source_file="res://assets/icons/twists/spinners.svg"
+dest_files=["res://.godot/imported/spinners.svg-867925be9341b29bfebb60fe4a59bf18.ctex"]
 
 [params]
 

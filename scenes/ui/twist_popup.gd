@@ -15,6 +15,9 @@ const ICONS: Dictionary[String, Texture2D] = {
 	LevelData.TWIST_HIDDEN_LINKS: preload("res://assets/icons/twists/hidden_links.svg"),
 	LevelData.TWIST_BLACK_HOLES: preload("res://assets/icons/twists/black_holes.svg"),
 	LevelData.TWIST_MIRRORS: preload("res://assets/icons/twists/mirrors.svg"),
+	LevelData.TWIST_SPINNERS: preload("res://assets/icons/twists/spinners.svg"),
+	LevelData.TWIST_FROZEN: preload("res://assets/icons/twists/frozen.svg"),
+	LevelData.TWIST_TWINS: preload("res://assets/icons/twists/twins.svg"),
 }
 const MASTER_ICON := preload("res://assets/icons/twists/master.svg")
 const MASTER_NAME := "Master arrow"
@@ -31,6 +34,7 @@ var _plus := Label.new()
 var _ray_angle: float = 0.0
 var _rays_alpha: float = 0.0
 var _idle: Array[Tween] = []
+var _shine: ShineSweep
 
 @onready var _card: PanelContainer = %Card
 @onready var _overline: Label = %Overline
@@ -43,7 +47,8 @@ func _ready() -> void:
 	hide()
 	set_process(false)
 	_got_it_button.pressed.connect(_on_got_it)
-	_card.add_theme_stylebox_override("panel", _card_style())
+	_card.add_theme_stylebox_override("panel", PopupStyle.card_box(Palette.KEY))
+	_shine = PopupStyle.add_shine(_got_it_button)
 	# The stage sits between the overline and the name.
 	_stage.custom_minimum_size = Vector2(0, STAGE_HEIGHT)
 	_stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -70,7 +75,9 @@ static func is_needed(level: LevelData) -> bool:
 	return not level.new_twist.is_empty() or level.is_first_merge or level.is_first_master
 
 
-func open(level: LevelData) -> void:
+## [param unseen]: twists on this level the player has never been shown
+## (e.g. they skipped the level where it was introduced); explained here.
+func open(level: LevelData, unseen: PackedStringArray = PackedStringArray()) -> void:
 	for child: Node in _entries.get_children():
 		child.queue_free()
 	for icon: TextureRect in _icons:
@@ -87,6 +94,13 @@ func open(level: LevelData) -> void:
 		_title.text = "TWO AT ONCE"
 		for twist: String in level.twists:
 			shown.append([ICONS.get(twist), LevelData.TWIST_NAMES.get(twist, twist), LevelData.TWIST_DESCRIPTIONS.get(twist, "")])
+	elif not unseen.is_empty():
+		_overline.text = "NEW TWIST" if unseen.size() == 1 else "NEW TWISTS"
+		_title.text = String(LevelData.TWIST_NAMES.get(unseen[0], unseen[0])).to_upper() if unseen.size() == 1 else "TWO AT ONCE"
+		for twist: String in unseen:
+			shown.append([ICONS.get(twist), LevelData.TWIST_NAMES.get(twist, twist), LevelData.TWIST_DESCRIPTIONS.get(twist, "")])
+		if level.is_first_master:
+			shown.append([MASTER_ICON, MASTER_NAME, MASTER_DESCRIPTION])
 	else:
 		_overline.text = "NEW"
 		_title.text = "MASTER ARROW"
@@ -105,15 +119,9 @@ func open(level: LevelData) -> void:
 		# The name is the title for one twist; with two, each line names its twist once.
 		_entries.add_child(_make_description(entry[2], entry[1] if shown.size() > 1 else ""))
 	_plus.visible = _icons.size() > 1
-	show()
 	set_process(true)
-	modulate.a = 0.0
-	_card.pivot_offset = _card.size * 0.5
-	_card.scale = Vector2.ONE * 0.9
 	_layout_stage()
-	var tween := create_tween().set_parallel()
-	tween.tween_property(self, "modulate:a", 1.0, 0.22)
-	tween.tween_property(_card, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	var tween := PopupStyle.play_open(self, _card, _overline.get_parent() as Container, null, _shine)
 	# The twist pops in, a beat after the card.
 	_rays_alpha = 0.0
 	tween.tween_property(self, "_rays_alpha", 1.0, 0.6).set_delay(0.15)
@@ -133,6 +141,7 @@ func open(level: LevelData) -> void:
 
 
 func close() -> void:
+	PopupStyle.stop(null, _shine)
 	_stop_idle()
 	set_process(false)
 	hide()
@@ -243,19 +252,3 @@ func _draw_stage() -> void:
 		_stage.draw_polygon(PackedVector2Array([center, center + Vector2.from_angle(a) * radius, center + Vector2.from_angle(b) * radius]), PackedColorArray([color, clear, clear]))
 	for ring: int in 5:
 		_stage.draw_circle(center, radius * (0.55 - ring * 0.08), Color(Palette.GOLD, 0.035 * _rays_alpha), true, -1.0, true)
-
-
-static func _card_style() -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = Palette.SURFACE
-	box.border_color = Palette.GOLD
-	box.set_border_width_all(3)
-	box.set_corner_radius_all(44)
-	box.content_margin_left = 44
-	box.content_margin_right = 44
-	box.content_margin_top = 44
-	box.content_margin_bottom = 44
-	box.shadow_color = Color(Palette.GOLD, 0.18)
-	box.shadow_size = 28
-	box.anti_aliasing = true
-	return box

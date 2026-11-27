@@ -29,3 +29,16 @@ credits is a kind gesture.
 **2026-11-26:** the game now ships November Snow as `assets/audio/music_november_snow.ogg`
 (Ogg Vorbis, about 110 kbps, 4.7 MB), re-encoded from the original 320 kbps MP3 (14 MB,
 still in git history) to make the app smaller. Same track, same CC0 licence.
+
+# What ships in the game (checked 2026-11-27)
+
+| File | Source | Licence |
+|------|--------|---------|
+| `assets/audio/music_november_snow.ogg` | "November Snow" by cynicmusic, OpenGameArt | CC0 |
+| `assets/audio/exit.wav` | "swish-9", Swishes Sound Pack, OpenGameArt | CC0 |
+| every other `assets/audio/*.wav` | synthesised for this game by `tools/generate_sounds.py` (re-running it rebuilds each file byte for byte, `lock_snap.wav` included) | original |
+| `assets/fonts/Cairo-Variable.ttf` | Cairo, Google Fonts (`OFL.txt` alongside) | SIL Open Font License 1.1 |
+
+Credits are not required for CC0 but are shown anyway at the bottom of Settings.
+Keep screenshots of the two OpenGameArt pages showing CC0, as proof of the
+licence at the time of download.

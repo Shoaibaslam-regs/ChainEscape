@@ -202,3 +202,33 @@ func test_hint_finder_picks_the_most_useful_free_arrow() -> void:
 	board.add_dependency(lock, key)
 	board.add_arrow(Vector2i(0, 2), Arrow.Direction.RIGHT)
 	check_eq(HintFinder.best_arrow(board), key, "the arrow that frees the most")
+
+
+func test_seen_twists_are_remembered() -> void:
+	var path := temp_save_path("seen_twists")
+	var store := ProgressStore.new(path)
+	store.load_progress()
+	check(not store.has_seen_twist(LevelData.TWIST_SPINNERS), "nothing seen at first")
+	store.mark_twists_seen(PackedStringArray([LevelData.TWIST_SPINNERS]))
+	var again := ProgressStore.new(path)
+	again.load_progress()
+	check(again.has_seen_twist(LevelData.TWIST_SPINNERS), "seen twists are saved")
+	again.reset()
+	check(not again.has_seen_twist(LevelData.TWIST_SPINNERS), "reset forgets them")
+	remove_file(path)
+
+
+func test_old_saves_count_passed_debuts_as_seen() -> void:
+	var path := temp_save_path("seen_legacy")
+	var file := ConfigFile.new()
+	file.set_value(ProgressStore.SECTION, ProgressStore.KEY_VERSION, ProgressStore.FORMAT_VERSION)
+	file.set_value(ProgressStore.SECTION, ProgressStore.KEY_HIGHEST_COMPLETED, 133)
+	file.save(path)
+	var store := ProgressStore.new(path)
+	store.load_progress()
+	check(store.has_seen_twist(LevelData.TWIST_WALLS), "walls were explained back at level 49")
+	check(store.has_seen_twist(LevelData.TWIST_BLACK_HOLES), "black holes were explained at the old level 121")
+	check(not store.has_seen_twist(LevelData.TWIST_MIRRORS), "mirrors (old debut 147) not reached yet")
+	check(not store.has_seen_twist(LevelData.TWIST_SPINNERS), "the new special arrows were never explained")
+	check(not store.has_seen_twist(LevelData.TWIST_FROZEN), "frozen arrows neither")
+	remove_file(path)

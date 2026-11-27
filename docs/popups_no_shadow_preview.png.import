@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://d0rp3vshueewr"
-path="res://.godot/imported/arrow.svg-467ea67028a5c5f1bb51d67c1e38c16c.ctex"
+uid="uid://blon6sw3sqx4s"
+path="res://.godot/imported/popups_no_shadow_preview.png-33cb818a72b70e53c2697f9325b7b49b.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/avatars/arrow.svg"
-dest_files=["res://.godot/imported/arrow.svg-467ea67028a5c5f1bb51d67c1e38c16c.ctex"]
+source_file="res://docs/popups_no_shadow_preview.png"
+dest_files=["res://.godot/imported/popups_no_shadow_preview.png-33cb818a72b70e53c2697f9325b7b49b.ctex"]
 
 [params]
 
@@ -38,6 +38,3 @@ process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
 detect_3d/compress_to=1
-svg/scale=1.0
-editor/scale_with_editor_scale=false
-editor/convert_colors_with_editor_theme=false

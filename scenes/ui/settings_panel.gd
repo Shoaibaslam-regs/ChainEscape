@@ -22,6 +22,24 @@ var _swatches: Array[ThemeSwatch] = []
 @onready var _theme_caption: Label = %ThemeCaption
 
 
+## Credits for what the game uses from others (all free for any use; see
+## docs/audio_previews/MUSIC_SOURCES.md). Everything else is made for the game.
+const CREDITS := "Music: \"November Snow\" by cynicmusic · Whoosh: Swishes Sound Pack · both CC0, OpenGameArt · Font: Cairo (OFL)"
+
+
+func _add_credits() -> void:
+	# Shares the version line's block (one quiet footer, no extra row).
+	_version_label.text += "\n" + CREDITS
+	_version_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_version_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_version_label.add_theme_font_size_override("font_size", 16)
+	_version_label.add_theme_constant_override("line_spacing", -2)
+
+
+func get_credits_text() -> String:
+	return CREDITS
+
+
 func _ready() -> void:
 	%BackButton.pressed.connect(close)
 	_sound_toggle.toggled.connect(_on_toggle.bind("sound_enabled"))
@@ -33,6 +51,7 @@ func _ready() -> void:
 	%ConfirmResetButton.pressed.connect(_on_reset_confirmed)
 	var version: String = ProjectSettings.get_setting("application/config/version", "")
 	_version_label.text = "Chain Escape · version %s" % version
+	_add_credits()
 	for theme: Dictionary in ArrowTheme.THEMES:
 		var swatch := ThemeSwatch.new()
 		swatch.theme_id = theme["id"]

@@ -310,3 +310,72 @@ func test_hidden_chains_do_not_block() -> void:
 	var runner := board.add_arrow(Vector2i(0, 1), Arrow.Direction.RIGHT)
 	board.chains_block = false
 	check(board.can_exit(runner), "invisible chains (hidden links) never block")
+
+
+func test_spinner_turns_with_each_release_and_when_tapped() -> void:
+	var board := BoardState.new(Vector2i(4, 1))
+	var spinner := board.add_arrow(Vector2i(1, 0), Arrow.Direction.UP)
+	var other := board.add_arrow(Vector2i(3, 0), Arrow.Direction.RIGHT)
+	check(board.set_spinner(spinner), "spinner set")
+	check(board.can_exit(spinner), "pointing up off a 1-row board: free")
+	check(board.try_exit(other), "another arrow leaves")
+	check_eq(board.get_arrow(spinner).direction, Arrow.Direction.RIGHT, "the spinner turned a quarter clockwise")
+	check(board.turn_spinner(spinner), "tapping turns it too")
+	check_eq(board.get_arrow(spinner).direction, Arrow.Direction.DOWN, "another quarter")
+
+
+func test_spinner_path_follows_its_direction() -> void:
+	var board := BoardState.new(Vector2i(3, 3))
+	var spinner := board.add_arrow(Vector2i(1, 1), Arrow.Direction.RIGHT)
+	board.add_arrow(Vector2i(2, 1), Arrow.Direction.UP)
+	board.set_spinner(spinner)
+	check(not board.can_exit(spinner), "blocked to the right")
+	board.turn_spinner(spinner)
+	check(board.can_exit(spinner), "free once it points down")
+
+
+func test_frozen_arrow_thaws_after_enough_releases() -> void:
+	var board := BoardState.new(Vector2i(5, 1))
+	var cold := board.add_arrow(Vector2i(0, 0), Arrow.Direction.UP)
+	var first := board.add_arrow(Vector2i(2, 0), Arrow.Direction.UP)
+	var second := board.add_arrow(Vector2i(4, 0), Arrow.Direction.UP)
+	check(board.set_frozen(cold, 2), "frozen for 2")
+	check(not board.can_exit(cold), "frozen arrows can't leave")
+	check_eq(board.thaw_remaining(cold), 2, "two to go")
+	board.try_exit(first)
+	check_eq(board.thaw_remaining(cold), 1, "one to go")
+	board.try_exit(second)
+	check(board.can_exit(cold), "thawed")
+
+
+func test_twins_leave_together_and_need_both_paths() -> void:
+	var board := BoardState.new(Vector2i(3, 3))
+	var left := board.add_arrow(Vector2i(0, 1), Arrow.Direction.UP)
+	var right := board.add_arrow(Vector2i(2, 1), Arrow.Direction.UP)
+	var blocker := board.add_arrow(Vector2i(2, 0), Arrow.Direction.RIGHT)
+	check(board.set_twins(left, right), "paired")
+	check(not board.can_exit(left), "the twin's path is blocked, so neither can go")
+	board.try_exit(blocker)
+	check(board.can_exit(left), "both paths clear")
+	check(board.try_exit(left), "release one")
+	check(board.is_cleared(), "both left together")
+
+
+func test_twins_ignore_each_other_as_obstacles() -> void:
+	var board := BoardState.new(Vector2i(3, 1))
+	var back := board.add_arrow(Vector2i(0, 0), Arrow.Direction.RIGHT)
+	var front := board.add_arrow(Vector2i(1, 0), Arrow.Direction.RIGHT)
+	board.set_twins(back, front)
+	check(board.can_exit(back), "the twin in front doesn't block (they leave together)")
+
+
+func test_solver_handles_special_arrows() -> void:
+	var board := BoardState.new(Vector2i(4, 1))
+	var spinner := board.add_arrow(Vector2i(1, 0), Arrow.Direction.LEFT)
+	board.add_arrow(Vector2i(0, 0), Arrow.Direction.UP)
+	board.add_arrow(Vector2i(3, 0), Arrow.Direction.UP)
+	board.set_spinner(spinner)
+	check(BoardSolver.is_solvable(board.duplicate_state()), "solvable")
+	var order := BoardSolver.solve_sequence(board)
+	check_eq(order.size(), 3, "three releases")
+	check_eq(board.arrow_count(), 3, "solving does not change the board")

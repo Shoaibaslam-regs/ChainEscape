@@ -108,8 +108,7 @@ func show_home() -> void:
 	screen.set_weekly_progress(_weekly.solved_count(week), WeeklyChallenge.PUZZLES, WeeklyChallenge.days_left(get_today()))
 	screen.weekly_requested.connect(show_weekly)
 	screen.set_rewards(_achievements)
-	var points := _progress.get_points()
-	screen.set_profile(_profile.player_name, ProfileItems.resolve(ProfileItems.AVATARS, _profile.avatar_id, points, _achievements)["id"], ProfileItems.resolve(ProfileItems.FRAMES, _profile.frame_id, points, _achievements)["id"])
+	screen.set_profile(_profile.player_name)
 	screen.profile_requested.connect(show_profile)
 	screen.play_requested.connect(show_game)
 	screen.settings_requested.connect(open_settings)
@@ -130,7 +129,7 @@ func show_achievements() -> void:
 	screen.back_requested.connect(show_profile)
 
 
-## Name, avatar, frame, Achievements and social login.
+## Name, rank, Achievements and social login.
 func show_profile() -> void:
 	var screen := _show_screen(profile_screen_scene) as ProfileScreen
 	if screen == null:

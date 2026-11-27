@@ -9,6 +9,13 @@ extends RefCounted
 ## on from their paired white hole (see PathTracer); a path that loops
 ## forever counts as walled in. If a master arrow is set, its exit releases
 ## every remaining arrow at once (the level is complete).
+##
+## Special arrows:
+##   spinner  turns a quarter clockwise each time an arrow leaves (and when
+##            tapped while blocked), so its path changes as the board empties.
+##   frozen   cannot leave until [member Arrow.thaw] arrows have left.
+##   twins    leave together: both must be free at once (each ignores the
+##            other as an obstacle); releasing one releases both.
 
 var size: Vector2i:
 	get:
@@ -25,6 +32,9 @@ var _mirrors: Dictionary = {}
 var _portals: Dictionary = {}
 var _white_holes: Dictionary[Vector2i, bool] = {}
 var _master_id: int = -1
+## Arrows that have left so far (frozen arrows thaw by this count).
+var _left_count: int = 0
+var _spinner_ids: Array[int] = []
 ## Chains are barriers: an arrow cannot fly through a chain that is still on
 ## the board (it breaks when its key arrow leaves). Off on hidden-links
 ## levels, where the chains cannot be seen.
@@ -142,6 +152,89 @@ func set_master(id: int) -> bool:
 	return true
 
 
+## Makes [param id] a spinner (it starts pointing in its current direction).
+func set_spinner(id: int) -> bool:
+	var arrow := get_arrow(id)
+	if arrow == null or arrow.spinner or is_master(id):
+		return false
+	arrow.spinner = true
+	_spinner_ids.append(id)
+	return true
+
+
+## Freezes [param id] until [param thaw] arrows have left.
+func set_frozen(id: int, thaw: int) -> bool:
+	var arrow := get_arrow(id)
+	if arrow == null or thaw <= 0 or is_master(id):
+		return false
+	arrow.thaw = thaw
+	return true
+
+
+## Pairs two arrows as twins. They must not wait on each other.
+func set_twins(first_id: int, second_id: int) -> bool:
+	var first := get_arrow(first_id)
+	var second := get_arrow(second_id)
+	if first == null or second == null or first_id == second_id:
+		return false
+	if first.twin >= 0 or second.twin >= 0 or is_master(first_id) or is_master(second_id):
+		return false
+	if _depends_on(first_id, second_id) or _depends_on(second_id, first_id):
+		return false
+	first.twin = second_id
+	second.twin = first_id
+	return true
+
+
+func is_spinner(id: int) -> bool:
+	var arrow := get_arrow(id)
+	return arrow != null and arrow.spinner
+
+
+## True while the arrow is still frozen.
+func is_frozen(id: int) -> bool:
+	var arrow := get_arrow(id)
+	return arrow != null and arrow.thaw > _left_count
+
+
+## Arrows that still have to leave before [param id] thaws (0 when free of ice).
+func thaw_remaining(id: int) -> int:
+	var arrow := get_arrow(id)
+	return maxi(arrow.thaw - _left_count, 0) if arrow != null else 0
+
+
+## The twin still on the board, or null.
+func get_twin(id: int) -> Arrow:
+	var arrow := get_arrow(id)
+	return get_arrow(arrow.twin) if arrow != null and arrow.twin >= 0 else null
+
+
+func left_count() -> int:
+	return _left_count
+
+
+func has_specials() -> bool:
+	for arrow: Arrow in _arrows_by_id.values():
+		if arrow.spinner or arrow.thaw > 0 or arrow.twin >= 0:
+			return true
+	return false
+
+
+## Turns a spinner a quarter clockwise (tapping it while it is blocked).
+func turn_spinner(id: int) -> bool:
+	if not is_spinner(id):
+		return false
+	_rotate(get_arrow(id), 1)
+	return true
+
+
+func _rotate(arrow: Arrow, steps: int) -> void:
+	arrow.direction = Arrow.clockwise(arrow.direction, steps)
+	_trace_cache.erase(arrow.id)
+	_path_cache.erase(arrow.id)
+	_walled_cache.erase(arrow.id)
+
+
 func get_master_id() -> int:
 	return _master_id
 
@@ -210,6 +303,7 @@ func get_exit_path(id: int) -> Array[Vector2i]:
 
 
 ## The nearest arrow standing in this arrow's exit path, or null if clear.
+## A twin never blocks its twin (they leave together).
 func find_blocker(id: int) -> Arrow:
 	var arrow := get_arrow(id)
 	if arrow == null:
@@ -217,7 +311,7 @@ func find_blocker(id: int) -> Arrow:
 	get_exit_path(id)
 	for cell: Vector2i in _path_cache[id]:
 		var other := get_arrow_at(cell)
-		if other != null and other.id != id:
+		if other != null and other.id != id and other.id != arrow.twin:
 			return other
 	return null
 
@@ -257,9 +351,16 @@ func is_walled_in(id: int) -> bool:
 
 
 func can_exit(id: int) -> bool:
+	if not _can_leave_alone(id):
+		return false
+	var twin := get_twin(id)
+	return twin == null or _can_leave_alone(twin.id)
+
+
+func _can_leave_alone(id: int) -> bool:
 	# Cheapest checks first.
-	return _arrows_by_id.has(id) and not is_locked(id) and not is_walled_in(id) and find_blocker(id) == null \
-		and find_blocking_link(id) == NO_LINK
+	return _arrows_by_id.has(id) and not is_locked(id) and not is_frozen(id) and not is_walled_in(id) \
+		and find_blocker(id) == null and find_blocking_link(id) == NO_LINK
 
 
 ## Chains still on the board, as (lock cell, key cell) pairs: a lock arrow's
@@ -297,6 +398,8 @@ func find_blocking_link(id: int) -> Vector4i:
 	var chains := get_active_chains()
 	if chains.is_empty():
 		return NO_LINK
+	var twin := get_twin(id)
+	var twin_cell := twin.cell if twin != null else LevelData.NO_CELL
 	# The flight path as straight segments between neighbouring cell centres
 	# (a black-hole jump is not a segment: the arrow is not on the board there).
 	var points: Array[Vector2i] = [arrow.cell]
@@ -309,7 +412,7 @@ func find_blocking_link(id: int) -> Vector4i:
 		for chain: Vector4i in chains:
 			var lock_cell := Vector2i(chain.x, chain.y)
 			var key_cell := Vector2i(chain.z, chain.w)
-			if lock_cell == arrow.cell or key_cell == arrow.cell:
+			if lock_cell == arrow.cell or key_cell == arrow.cell or lock_cell == twin_cell or key_cell == twin_cell:
 				continue
 			if _segment_near_chain(Vector2(a), Vector2(b), Vector2(lock_cell), Vector2(key_cell)):
 				return chain
@@ -327,7 +430,8 @@ static func _segment_near_chain(a: Vector2, b: Vector2, c: Vector2, d: Vector2) 
 
 
 ## Removes the arrow if it is unlocked and its path is clear. Removing the
-## master arrow removes every arrow (all escape with it).
+## master arrow removes every arrow (all escape with it); a twin takes its
+## twin along. Spinners still on the board then turn once per arrow gone.
 ## Returns whether it exited. Arrows that required it become free of
 ## that requirement automatically, since pending requirements are
 ## computed from the arrows still on the board.
@@ -339,10 +443,44 @@ func try_exit(id: int) -> bool:
 		_arrows_by_id.clear()
 		_arrow_id_by_cell.clear()
 		return true
-	var arrow: Arrow = _arrows_by_id[id]
-	_arrows_by_id.erase(id)
-	_arrow_id_by_cell.erase(arrow.cell)
+	var leaving: Array[Arrow] = [_arrows_by_id[id]]
+	var twin := get_twin(id)
+	if twin != null:
+		leaving.append(twin)
+	for arrow: Arrow in leaving:
+		_arrows_by_id.erase(arrow.id)
+		_arrow_id_by_cell.erase(arrow.cell)
+	_left_count += leaving.size()
+	for spinner_id: int in _spinner_ids:
+		var spinner := get_arrow(spinner_id)
+		if spinner != null:
+			_rotate(spinner, leaving.size())
 	return true
+
+
+## An independent copy in the current state (same arrow ids), for solvers.
+func duplicate_state() -> BoardState:
+	var copy := BoardState.new(_size)
+	copy._next_id = _next_id
+	copy._walls = _walls.duplicate()
+	copy._mirrors = _mirrors.duplicate()
+	copy._portals = _portals.duplicate()
+	copy._white_holes = _white_holes.duplicate()
+	copy._master_id = _master_id
+	copy._left_count = _left_count
+	copy.chains_block = chains_block
+	for arrow: Arrow in _arrows_by_id.values():
+		var twin := Arrow.new(arrow.id, arrow.cell, arrow.direction)
+		twin.requires = arrow.requires.duplicate()
+		twin.spinner = arrow.spinner
+		twin.thaw = arrow.thaw
+		twin.twin = arrow.twin
+		copy._arrows_by_id[arrow.id] = twin
+		copy._arrow_id_by_cell[arrow.cell] = arrow.id
+	for spinner_id: int in _spinner_ids:
+		if copy._arrows_by_id.has(spinner_id):
+			copy._spinner_ids.append(spinner_id)
+	return copy
 
 
 ## True if [param from_id] requires [param to_id], directly or transitively.

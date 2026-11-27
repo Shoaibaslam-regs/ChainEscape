@@ -161,6 +161,8 @@ static func generate_from_seed(seed_text: String, difficulty: float, twists: Pac
 			push_warning("LevelGenerator: %s has no suitable master arrow." % seed_text)
 		if hardness > 0.0:
 			tighten(best_level, hardness, rng)
+		if not with_master:
+			add_special_arrows(best_level, twists, rng)
 	return best_level
 
 
@@ -544,6 +546,194 @@ static func _directions_by_cell(level: LevelData) -> Dictionary[Vector2i, Arrow.
 
 
 ## Score penalty when a candidate fails to show a requested twist clearly.
+## How many of each special arrow a level with that twist gets.
+const SPINNER_COUNT := Vector2i(2, 3)
+const FROZEN_COUNT := Vector2i(2, 3)
+const TWIN_PAIRS := Vector2i(1, 2)
+## A frozen arrow thaws after this many arrows have left (range).
+const THAW_RANGE := Vector2i(3, 9)
+
+
+## Adds the special arrows asked for by [param twists] (spinners, frozen,
+## twins) to a finished level, keeping it solvable by construction:
+##   1. take a release order that clears the board (solver rounds, in order);
+##   2. frozen: an arrow free at the start is moved later in that order, to
+##      position N, and freezes until N arrows have left;
+##   3. twins: two arrows next to each other in the order are paired;
+##   4. spinners: an arrow's starting direction is turned back by its place
+##      in the order, so it points its own way exactly when its turn comes.
+## Every change is checked by replaying the whole order under the new rules
+## (and by the solver); a change that fails is undone.
+static func add_special_arrows(level: LevelData, twists: PackedStringArray, rng: RandomNumberGenerator) -> void:
+	var wanted := {}
+	for twist: String in LevelData.SPECIAL_ARROW_TWISTS:
+		if twists.has(twist):
+			wanted[twist] = true
+	if wanted.is_empty() or level.master_cell != LevelData.NO_CELL:
+		return
+	var order := _release_order(level, rng)
+	if order.is_empty():
+		return
+	var used := {}
+	if wanted.has(LevelData.TWIST_FROZEN):
+		_add_frozen(level, order, used, rng)
+	if wanted.has(LevelData.TWIST_TWINS):
+		_add_twins(level, order, used, rng)
+	if wanted.has(LevelData.TWIST_SPINNERS):
+		_add_spinners(level, order, used, rng)
+	if not _replay(level, order) or not BoardSolver.is_solvable(level.build_board()):
+		push_warning("LevelGenerator: special arrows dropped (replay failed).")
+		level.spinners.clear()
+		level.frozen.clear()
+		level.twins.clear()
+
+
+## Cells in a valid release order: solver rounds, shuffled within a round
+## (arrows free in the same round can leave in any order).
+static func _release_order(level: LevelData, rng: RandomNumberGenerator) -> Array[Vector2i]:
+	var board := level.build_board()
+	if board == null:
+		return []
+	var cells: Dictionary[int, Vector2i] = {}
+	for arrow: Arrow in board.get_arrows():
+		cells[arrow.id] = arrow.cell
+	var rounds := BoardSolver.exit_rounds(board)
+	if rounds.has(-1):
+		return []
+	var by_round: Dictionary[int, Array] = {}
+	for id: int in rounds:
+		if not by_round.has(rounds[id]):
+			by_round[rounds[id]] = []
+		by_round[rounds[id]].append(cells[id])
+	var order: Array[Vector2i] = []
+	var round_numbers := by_round.keys()
+	round_numbers.sort()
+	for round_number: int in round_numbers:
+		var group: Array = by_round[round_number]
+		group.sort()
+		for index: int in range(group.size() - 1, 0, -1):
+			var swap := rng.randi_range(0, index)
+			var held: Vector2i = group[index]
+			group[index] = group[swap]
+			group[swap] = held
+		for cell: Vector2i in group:
+			order.append(cell)
+	return order
+
+
+## Plays [param order] on the level's board under the full rules. True if
+## every release is allowed and the board ends empty.
+static func _replay(level: LevelData, order: Array[Vector2i]) -> bool:
+	var board := level.build_board()
+	if board == null:
+		return false
+	for cell: Vector2i in order:
+		var arrow := board.get_arrow_at(cell)
+		if arrow == null:
+			continue  # left with its twin
+		if not board.can_exit(arrow.id):
+			return false
+		board.try_exit(arrow.id)
+	return board.is_cleared()
+
+
+static func _add_frozen(level: LevelData, order: Array[Vector2i], used: Dictionary, rng: RandomNumberGenerator) -> void:
+	var board := level.build_board()
+	var count := rng.randi_range(FROZEN_COUNT.x, FROZEN_COUNT.y)
+	var candidates: Array[Vector2i] = []
+	for arrow: Arrow in board.get_arrows():
+		if board.can_exit(arrow.id):
+			candidates.append(arrow.cell)
+	candidates.sort()
+	for attempt: int in candidates.size():
+		if count <= 0 or order.size() < THAW_RANGE.x + 2:
+			return
+		var cell: Vector2i = candidates.pop_at(rng.randi_range(0, candidates.size() - 1))
+		if used.has(cell):
+			continue
+		var target := rng.randi_range(THAW_RANGE.x, mini(THAW_RANGE.y, order.size() - 1))
+		var old_index := order.find(cell)
+		order.remove_at(old_index)
+		order.insert(target, cell)
+		level.frozen.append(Vector3i(cell.x, cell.y, target))
+		if _replay(level, order):
+			used[cell] = true
+			count -= 1
+		else:
+			level.frozen.pop_back()
+			order.remove_at(target)
+			order.insert(old_index, cell)
+
+
+static func _add_twins(level: LevelData, order: Array[Vector2i], used: Dictionary, rng: RandomNumberGenerator) -> void:
+	var count := rng.randi_range(TWIN_PAIRS.x, TWIN_PAIRS.y)
+	var starts: Array[int] = []
+	for index: int in range(1, order.size() - 1):
+		starts.append(index)
+	while count > 0 and not starts.is_empty():
+		var index: int = starts.pop_at(rng.randi_range(0, starts.size() - 1))
+		var first := order[index]
+		var second := order[index + 1]
+		if used.has(first) or used.has(second) or _is_frozen_cell(level, first) or _is_frozen_cell(level, second):
+			continue
+		level.twins.append(Vector4i(first.x, first.y, second.x, second.y))
+		if level.build_board() != null and _replay(level, order):
+			used[first] = true
+			used[second] = true
+			count -= 1
+		else:
+			level.twins.pop_back()
+
+
+static func _add_spinners(level: LevelData, order: Array[Vector2i], used: Dictionary, rng: RandomNumberGenerator) -> void:
+	var count := rng.randi_range(SPINNER_COUNT.x, SPINNER_COUNT.y)
+	# Positions where the spinner must have turned at least once by its turn.
+	var positions: Array[int] = []
+	for index: int in range(2, order.size()):
+		if index % 4 != 0:
+			positions.append(index)
+	while count > 0 and not positions.is_empty():
+		var index: int = positions.pop_at(rng.randi_range(0, positions.size() - 1))
+		var cell := order[index]
+		if used.has(cell) or _is_frozen_cell(level, cell):
+			continue
+		# Arrows gone before its turn = its place in the order.
+		var symbol := _symbol_at(level, cell)
+		var direction: Arrow.Direction = LevelData.SYMBOLS[symbol]
+		_set_symbol(level, cell, LevelData.symbol_for(Arrow.clockwise(direction, -index)))
+		level.spinners.append(cell)
+		if _replay(level, order):
+			used[cell] = true
+			count -= 1
+		else:
+			level.spinners.pop_back()
+			_set_symbol(level, cell, symbol)
+
+
+static func _is_frozen_cell(level: LevelData, cell: Vector2i) -> bool:
+	for entry: Vector3i in level.frozen:
+		if entry.x == cell.x and entry.y == cell.y:
+			return true
+	return false
+
+
+static func _symbol_at(level: LevelData, cell: Vector2i) -> String:
+	return level._parse_rows(PackedStringArray())[cell.y][cell.x]
+
+
+static func _set_symbol(level: LevelData, cell: Vector2i, symbol: String) -> void:
+	var rows := level._parse_rows(PackedStringArray())
+	var row := rows[cell.y]
+	rows[cell.y] = row.substr(0, cell.x) + symbol + row.substr(cell.x + 1)
+	var lines := PackedStringArray()
+	for line: String in rows:
+		var symbols := PackedStringArray()
+		for character: String in line:
+			symbols.append(character)
+		lines.append(" ".join(symbols))
+	level.layout = "\n".join(lines)
+
+
 static func _missing_twist_penalty(level: LevelData, twists: PackedStringArray) -> float:
 	var penalty := 0.0
 	if twists.has(LevelData.TWIST_DOUBLE_LOCKS):

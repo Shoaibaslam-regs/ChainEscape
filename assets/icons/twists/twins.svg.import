@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c15mbhrcfw2qa"
-path="res://.godot/imported/padlock.svg-d4e326b4a3d05598e2888f03d5f21160.ctex"
+uid="uid://b40qmkbwwv8ju"
+path="res://.godot/imported/twins.svg-12ca3e544edb2b3dee910d352a0e971a.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/avatars/padlock.svg"
-dest_files=["res://.godot/imported/padlock.svg-d4e326b4a3d05598e2888f03d5f21160.ctex"]
+source_file="res://assets/icons/twists/twins.svg"
+dest_files=["res://.godot/imported/twins.svg-12ca3e544edb2b3dee910d352a0e971a.ctex"]
 
 [params]
 

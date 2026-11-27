@@ -19,11 +19,17 @@ const NEARBY_COUNT := 2
 @onready var _nearby_list: VBoxContainer = %NearbyList
 @onready var _continue_label: Label = %ContinueLevelLabel
 @onready var _continue_button: Button = %ContinueButton
+var _rays: CelebrationFx
+var _shine: ShineSweep
 
 
 func _ready() -> void:
 	hide()
 	_continue_button.pressed.connect(continue_requested.emit)
+	# Just above the screen's own background.
+	_rays = PopupStyle.add_rays(self, get_child(0) as Control)
+	_shine = PopupStyle.add_shine(_continue_button)
+	_next_tier_card.add_theme_stylebox_override("panel", PopupStyle.soft_box())
 
 
 ## [param continue_caption] is the small line under CONTINUE, e.g. "LEVEL 28".
@@ -46,17 +52,20 @@ func open(definition: Dictionary, tracker: AchievementTracker, continue_caption:
 	for other: Dictionary in nearby:
 		_nearby_list.add_child(_make_row(other, tracker))
 
-	show()
-	modulate.a = 0.0
+	var layout := _badge.get_parent() as Container
+	var tween := PopupStyle.play_open(self, layout, layout, null, _shine)
 	_badge.pivot_offset = _badge.size * 0.5
 	_badge.scale = Vector2.ONE * 0.5
-	var tween := create_tween().set_parallel()
-	tween.tween_property(self, "modulate:a", 1.0, 0.25)
 	tween.tween_property(_badge, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_rays.rays = 0.0
+	tween.tween_callback(func() -> void:
+		_rays.focus = _badge.get_global_rect().get_center() - _rays.get_global_rect().position)
+	tween.tween_property(_rays, "rays", 1.0, 0.6).set_delay(0.1)
 	_title.play_glint(0.7, 0.3)
 
 
 func close() -> void:
+	PopupStyle.stop(_rays, _shine)
 	hide()
 
 
@@ -70,7 +79,7 @@ func get_continue_button() -> Button:
 
 func _make_row(definition: Dictionary, tracker: AchievementTracker) -> Control:
 	var card := PanelContainer.new()
-	card.theme_type_variation = &"CardPanel"
+	card.add_theme_stylebox_override("panel", PopupStyle.soft_box())
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 8)
 	card.add_child(column)

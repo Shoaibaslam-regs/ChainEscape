@@ -1,4 +1,4 @@
-[gd_scene load_steps=15 format=3]
+[gd_scene load_steps=14 format=3]
 
 [ext_resource type="Script" path="res://scenes/screens/home_screen.gd" id="1_script"]
 [ext_resource type="PackedScene" path="res://scenes/ui/screen_background.tscn" id="2_background"]
@@ -11,7 +11,6 @@
 [ext_resource type="Script" path="res://scenes/ui/shine_sweep.gd" id="9_shine"]
 [ext_resource type="Script" path="res://scenes/ui/progress_ring.gd" id="10_ring"]
 [ext_resource type="Texture2D" path="res://assets/icons/calendar.svg" id="11_calendar"]
-[ext_resource type="Script" path="res://scenes/ui/avatar_badge.gd" id="14_avatar"]
 
 [sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_calm"]
 
@@ -97,13 +96,14 @@ grow_vertical = 2
 mouse_filter = 2
 theme_override_constants/separation = 14
 
-[node name="Avatar" type="Control" parent="Margin/Layout/TopBar/RankButton/Row"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(96, 96)
+[node name="Emblem" type="TextureRect" parent="Margin/Layout/TopBar/RankButton/Row"]
+custom_minimum_size = Vector2(84, 84)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
-script = ExtResource("14_avatar")
+texture = ExtResource("6_badge")
+expand_mode = 1
+stretch_mode = 5
 
 [node name="Text" type="VBoxContainer" parent="Margin/Layout/TopBar/RankButton/Row"]
 layout_mode = 2

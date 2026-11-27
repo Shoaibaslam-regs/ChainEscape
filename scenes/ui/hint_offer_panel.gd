@@ -13,6 +13,9 @@ var _card := PanelContainer.new()
 var _caption := Label.new()
 var _watch_button := Button.new()
 var _later_button := Button.new()
+var _column := VBoxContainer.new()
+var _rays: CelebrationFx
+var _shine: ShineSweep
 
 
 func _ready() -> void:
@@ -29,9 +32,10 @@ func _ready() -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(center)
-	_card.add_theme_stylebox_override("panel", _card_style())
+	_card.add_theme_stylebox_override("panel", PopupStyle.card_box(Palette.GOLD))
 	center.add_child(_card)
-	var column := VBoxContainer.new()
+	_rays = PopupStyle.add_rays(self, dim)
+	var column := _column
 	column.add_theme_constant_override("separation", 22)
 	column.custom_minimum_size = Vector2(540, 0)
 	_card.add_child(column)
@@ -61,6 +65,7 @@ func _ready() -> void:
 	_later_button.text = "Not now"
 	_later_button.pressed.connect(close)
 	column.add_child(_later_button)
+	_shine = PopupStyle.add_shine(_watch_button)
 
 
 ## [param can_watch]: a video is available and today's limit is not reached.
@@ -69,13 +74,7 @@ func open(can_watch: bool, reason: String = "") -> void:
 	_watch_button.visible = can_watch
 	_watch_button.disabled = false
 	_caption.text = "Watch a short video to get 1 hint." if can_watch else reason
-	show()
-	modulate.a = 0.0
-	_card.pivot_offset = _card.size * 0.5
-	_card.scale = Vector2.ONE * 0.9
-	var tween := create_tween().set_parallel()
-	tween.tween_property(self, "modulate:a", 1.0, 0.2)
-	tween.tween_property(_card, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	PopupStyle.play_open(self, _card, _column, _rays, _shine if can_watch else null)
 
 
 ## The video could not be shown: say so plainly, nothing frozen.
@@ -86,6 +85,7 @@ func show_unavailable() -> void:
 
 func close() -> void:
 	if visible:
+		PopupStyle.stop(_rays, _shine)
 		hide()
 		closed.emit()
 
@@ -101,19 +101,3 @@ func get_caption_text() -> String:
 func _on_watch() -> void:
 	_watch_button.disabled = true
 	watch_requested.emit()
-
-
-static func _card_style() -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = Palette.SURFACE
-	box.border_color = Palette.GOLD
-	box.set_border_width_all(3)
-	box.set_corner_radius_all(44)
-	box.content_margin_left = 44
-	box.content_margin_right = 44
-	box.content_margin_top = 40
-	box.content_margin_bottom = 36
-	box.shadow_color = Color(Palette.GOLD, 0.15)
-	box.shadow_size = 24
-	box.anti_aliasing = true
-	return box

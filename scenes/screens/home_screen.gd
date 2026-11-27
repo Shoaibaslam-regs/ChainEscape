@@ -100,10 +100,9 @@ func set_points(points: int) -> void:
 		%RankButton.tooltip_text = "%d points to %s" % [int(rank["next_points"]) - points, rank["next_name"]]
 
 
-## The player card: name, avatar and frame (already resolved to unlocked ones).
-func set_profile(player_name: String, avatar_id: String, frame_id: String) -> void:
+## The player card's name.
+func set_profile(player_name: String) -> void:
 	%PlayerName.text = player_name
-	(%Avatar as AvatarBadge).set_profile(avatar_id, frame_id)
 
 
 func get_player_name_text() -> String:

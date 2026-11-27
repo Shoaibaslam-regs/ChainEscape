@@ -149,6 +149,55 @@ var badge_alpha: float = 1.0:
 		badge_alpha = value
 		queue_redraw()
 
+## Special arrows.
+const SPINNER_COLOR := Color("B6F06B")
+const ICE_COLOR := Color("A8E2FF")
+const TWIN_COLOR := Color("FF7EB6")
+const TURN_SECONDS := 0.3
+## Turns a quarter clockwise with every arrow that leaves.
+var is_spinner: bool = false:
+	set(value):
+		if value == is_spinner:
+			return
+		is_spinner = value
+		queue_redraw()
+## Leaves together with its twin.
+var is_twin: bool = false:
+	set(value):
+		if value == is_twin:
+			return
+		is_twin = value
+		queue_redraw()
+## Arrows still to leave before the ice melts (0 = no ice). Reaching 0
+## plays the thaw.
+var thaw_left: int = 0:
+	set(value):
+		if value == thaw_left:
+			return
+		var melting := value == 0 and thaw_left > 0
+		thaw_left = value
+		if melting and is_inside_tree():
+			_play_thaw()
+		else:
+			_ice = 1.0 if value > 0 else 0.0
+		queue_redraw()
+## 1 = solid ice, 0 = melted (thaw animation).
+var _ice: float = 0.0:
+	set(value):
+		_ice = value
+		queue_redraw()
+## 0..1 while the special look (spin ring, ice, twin outline, master halo)
+## comes alive at level start.
+var special_reveal: float = 1.0:
+	set(value):
+		if is_equal_approx(value, special_reveal):
+			return
+		special_reveal = value
+		queue_redraw()
+var _special_tween: Tween
+var _target_rotation: float = 0.0
+var _turn_tween: Tween
+
 var _motion_tween: Tween
 var _flash_tween: Tween
 var _wrong_tween: Tween
@@ -160,6 +209,7 @@ func setup(arrow: Arrow) -> void:
 	arrow_id = arrow.id
 	direction = arrow.direction
 	rotation = Vector2(Arrow.direction_to_vector(direction)).angle()
+	_target_rotation = rotation
 	if _glow_texture == null:
 		_glow_texture = _make_glow_texture()
 	if _badge_font == null:
@@ -169,7 +219,7 @@ func setup(arrow: Arrow) -> void:
 func _draw() -> void:
 	var half := cell_size * 0.5 * ARROW_SCALE * (MASTER_SCALE if is_master else 1.0)
 	var offset := Vector2(_bump * cell_size, 0.0)
-	if is_master:
+	if is_master and special_reveal > 0.0:
 		_draw_master_halo()
 	if _warmth > 0.0:
 		var glow_size := Vector2.ONE * cell_size * GLOW_SIZE_CELLS * ARROW_SCALE * (1.5 if is_master else 1.0)
@@ -191,6 +241,15 @@ func _draw() -> void:
 
 	if _wrong > 0.01:
 		_draw_wrong_mark(offset)
+	if is_spinner and not is_exiting and special_reveal > 0.0:
+		_draw_spin_ring()
+	if (is_twin or _ice > 0.0) and not is_exiting and special_reveal > 0.0:
+		draw_set_transform(Vector2.ZERO, -rotation)
+		if is_twin:
+			_draw_twin_mark()
+		if _ice > 0.0:
+			_draw_ice()
+		draw_set_transform(Vector2.ZERO)
 	if badge_alpha <= 0.0:
 		return
 	draw_set_transform(Vector2.ZERO, -rotation)
@@ -201,10 +260,67 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO)
 
 
+## A lime ring with an arrowhead around a spinner; it turns with the arrow.
+func _draw_spin_ring() -> void:
+	var radius := cell_size * 0.47
+	var width := maxf(cell_size * 0.045, 1.5)
+	var start := PI * 0.35
+	var sweep := PI * 1.45 * special_reveal
+	draw_arc(Vector2.ZERO, radius, start, start + sweep, 32, Color(Palette.OBSIDIAN, 0.6), width + 2.0, true)
+	draw_arc(Vector2.ZERO, radius, start, start + sweep, 32, SPINNER_COLOR, width, true)
+	var tip_angle := start + sweep
+	var tip := Vector2.from_angle(tip_angle) * radius
+	var along := Vector2.from_angle(tip_angle + PI * 0.5)
+	var out := Vector2.from_angle(tip_angle)
+	var head := cell_size * 0.09
+	draw_colored_polygon(PackedVector2Array([tip + along * head * 1.3, tip - along * head * 0.3 + out * head, tip - along * head * 0.3 - out * head]), SPINNER_COLOR)
+
+
+## A pink rounded outline: this arrow leaves with its twin (screen-aligned).
+func _draw_twin_mark() -> void:
+	var half := cell_size * 0.44 * (1.4 - 0.4 * special_reveal)
+	var box := StyleBoxFlat.new()
+	box.draw_center = false
+	box.border_color = Color(TWIN_COLOR, 0.85 * special_reveal)
+	box.set_border_width_all(int(maxf(cell_size * 0.035, 2.0)))
+	box.set_corner_radius_all(int(cell_size * 0.18))
+	box.anti_aliasing = true
+	draw_style_box(box, Rect2(-Vector2(half, half), Vector2(half, half) * 2.0))
+
+
+## An ice block over a frozen arrow, with how many arrows must still leave.
+func _draw_ice() -> void:
+	# Freezing over at level start: grows from the arrow outward.
+	var ice := _ice * special_reveal
+	var half := cell_size * (0.42 + (1.0 - _ice) * 0.12) * (0.5 + 0.5 * special_reveal)
+	var rect := Rect2(-Vector2(half, half), Vector2(half, half) * 2.0)
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(ICE_COLOR, 0.42 * ice)
+	box.border_color = Color(1, 1, 1, 0.75 * ice)
+	box.set_border_width_all(int(maxf(cell_size * 0.025, 1.5)))
+	box.set_corner_radius_all(int(cell_size * 0.12))
+	box.anti_aliasing = true
+	draw_style_box(box, rect)
+	# Frost streaks.
+	var streak := Color(1, 1, 1, 0.55 * ice)
+	var line := maxf(cell_size * 0.02, 1.0)
+	draw_line(rect.position + Vector2(half * 0.3, half * 0.5), rect.position + Vector2(half * 0.75, half * 0.2), streak, line, true)
+	draw_line(rect.position + Vector2(half * 0.3, half * 0.85), rect.position + Vector2(half * 1.05, half * 0.35), streak, line, true)
+	if _ice >= 1.0 and thaw_left > 0 and special_reveal > 0.85:
+		var badge_center := rect.position + Vector2(half * 2.0, 0.0) + Vector2(-cell_size * 0.06, cell_size * 0.06)
+		var badge_radius := cell_size * 0.17
+		draw_circle(badge_center, badge_radius, Palette.OBSIDIAN)
+		draw_arc(badge_center, badge_radius, 0.0, TAU, 24, ICE_COLOR, maxf(cell_size * 0.02, 1.0), true)
+		var font_size := int(cell_size * 0.24)
+		var text := str(thaw_left)
+		var text_size := _badge_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size)
+		draw_string(_badge_font, badge_center + Vector2(-text_size.x * 0.5, text_size.y * 0.32), text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size, ICE_COLOR)
+
+
 ## Halo ring with four compass ticks around the master arrow (screen-aligned).
 func _draw_master_halo() -> void:
-	var radius := cell_size * 0.47
-	var ring_color := Color(Palette.GOLD, 0.75 * badge_alpha)
+	var radius := cell_size * 0.47 * (1.6 - 0.6 * special_reveal)
+	var ring_color := Color(Palette.GOLD, 0.75 * badge_alpha * special_reveal)
 	draw_arc(Vector2.ZERO, radius, 0.0, TAU, 48, ring_color, maxf(cell_size * 0.025, 1.5), true)
 	for index: int in 4:
 		var direction := Vector2.from_angle(index * PI * 0.5)
@@ -223,6 +339,53 @@ func play_arrival(start: Vector2, delay: float, duration: float) -> void:
 	_motion_tween.tween_property(self, "modulate:a", 1.0, duration * 0.4).set_delay(delay)
 
 
+func has_special_look() -> bool:
+	return is_spinner or is_twin or thaw_left > 0 or is_master
+
+
+## Level start: the ring draws round, the ice freezes over, the twin outline
+## and master halo pulse in; a spinner also does one full turn.
+func play_special_intro(delay: float, duration: float) -> void:
+	special_reveal = 0.0
+	_kill(_special_tween)
+	_special_tween = create_tween()
+	_special_tween.tween_property(self, "special_reveal", 1.0, duration).set_delay(delay).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	if is_spinner:
+		_kill(_turn_tween)
+		rotation = _target_rotation - TAU
+		_turn_tween = create_tween()
+		_turn_tween.tween_property(self, "rotation", _target_rotation, duration * 1.4).set_delay(delay).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
+## Ends the level-start animation of the special look at once.
+func finish_special_intro() -> void:
+	_kill(_special_tween)
+	special_reveal = 1.0
+	if is_spinner and not is_exiting:
+		_kill(_turn_tween)
+		rotation = _target_rotation
+
+
+## A spinner turns (clockwise) to face [param new_direction].
+func turn_to(new_direction: Arrow.Direction) -> void:
+	if new_direction == direction or is_exiting:
+		return
+	var steps := 0
+	while Arrow.clockwise(direction, steps) != new_direction:
+		steps += 1
+	direction = new_direction
+	_target_rotation += steps * PI * 0.5
+	_kill(_turn_tween)
+	_turn_tween = create_tween()
+	_turn_tween.tween_property(self, "rotation", _target_rotation, TURN_SECONDS).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func _play_thaw() -> void:
+	_ice = 1.0
+	var tween := create_tween()
+	tween.tween_property(self, "_ice", 0.0, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+
+
 ## Jumps to the end of the arrival animation.
 func finish_arrival() -> void:
 	if _motion_tween != null and _motion_tween.is_valid() and not is_exiting:
@@ -237,6 +400,8 @@ func play_exit(distance_cells: float, delay: float = 0.0) -> void:
 	is_exiting = true
 	z_index = 2
 	badge_alpha = 0.0
+	_kill(_turn_tween)
+	rotation = _target_rotation
 	_kill(_motion_tween)
 	_kill(_flash_tween)
 	_kill(_unlock_tween)
@@ -361,6 +526,8 @@ func play_exit_path(points: Array[Dictionary]) -> void:
 	is_exiting = true
 	z_index = 2
 	badge_alpha = 0.0
+	_kill(_turn_tween)
+	rotation = _target_rotation
 	_kill(_motion_tween)
 	_kill(_flash_tween)
 	_kill(_unlock_tween)

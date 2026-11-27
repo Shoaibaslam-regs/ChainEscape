@@ -42,7 +42,7 @@ theme_override_constants/separation = 22
 [node name="Overline" type="Label" parent="Center/Card/Content"]
 layout_mode = 2
 theme_type_variation = &"OverlineLabel"
-theme_override_colors/font_color = Color(0.941, 0.541, 0.498, 1)
+theme_override_colors/font_color = Color(0.91, 0.69, 0.29, 1)
 text = "OUT OF MOVES"
 horizontal_alignment = 1
 

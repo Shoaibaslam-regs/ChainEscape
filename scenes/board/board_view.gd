@@ -5,6 +5,11 @@ extends Control
 ## updated instantly; every animation here is visual only.
 
 signal arrow_exited(arrow: Arrow)
+## Special arrows, for sounds: spinners turned, a frozen arrow thawed, a twin
+## pair left together.
+signal spinners_turned
+signal ice_thawed(arrow: Arrow)
+signal twins_released(first: Arrow, second: Arrow)
 signal arrow_blocked(arrow: Arrow, blocker: Arrow)
 signal arrow_locked(arrow: Arrow, required: Array[Arrow])
 ## A red (already tried, still stuck) arrow was tapped again: no move is spent.
@@ -27,6 +32,17 @@ const INTRO_STAGGER_SECONDS := 0.35
 const INTRO_BADGES_SECONDS := 0.15
 ## How far (in board widths) arrows start from their cells.
 const INTRO_TRAVEL_BOARDS := 0.9
+## Level start: each chain forges link by link in this long, the next one
+## starting this much later (squeezed so all chains finish within the total).
+const FORGE_CHAIN_SECONDS := 0.3
+const FORGE_STAGGER_SECONDS := 0.06
+const FORGE_TOTAL_SECONDS := 0.7
+## The board's own pieces (grid dots, walls, mirrors, black holes) appear
+## first, rippling out from the middle; arrows wait for them if there are any.
+const TILES_SECONDS := 0.5
+const TILES_SPREAD := 0.6
+## Special arrows (spinners, ice, twins, master halo) come alive last.
+const SPECIALS_SECONDS := 0.5
 ## Chain links start breaking this long after the key begins its exit, and
 ## the padlock opens once the break reaches it.
 const UNLOCK_DELAY_SECONDS := 0.18
@@ -47,6 +63,13 @@ const WALL_HATCH := Color(Palette.GOLD, 0.22)
 ## Hidden-links twist: chains and key rings are drawn only for locks the
 ## player has just tapped.
 var hide_links: bool = false
+## While true the board ignores touches (e.g. out of moves: the sad moment
+## before the Out of moves card).
+var input_locked: bool = false:
+	set(value):
+		input_locked = value
+		if value:
+			cancel_press()
 
 var _board: BoardState
 var _arrow_views: Dictionary[int, ArrowView] = {}
@@ -63,6 +86,9 @@ var _origin: Vector2 = Vector2.ZERO
 ## Added before the arrows, so chains draw underneath them and their badges:
 ## each chain then visibly hangs from its padlock and key ring.
 var _chain_layer := ChainLayer.new()
+## Pink bonds between twin arrows, keyed by the lower arrow id.
+var _twin_layer := Node2D.new()
+var _twin_bonds: Dictionary[int, TwinBond] = {}
 var _intro_tween: Tween
 var _intro_playing: bool = false
 ## Set when play_intro() is called before the board has a size; the intro
@@ -71,10 +97,18 @@ var _intro_pending: bool = false
 ## Lock arrow ids whose chains are currently revealed (hidden-links twist).
 var _revealed_locks: Dictionary[int, bool] = {}
 var _wall_style: StyleBoxFlat
+## How long the level-start animation that is playing lasts.
+var _intro_seconds: float = 0.0
+## 0..1 while the board's pieces appear at level start (1 = all shown).
+var _tile_reveal: float = 1.0:
+	set(value):
+		_tile_reveal = value
+		queue_redraw()
 
 
 func _init() -> void:
 	add_child(_chain_layer)
+	add_child(_twin_layer)
 
 
 func set_board(board: BoardState) -> void:
@@ -89,12 +123,19 @@ func set_board(board: BoardState) -> void:
 			var view := ArrowView.new()
 			view.setup(arrow)
 			view.is_master = _board.is_master(arrow.id)
+			view.is_spinner = arrow.spinner
+			view.is_twin = arrow.twin >= 0
+			view.thaw_left = _board.thaw_remaining(arrow.id)
 			view.metal = arrow_metal
 			add_child(view)
 			_arrow_views[arrow.id] = view
 	_revealed_locks.clear()
 	_update_layout()
 	_refresh_dependencies(false)
+
+
+func get_intro_seconds() -> float:
+	return _intro_seconds
 
 
 func get_board() -> BoardState:
@@ -138,21 +179,36 @@ func play_intro() -> void:
 		return
 	_intro_pending = false
 	_intro_playing = true
+	var has_tiles := not _board.get_walls().is_empty() or not _board.get_mirrors().is_empty() or not _board.get_portals().is_empty()
+	var arrivals_start := TILES_SECONDS * 0.7 if has_tiles else 0.0
+	_tile_reveal = 0.0
 	var center := _origin + Vector2(_board.size) * _cell_size * 0.5
 	var max_distance := maxf(center.distance_to(_origin), 1.0)
 	var travel := size.x * INTRO_TRAVEL_BOARDS
 	for view: ArrowView in _arrow_views.values():
 		view.badge_alpha = 0.0
 		var target := view.position
-		var delay := INTRO_STAGGER_SECONDS * clampf(target.distance_to(center) / max_distance, 0.0, 1.0)
+		var delay := arrivals_start + INTRO_STAGGER_SECONDS * clampf(target.distance_to(center) / max_distance, 0.0, 1.0)
 		var start := target + Vector2(Arrow.direction_to_vector(view.direction)) * travel
 		view.play_arrival(start, delay, INTRO_FLIGHT_SECONDS)
-	_chain_layer.modulate.a = 0.0
-	var arrivals_end := INTRO_STAGGER_SECONDS + INTRO_FLIGHT_SECONDS
-	_intro_tween = create_tween().set_parallel()
-	_intro_tween.tween_property(_chain_layer, "modulate:a", 1.0, INTRO_BADGES_SECONDS).set_delay(arrivals_end - 0.1)
+	var arrivals_end := arrivals_start + INTRO_STAGGER_SECONDS + INTRO_FLIGHT_SECONDS
 	for view: ArrowView in _arrow_views.values():
-		_intro_tween.tween_property(view, "badge_alpha", 1.0, INTRO_BADGES_SECONDS).set_delay(arrivals_end - 0.1)
+		if view.has_special_look():
+			view.play_special_intro(arrivals_end + 0.05, SPECIALS_SECONDS)
+	# Once the arrows have landed, the chains forge link by link from their
+	# locks; each padlock snaps on as its chains finish.
+	var stagger := minf(FORGE_STAGGER_SECONDS, FORGE_TOTAL_SECONDS / maxf(_chain_layer.get_segment_count(), 1.0))
+	var forged := _chain_layer.play_forge(arrivals_end - 0.05, FORGE_CHAIN_SECONDS, stagger)
+	for bond: TwinBond in _twin_bonds.values():
+		bond.reveal = 0.0
+	_intro_tween = create_tween().set_parallel()
+	_intro_tween.tween_property(self, "_tile_reveal", 1.0, TILES_SECONDS)
+	for bond: TwinBond in _twin_bonds.values():
+		_intro_tween.tween_property(bond, "reveal", 1.0, FORGE_CHAIN_SECONDS).set_delay(arrivals_end)
+	for view: ArrowView in _arrow_views.values():
+		_intro_tween.tween_property(view, "badge_alpha", 1.0, INTRO_BADGES_SECONDS).set_delay(forged - 0.05)
+	_intro_seconds = maxf(forged, arrivals_end + SPECIALS_SECONDS) + INTRO_BADGES_SECONDS
+	_intro_tween.tween_interval(_intro_seconds)
 	_intro_tween.chain().tween_callback(_on_intro_done)
 
 
@@ -168,7 +224,7 @@ func finish_intro() -> void:
 ## Dependencies are checked before the path, since a locked arrow can't go
 ## regardless of what stands in front of it.
 func tap_at(local_position: Vector2) -> void:
-	if _board == null:
+	if _board == null or input_locked:
 		return
 	if _intro_playing:
 		finish_intro()
@@ -176,13 +232,19 @@ func tap_at(local_position: Vector2) -> void:
 	var arrow := _board.get_arrow_at(local_to_cell(local_position))
 	if arrow == null:
 		return
-	if _marked_wrong.has(arrow.id) and not _board.can_exit(arrow.id):
+	if _marked_wrong.has(arrow.id) and not _board.can_exit(arrow.id) and not arrow.spinner:
 		var still_view: ArrowView = _arrow_views.get(arrow.id)
 		if still_view != null:
 			still_view.play_blocked()
 		if hide_links:
 			_reveal_links(arrow.id)
 		arrow_retapped.emit(arrow)
+		return
+	if _board.is_frozen(arrow.id):
+		# Still frozen: it cannot move yet (a wrong move, like a blocked one).
+		_play_rejected(arrow, [])
+		_mark_wrong(arrow.id)
+		arrow_blocked.emit(arrow, null)
 		return
 	var pending := _board.get_pending_requirements(arrow.id)
 	if not pending.is_empty():
@@ -202,27 +264,53 @@ func tap_at(local_position: Vector2) -> void:
 			causes.append(blocker)
 		_play_rejected(arrow, causes)
 		_mark_wrong(arrow.id)
+		if arrow.spinner:
+			# Tapping a blocked spinner turns it a quarter (so it can never
+			# get stuck pointing the wrong way for good).
+			_board.turn_spinner(arrow.id)
+			var spinner_view: ArrowView = _arrow_views.get(arrow.id)
+			if spinner_view != null:
+				spinner_view.turn_to(arrow.direction)
+			spinners_turned.emit()
+			_refresh_dependencies(false)
 		arrow_blocked.emit(arrow, blocker)
 		return
 	if _board.is_master(arrow.id):
 		_release_master(arrow)
 		return
-	var waiting := _arrows_waiting_for(arrow)
-	var distance := _board.get_exit_path(arrow.id).size() + EXIT_OVERSHOOT_CELLS
-	var waypoints := _board.get_exit_waypoints(arrow.id)
+	var leaving: Array[Arrow] = [arrow]
+	var twin := _board.get_twin(arrow.id)
+	if twin != null:
+		leaving.append(twin)
+	var waiting: Dictionary[Arrow, Array] = {}
+	var distances: Dictionary[Arrow, float] = {}
+	var waypoints: Dictionary[Arrow, Array] = {}
+	for leaver: Arrow in leaving:
+		waiting[leaver] = _arrows_waiting_for(leaver)
+		distances[leaver] = _board.get_exit_path(leaver.id).size() + EXIT_OVERSHOOT_CELLS
+		waypoints[leaver] = _board.get_exit_waypoints(leaver.id)
 	if not _board.try_exit(arrow.id):
 		return
-	var view: ArrowView = _arrow_views.get(arrow.id)
-	_arrow_views.erase(arrow.id)
-	if view != null:
-		if waypoints.size() > 2:
-			view.play_exit_path(_waypoint_positions(waypoints))
-		else:
-			view.play_exit(distance)
-	for waiting_arrow: Arrow in waiting:
-		_spawn_chain_break(waiting_arrow, arrow)
+	for leaver: Arrow in leaving:
+		var view: ArrowView = _arrow_views.get(leaver.id)
+		_arrow_views.erase(leaver.id)
+		if view != null:
+			var path: Array = waypoints[leaver]
+			if path.size() > 2:
+				var typed: Array[Dictionary] = []
+				typed.assign(path)
+				view.play_exit_path(_waypoint_positions(typed))
+			else:
+				view.play_exit(distances[leaver])
+		for waiting_arrow: Arrow in waiting[leaver]:
+			_spawn_chain_break(waiting_arrow, leaver)
+	if twin != null:
+		twins_released.emit(arrow, twin)
+	_refresh_twins()
+	_sync_specials()
 	_refresh_dependencies(true)
-	arrow_exited.emit(arrow)
+	for leaver: Arrow in leaving:
+		arrow_exited.emit(leaver)
 	if _board.is_cleared():
 		board_cleared.emit()
 
@@ -250,6 +338,8 @@ var _pressed_cell: Vector2i = NO_PRESS
 
 ## Finger down: remember the cell and dip its arrow (public for tests).
 func press_at(local_position: Vector2) -> void:
+	if input_locked:
+		return
 	cancel_press()
 	if _board == null:
 		return
@@ -300,22 +390,59 @@ func _draw() -> void:
 	for y: int in _board.size.y:
 		for x: int in _board.size.x:
 			var cell := Vector2i(x, y)
+			var amount := _tile_amount(cell)
+			if amount <= 0.0:
+				continue
+			var center := cell_to_local(cell)
 			if _board.is_wall(cell):
+				# Walls rise up out of the floor.
+				_set_tile_transform(center + Vector2(0, _cell_size * 0.5), Vector2(1.0, _ease_back(amount)), 0.0)
 				_draw_wall(cell)
 			elif _board.get_mirrors().has(cell):
+				# Mirrors flip into place.
+				_set_tile_transform(center, Vector2(_ease_back(amount), 1.0), 0.0)
 				_draw_mirror(cell, _board.get_mirrors()[cell])
 			elif _hole_tint(cell) != Color.TRANSPARENT:
 				pass
 			else:
-				draw_circle(cell_to_local(cell), radius, GRID_DOT_COLOR, true, -1.0, true)
-
+				draw_circle(center, radius * _ease_back(amount), GRID_DOT_COLOR, true, -1.0, true)
+			draw_set_transform(Vector2.ZERO)
 
 	var pair := 0
 	for black: Vector2i in _board.get_portals():
 		var tint := HOLE_TINTS[pair % HOLE_TINTS.size()]
-		_draw_black_hole(black, tint)
-		_draw_white_hole(_board.get_portals()[black], tint)
+		var white: Vector2i = _board.get_portals()[black]
+		# Holes swirl open.
+		var amount := _tile_amount(black)
+		if amount > 0.0:
+			_set_tile_transform(cell_to_local(black), Vector2.ONE * _ease_back(amount), (1.0 - amount) * TAU)
+			_draw_black_hole(black, tint)
+		amount = _tile_amount(white)
+		if amount > 0.0:
+			_set_tile_transform(cell_to_local(white), Vector2.ONE * _ease_back(amount), -(1.0 - amount) * TAU)
+			_draw_white_hole(white, tint)
+		draw_set_transform(Vector2.ZERO)
 		pair += 1
+
+
+## How far a board piece at [param cell] has appeared (0..1): the reveal
+## ripples out from the middle of the board.
+func _tile_amount(cell: Vector2i) -> float:
+	if _tile_reveal >= 1.0:
+		return 1.0
+	var middle := Vector2(_board.size - Vector2i.ONE) * 0.5
+	var spread := Vector2(cell).distance_to(middle) / maxf(middle.length(), 1.0)
+	return clampf(_tile_reveal * (1.0 + TILES_SPREAD) - spread * TILES_SPREAD, 0.0, 1.0)
+
+
+## Scales (and turns) what is drawn next around [param pivot].
+func _set_tile_transform(pivot: Vector2, scale_by: Vector2, turn: float) -> void:
+	draw_set_transform(pivot - (pivot * scale_by).rotated(turn), turn, scale_by)
+
+
+static func _ease_back(t: float) -> float:
+	var c := 1.70158
+	return 1.0 + (c + 1.0) * pow(t - 1.0, 3.0) + c * pow(t - 1.0, 2.0)
 
 
 ## Tint of the black/white hole at [param cell], or transparent if none.
@@ -393,6 +520,7 @@ func _update_layout() -> void:
 	_cell_size = floorf(minf(size.x / grid.x, size.y / grid.y))
 	_origin = ((size - grid * _cell_size) * 0.5).floor()
 	_chain_layer.cell_size = _cell_size
+	_refresh_twins(true)
 	for id: int in _arrow_views:
 		var view := _arrow_views[id]
 		view.cell_size = _cell_size
@@ -477,6 +605,47 @@ func _refresh_chains() -> void:
 			for required: Arrow in _board.get_pending_requirements(arrow.id):
 				segments.append(PackedVector2Array([cell_to_local(arrow.cell), cell_to_local(required.cell)]))
 	_chain_layer.set_segments(segments)
+
+
+## One bond per twin pair still on the board.
+func _refresh_twins(rebuild: bool = false) -> void:
+	if rebuild:
+		for bond: TwinBond in _twin_bonds.values():
+			bond.queue_free()
+		_twin_bonds.clear()
+	if _board == null or _cell_size <= 0.0:
+		return
+	for id: int in _twin_bonds.keys():
+		if _board.get_arrow(id) == null:
+			_twin_bonds[id].queue_free()
+			_twin_bonds.erase(id)
+	for arrow: Arrow in _board.get_arrows():
+		var twin := _board.get_twin(arrow.id)
+		if twin == null or twin.id < arrow.id or _twin_bonds.has(arrow.id):
+			continue
+		var bond := TwinBond.new()
+		bond.setup(cell_to_local(arrow.cell), cell_to_local(twin.cell), _cell_size)
+		_twin_layer.add_child(bond)
+		_twin_bonds[arrow.id] = bond
+
+
+## Spinners turn and ice counts down after arrows leave.
+func _sync_specials() -> void:
+	var turned := false
+	for id: int in _arrow_views:
+		var arrow := _board.get_arrow(id)
+		if arrow == null:
+			continue
+		var view := _arrow_views[id]
+		if arrow.spinner and view.direction != arrow.direction:
+			view.turn_to(arrow.direction)
+			turned = true
+		var thaw := _board.thaw_remaining(id)
+		if view.thaw_left > 0 and thaw == 0:
+			ice_thawed.emit(arrow)
+		view.thaw_left = thaw
+	if turned:
+		spinners_turned.emit()
 
 
 func _links_visible(lock_id: int) -> bool:
@@ -571,6 +740,11 @@ func _stop_intro() -> void:
 	_intro_playing = false
 	_intro_pending = false
 	_chain_layer.modulate.a = 1.0
+	_chain_layer.finish_forge()
+	_tile_reveal = 1.0
+	for bond: TwinBond in _twin_bonds.values():
+		bond.reveal = 1.0
 	for view: ArrowView in _arrow_views.values():
 		view.finish_arrival()
+		view.finish_special_intro()
 		view.badge_alpha = 1.0

@@ -41,6 +41,13 @@ var _wrong_flash := ColorRect.new()
 var _wrong_flash_tween: Tween
 const WRONG_FLASH_PEAK := 0.18
 const WRONG_FLASH_SECONDS := 0.35
+## A lost key pops, shakes and drops away.
+const KEY_DROP_SECONDS := 0.6
+## Out of moves: the board dims and a sad face shows this long before the
+## Out of moves card (watch an ad for +1 move, or restart) rises.
+const BOARD_DIMMED := Color(0.4, 0.4, 0.45)
+var _locked_out := LockedOutFx.new()
+var _locked_tween: Tween
 @onready var _pause_panel: PausePanel = %PausePanel
 @onready var _complete_panel: CompletePanel = %CompletePanel
 @onready var _tip_label: Label = %TipLabel
@@ -89,11 +96,21 @@ func _ready() -> void:
 	_wrong_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_wrong_flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_wrong_flash)
+	_locked_out.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_locked_out)
+	# Under the Out of moves card (it stays there, dimmed, behind the card).
+	move_child(_locked_out, _out_of_moves_panel.get_index())
+	_locked_out.chains_arrived.connect(_play_sound.bind(Feedback.Sound.CHAIN_SLIDE, 1.0))
+	_locked_out.slammed.connect(_on_locked_out_slammed)
+	_locked_out.finished.connect(_open_out_of_moves_panel)
 	add_child(_hint_offer)
 	_hint_offer.watch_requested.connect(_on_hint_video_requested)
 	_hint_offer.closed.connect(_on_hint_offer_closed)
 	_hint_count.add_theme_stylebox_override("normal", _badge_style())
 	_board_view.arrow_exited.connect(_on_arrow_exited)
+	_board_view.spinners_turned.connect(_play_sound.bind(Feedback.Sound.SPINNER_TURN, 1.0))
+	_board_view.ice_thawed.connect(func(_arrow: Arrow) -> void: _play_sound(Feedback.Sound.ICE_CRACK))
+	_board_view.twins_released.connect(func(_first: Arrow, _second: Arrow) -> void: _play_sound(Feedback.Sound.TWINS_RELEASE))
 	_board_view.arrow_blocked.connect(_on_wrong_tap.unbind(2))
 	_board_view.arrow_locked.connect(_on_locked_tap.unbind(2))
 	_board_view.arrow_retapped.connect(_on_retap.unbind(1))
@@ -114,6 +131,7 @@ func _ready() -> void:
 	_pause_panel.settings_requested.connect(settings_requested.emit)
 	_pause_panel.home_requested.connect(home_requested.emit)
 	_complete_panel.next_requested.connect(_on_complete_next)
+	_complete_panel.star_landed.connect(_on_star_landed)
 	_complete_panel.home_requested.connect(_leave_complete.bind(home_requested.emit))
 	_complete_panel.retry_requested.connect(_leave_complete.bind(restart))
 	_achievement_panel.continue_requested.connect(_show_next_achievement_or_continue)
@@ -216,13 +234,15 @@ func _load(level: LevelData, title: String, missing_message: String) -> void:
 	_update_moves()
 	# The board always comes first; a twist pop-up (if any) rises over it once
 	# the arrows have landed. Play starts when it is dismissed.
-	_state = State.INTRO if TwistPopup.is_needed(level) and not is_daily() else State.PLAYING
+	_unseen_twists = _find_unseen_twists(level)
+	_state = State.INTRO if (TwistPopup.is_needed(level) or not _unseen_twists.is_empty()) and not is_daily() else State.PLAYING
 	_play_sound(Feedback.Sound.LEVEL_START)
 	if not _reduced_motion:
 		_board_view.play_intro()
+		_play_counters_intro()
 	else:
 		if _state == State.INTRO:
-			_twist_popup.open(level)
+			_open_twist_popup(level)
 		else:
 			_announce_moves()
 		_schedule_hand()
@@ -230,7 +250,7 @@ func _load(level: LevelData, title: String, missing_message: String) -> void:
 
 func _on_board_intro_finished() -> void:
 	if _state == State.INTRO and not _twist_popup.visible:
-		_twist_popup.open(_current_level)
+		_open_twist_popup(_current_level)
 	elif _state == State.PLAYING:
 		_announce_moves()
 	_schedule_hand()
@@ -607,8 +627,47 @@ func _praise_point(arrow: Arrow) -> Vector2:
 
 func _out_of_moves() -> void:
 	_state = State.OUT_OF_MOVES
+	# No more taps on the board until a restart or +1 move.
+	_board_view.input_locked = true
 	_release_streak.reset()
-	_out_of_moves_panel.open(_move_budget.limit, _ads != null and _ads.is_available())
+	_hint_glow.stop()
+	_end_locked_out()
+	_locked_tween = create_tween()
+	_locked_tween.tween_property(_board_view, "modulate", BOARD_DIMMED, 0.4)
+	if _reduced_motion:
+		_locked_tween.tween_callback(_open_out_of_moves_panel)
+		return
+	# The last key falls, then the vault takes the board back (chains cross,
+	# the padlock drops and slams shut); the card rises after.
+	_locked_tween.parallel().tween_callback(_locked_out.play).set_delay(0.15)
+
+
+func _open_out_of_moves_panel() -> void:
+	if _state == State.OUT_OF_MOVES:
+		_out_of_moves_panel.open(_move_budget.limit, _ads != null and _ads.is_available())
+
+
+func _on_locked_out_slammed() -> void:
+	_play_sound(Feedback.Sound.LOCK_SNAP, 0.8)
+	if _feedback != null:
+		_feedback.vibrate(BLOCKED_VIBRATION_MS * 2)
+	# A short, sharp shake.
+	var shake := create_tween()
+	for offset: Vector2 in [Vector2(10, -6), Vector2(-9, 5), Vector2(6, 4), Vector2(-3, -2), Vector2.ZERO]:
+		shake.tween_property(self, "position", offset, 0.035)
+
+
+## Stops the out-of-moves moment and brings the board back to full colour.
+func _end_locked_out() -> void:
+	if _locked_tween != null and _locked_tween.is_valid():
+		_locked_tween.kill()
+	_locked_out.stop()
+	position = Vector2.ZERO
+	_board_view.modulate = Color.WHITE
+
+
+func get_locked_out() -> LockedOutFx:
+	return _locked_out
 
 
 func _on_extra_move_requested() -> void:
@@ -627,6 +686,8 @@ func _on_ad_finished(rewarded: bool) -> void:
 		return
 	_move_budget.grant_extra(1)
 	_out_of_moves_panel.close()
+	_end_locked_out()
+	_board_view.input_locked = false
 	_state = State.PLAYING
 	_update_moves()
 
@@ -645,14 +706,16 @@ func _update_moves() -> void:
 		key.visible = index < shown
 		var spent := index >= remaining
 		if spent and key.texture == KEY_FULL:
-			key.pivot_offset = key.size * 0.5
-			var tween := key.create_tween()
-			tween.tween_property(key, "scale", Vector2.ONE * 0.6, 0.12)
-			tween.tween_callback(func() -> void: key.texture = KEY_SPENT)
-			tween.tween_property(key, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			# The slot becomes a dim outline while the gold key drops away.
+			key.texture = KEY_SPENT
+			key.modulate.a = 0.0
+			key.create_tween().tween_property(key, "modulate:a", 1.0, 0.3).set_delay(KEY_DROP_SECONDS * 0.6)
+			if not _reduced_motion:
+				_drop_key(key)
 		elif not spent:
 			key.texture = KEY_FULL
 			key.scale = Vector2.ONE
+			key.modulate.a = 1.0
 
 
 ## Levels with fewer than 3 wrong moves say so as play begins.
@@ -666,6 +729,85 @@ func _announce_moves() -> void:
 ## Keys shown in the counters row.
 func get_status_key_count() -> int:
 	return _pips.get_children().filter(func(key: Node) -> bool: return (key as CanvasItem).visible).size()
+
+
+## Twists on this level the player has never had explained.
+var _unseen_twists: PackedStringArray = PackedStringArray()
+
+
+func _find_unseen_twists(level: LevelData) -> PackedStringArray:
+	var unseen := PackedStringArray()
+	if level == null or _progress == null or is_daily():
+		return unseen
+	for twist: String in level.twists:
+		if not _progress.has_seen_twist(twist):
+			unseen.append(twist)
+	return unseen
+
+
+## Explains the level's twist (its debut), or any twist met for the first
+## time, then remembers them as seen.
+func _open_twist_popup(level: LevelData) -> void:
+	_twist_popup.open(level, _unseen_twists)
+	if _progress != null:
+		_progress.mark_twists_seen(level.twists)
+	_unseen_twists = PackedStringArray()
+
+
+## Level start: the arrow and lock counts tick up from zero while the
+## keys pop in one by one.
+const COUNTERS_INTRO_SECONDS := 0.9
+var _counters_tween: Tween
+
+
+func _play_counters_intro() -> void:
+	var board := _board_view.get_board()
+	if board == null:
+		return
+	var arrows := board.arrow_count()
+	var locks := _count_locked(board)
+	if _counters_tween != null and _counters_tween.is_valid():
+		_counters_tween.kill()
+	_counters_tween = create_tween().set_parallel()
+	_counters_tween.tween_method(func(value: float) -> void:
+		_arrows_label.text = str(roundi(value * arrows))
+		_locks_label.text = str(roundi(value * locks)), 0.0, 1.0, COUNTERS_INTRO_SECONDS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	var shown := 0
+	for key: Node in _pips.get_children():
+		var icon := key as Control
+		if not icon.visible:
+			continue
+		icon.pivot_offset = icon.size * 0.5
+		icon.scale = Vector2.ZERO
+		_counters_tween.tween_property(icon, "scale", Vector2.ONE, 0.3).set_delay(0.25 + shown * 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		shown += 1
+	# Ends on the true values (a release during the count-up wins).
+	_counters_tween.chain().tween_callback(_update_counters)
+
+
+## A gold copy of the lost key pops up, flashes red, shakes, then falls
+## away spinning and fades out.
+func _drop_key(slot: TextureRect) -> void:
+	var lost := TextureRect.new()
+	lost.texture = KEY_FULL
+	lost.expand_mode = slot.expand_mode
+	lost.stretch_mode = slot.stretch_mode
+	lost.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lost.size = slot.size
+	lost.position = slot.get_global_rect().position - get_global_rect().position
+	lost.pivot_offset = slot.size * 0.5
+	add_child(lost)
+	var tween := lost.create_tween()
+	tween.tween_property(lost, "scale", Vector2.ONE * 1.45, 0.1).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_property(lost, "modulate", Color(1.0, 0.45, 0.4), 0.1)
+	for angle: float in [-0.3, 0.3, -0.15]:
+		tween.tween_property(lost, "rotation", angle, 0.05)
+	var fall := KEY_DROP_SECONDS - 0.25
+	tween.tween_property(lost, "position:y", lost.position.y + slot.size.y * 2.6, fall).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.parallel().tween_property(lost, "rotation", 1.4, fall)
+	tween.parallel().tween_property(lost, "scale", Vector2.ONE * 0.8, fall)
+	tween.parallel().tween_property(lost, "modulate:a", 0.0, fall).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.tween_callback(lost.queue_free)
 
 
 func get_move_budget() -> WrongMoveBudget:
@@ -687,6 +829,7 @@ func _on_board_cleared() -> void:
 	if is_daily():
 		_challenge.record_solve(_wrong_taps)
 	elif _progress != null:
+		_points_earned = ProgressStore.POINTS_PER_LEVEL if _level_number > _progress.get_highest_completed_level() else 0
 		_progress.record_level_completed(_level_number)
 		_progress.record_stars(_level_number, ProgressStore.stars_for(_wrong_taps))
 		if _hints != null:
@@ -711,7 +854,17 @@ func _on_board_cleared() -> void:
 		_complete_panel.open_challenge(_challenge, _chains_broken, _wrong_taps)
 	else:
 		var upcoming := _levels.next_special_label(_level_number) if _levels != null else ""
-		_complete_panel.open(_level_number, _chains_broken, _wrong_taps, was_challenge, _master_released, ProgressStore.stars_for(_wrong_taps), upcoming)
+		_complete_panel.open(_level_number, _chains_broken, _wrong_taps, was_challenge, _master_released, ProgressStore.stars_for(_wrong_taps), upcoming, _points_earned)
+
+
+## Points the last clear earned (first clears only).
+var _points_earned: int = 0
+## Star chimes climb: do, re, mi.
+const STAR_PITCHES: Array[float] = [1.0, 1.122, 1.26]
+
+
+func _on_star_landed(index: int) -> void:
+	_play_sound(Feedback.Sound.PRAISE, STAR_PITCHES[clampi(index, 0, STAR_PITCHES.size() - 1)])
 
 
 func _on_complete_next() -> void:
@@ -768,6 +921,9 @@ func _count_locked(board: BoardState) -> int:
 
 
 func _close_overlays() -> void:
+	_end_locked_out()
+	# A new attempt (load or restart): the board takes touches again.
+	_board_view.input_locked = false
 	_hint_offer.hide()
 	_twist_popup.close()
 	_out_of_moves_panel.close()

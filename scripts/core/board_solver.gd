@@ -2,9 +2,15 @@ class_name BoardSolver
 extends RefCounted
 ## Solvability check for a board.
 ##
-## Exact for this game's rules: removing an arrow never blocks or locks any
+## Exact for the basic rules: removing an arrow never blocks or locks any
 ## other arrow, so removing every free arrow each round can never lead into
 ## a dead end. If this greedy approach gets stuck, no order would work.
+## Frozen arrows and twins keep that property. Spinners do not (their path
+## changes with every release), so boards with special arrows are solved
+## one release at a time with a small search (see solve_sequence).
+
+## Search budget for boards with special arrows.
+const MAX_SEARCH_STEPS := 4000
 
 
 ## Clears [param board] round by round, where each round removes every arrow
@@ -26,6 +32,8 @@ static func count_solution_rounds(board: BoardState) -> int:
 ## key -1. A master arrow's release ends the solve: everything left leaves in
 ## that round. The board is modified, so pass a fresh copy.
 static func exit_rounds(board: BoardState) -> Dictionary[int, int]:
+	if board.has_specials():
+		return _sequence_rounds(board)
 	var rounds: Dictionary[int, int] = {}
 	var round_number := 0
 	while not board.is_cleared():
@@ -49,3 +57,80 @@ static func exit_rounds(board: BoardState) -> Dictionary[int, int]:
 
 static func is_solvable(board: BoardState) -> bool:
 	return count_solution_rounds(board) >= 0
+
+
+## Boards with special arrows: each release is its own "round". Arrows that
+## never leave give the key -1.
+static func _sequence_rounds(board: BoardState) -> Dictionary[int, int]:
+	var rounds: Dictionary[int, int] = {}
+	var order := solve_sequence(board)
+	if order.is_empty() and not board.is_cleared():
+		rounds[-1] = 1
+		return rounds
+	for step: int in order.size():
+		var arrow := board.get_arrow(order[step])
+		var twin := board.get_twin(order[step])
+		var gone := board.get_arrows() if board.is_master(order[step]) else ([arrow] as Array[Arrow])
+		if twin != null:
+			gone.append(twin)
+		board.try_exit(order[step])
+		for leaving: Arrow in gone:
+			rounds[leaving.id] = step + 1
+	return rounds
+
+
+## A release order that clears [param board] (ids, one per release; a twin
+## release takes its twin along), or [] if none was found. The board is not
+## modified. Free spinners are released first (waiting can only turn them
+## away); otherwise the search tries a plain arrow or a twin pair, which
+## advance the spinners by one or two quarter turns.
+static func solve_sequence(board: BoardState) -> Array[int]:
+	var budget: Array[int] = [MAX_SEARCH_STEPS]
+	var order: Array[int] = []
+	if _search(_copy(board), order, budget):
+		return order
+	return []
+
+
+static func _search(board: BoardState, order: Array[int], budget: Array[int]) -> bool:
+	if board.is_cleared():
+		return true
+	budget[0] -= 1
+	if budget[0] < 0:
+		return false
+	var spinner := -1
+	var single := -1
+	var pair := -1
+	for arrow: Arrow in board.get_arrows():
+		if not board.can_exit(arrow.id):
+			continue
+		if board.is_master(arrow.id):
+			order.append(arrow.id)
+			return true
+		if arrow.spinner and spinner < 0:
+			spinner = arrow.id
+		elif arrow.twin >= 0 and pair < 0:
+			pair = arrow.id
+		elif not arrow.spinner and arrow.twin < 0 and single < 0:
+			single = arrow.id
+	var choices: Array[int] = []
+	if spinner >= 0:
+		choices.append(spinner)
+	else:
+		choices.append(single)
+		choices.append(pair)
+	for choice: int in choices:
+		if choice < 0:
+			continue
+		var next := _copy(board)
+		next.try_exit(choice)
+		order.append(choice)
+		if _search(next, order, budget):
+			return true
+		order.pop_back()
+	return false
+
+
+## An independent copy of [param board] in its current state.
+static func _copy(board: BoardState) -> BoardState:
+	return board.duplicate_state()

@@ -104,10 +104,21 @@ func test_clearing_level_shows_complete_then_next() -> void:
 	check_eq(game.get_complete_panel().get_stars(), 3, "clean solve shows 3 stars")
 	var seal := game.get_complete_panel().get_seal()
 	check(not seal.is_unlocked() and seal.visible_link_count() == UnlockSeal.LINK_COUNT, "lock starts chained")
+	await wait_seconds(CompletePanel.BURST_AT + 0.1)
+	check(game.get_complete_panel().get_fx().is_bursting(), "confetti bursts as the lock breaks")
 	await wait_seconds(UnlockSeal.duration() + 0.3)
 	check(seal.is_unlocked() and seal.visible_link_count() == 0, "lock opened and the chain fell away")
+	check_eq(main.get_feedback().last_sound, Feedback.Sound.PRAISE, "the stars chime as they land")
+	await wait_seconds(1.6)
+	check_eq(game.get_complete_panel().get_points_text(), "+5 POINTS", "a first clear earns 5 points, counted up")
 	check_eq(main.get_progress().get_stars(1), 3, "3 stars saved for level 1")
 	check_eq(game.get_complete_panel().get_upcoming_text(), "NEXT VAULT IN 26", "countdown to the first vault")
+	game.get_complete_panel().get_retry_button().visible = true
+	game.get_complete_panel().get_retry_button().pressed.emit()
+	await wait_seconds(0.3)
+	check(await _clear_level(game), "level 1 cleared again")
+	await wait_seconds(CompletePanel.BURST_AT + 2.5)
+	check_eq(game.get_complete_panel().get_points_text(), "", "a replay earns no points, so no points pill")
 	game.get_complete_panel().get_next_button().pressed.emit()
 	check_eq(game.get_level_number(), 2, "Next opens level 2")
 	check(not game.get_complete_panel().visible, "panel closed")
@@ -369,7 +380,7 @@ func test_home_rewards_card_and_achievements_screen() -> void:
 	await _shutdown(main)
 
 
-func test_profile_name_avatar_frame_and_facebook() -> void:
+func test_profile_name_and_facebook() -> void:
 	var main: Main = await _boot("flow_profile")
 	var home := main.get_current_screen() as HomeScreen
 	if home == null:
@@ -397,18 +408,6 @@ func test_profile_name_avatar_frame_and_facebook() -> void:
 	check_eq(main.get_profile().player_name, "Amir the Great", "a 1-letter name is refused")
 	check_eq(edit.text, "Amir the Great", "and the field goes back to the saved name")
 	check_eq(profile.get_name_note(), ProfileScreen.NAME_INVALID, "with a short explanation")
-	# Avatars: free ones can be picked, locked ones explain how to earn them.
-	profile.get_item_button(true, "key").pressed.emit()
-	await wait_frames(1)
-	check_eq(main.get_profile().avatar_id, "key", "a free avatar is chosen")
-	check_eq(profile.get_hero_badge().avatar_id, "key", "and shown at once")
-	profile.get_item_button(true, "crown").pressed.emit()
-	await wait_frames(1)
-	check_eq(main.get_profile().avatar_id, "key", "a locked avatar is not chosen")
-	check(profile.get_note(true).contains("Reach Vaultbreaker rank"), "it says how to unlock it (%s)" % profile.get_note(true))
-	profile.get_item_button(false, "gold").pressed.emit()
-	await wait_frames(1)
-	check_eq(main.get_profile().frame_id, ProfileItems.DEFAULT_FRAME, "a locked frame is not chosen")
 	# Facebook: not set up yet, so it says so.
 	profile.get_facebook_button().pressed.emit()
 	await wait_frames(2)
@@ -420,7 +419,28 @@ func test_profile_name_avatar_frame_and_facebook() -> void:
 	await _shutdown(main, false)
 	main = await _relaunch()
 	check_eq(main.get_profile().player_name, "Amir the Great", "the name survives a relaunch")
-	check_eq(main.get_profile().avatar_id, "key", "and so does the avatar")
+	await _shutdown(main)
+
+
+func test_twist_is_explained_the_first_time_it_is_met() -> void:
+	var main: Main = await _boot("flow_first_meet")
+	var game: GameScreen = await _open_game(main)
+	var levels := main.get_levels()
+	# An ordinary level (not a debut) that uses a twist the player never saw.
+	var level_number := levels.debut_level(LevelSequence.TWIST_ORDER.find(LevelData.TWIST_SPINNERS)) + LevelSequence.PRACTICE_LEVELS + 1
+	while not levels.twists_for_level(level_number).has(LevelData.TWIST_SPINNERS) or levels.get_level(level_number).new_twist != "":
+		level_number += 1
+	game.play_level(level_number)
+	game.get_board_view().finish_intro()
+	await wait_frames(2)
+	check(game.get_twist_popup().visible, "level %d explains spinners the first time they appear" % level_number)
+	check(game.get_twist_popup().get_entry_names().has(LevelData.TWIST_NAMES[LevelData.TWIST_SPINNERS]), "with the spinner entry")
+	check(main.get_progress().has_seen_twist(LevelData.TWIST_SPINNERS), "and remembers it")
+	game.get_twist_popup().get_got_it_button().pressed.emit()
+	game.play_level(level_number)
+	game.get_board_view().finish_intro()
+	await wait_frames(2)
+	check(not game.get_twist_popup().visible, "not again on the next meeting")
 	await _shutdown(main)
 
 
@@ -506,6 +526,7 @@ func test_three_wrong_moves_end_the_attempt() -> void:
 	check_eq(game.get_state(), GameScreen.State.PLAYING, "still playing")
 	check(_tap_wrong(game), "third wrong tap")
 	check_eq(game.get_state(), GameScreen.State.OUT_OF_MOVES, "attempt over")
+	await wait_seconds(LockedOutFx.duration() + 0.8)
 	check(game.get_out_of_moves_panel().visible, "out of moves panel")
 	check(game.get_out_of_moves_panel().get_watch_button().visible, "ad offered in development builds")
 	var arrows := game.get_board_view().get_board().arrow_count()
@@ -528,6 +549,21 @@ func test_one_move_level() -> void:
 	check(game.get_praise_popup().visible and game.get_praise_popup().text == "Only 1 move!", "the level announces it (%s)" % game.get_praise_popup().text)
 	check(_tap_wrong(game), "one wrong tap")
 	check_eq(game.get_state(), GameScreen.State.OUT_OF_MOVES, "and the attempt is over")
+	# During the sad moment (before the card) the board takes no taps.
+	var view := game.get_board_view()
+	var board := view.get_board()
+	var before := board.arrow_count()
+	for arrow: Arrow in board.get_arrows():
+		if board.can_exit(arrow.id):
+			var at := view.cell_to_local(arrow.cell)
+			view.press_at(at)
+			view.release_at(at)
+			break
+	check_eq(board.arrow_count(), before, "no arrow is released behind the sad face")
+	await wait_seconds(LockedOutFx.duration() + 0.8)
+	game.get_out_of_moves_panel().get_restart_button().pressed.emit()
+	await wait_frames(2)
+	check(not game.get_board_view().input_locked, "a restart gives the board back")
 	await _shutdown(main)
 
 
@@ -538,6 +574,7 @@ func test_watching_ad_grants_one_move() -> void:
 	for tap: int in 3:
 		_tap_wrong(game)
 	check_eq(game.get_state(), GameScreen.State.OUT_OF_MOVES, "out of moves")
+	await wait_seconds(LockedOutFx.duration() + 0.8)
 	game.get_out_of_moves_panel().get_watch_button().pressed.emit()
 	check(game.get_out_of_moves_panel().get_watch_button().disabled, "button waits while the ad plays")
 	await wait_seconds(RewardedAds.DEBUG_AD_SECONDS + 0.2)
@@ -570,7 +607,7 @@ func test_no_move_limit_on_tutorial_and_daily() -> void:
 func test_hidden_links_lock_tap_is_free() -> void:
 	var main: Main = await _boot("flow_hidden")
 	var game: GameScreen = await _open_game(main)
-	await _start_generated_level(game, main.get_levels().debut_level(3))
+	await _start_generated_level(game, main.get_levels().debut_level(LevelSequence.TWIST_ORDER.find(LevelData.TWIST_HIDDEN_LINKS)))
 	check(game.get_current_level().has_twist(LevelData.TWIST_HIDDEN_LINKS), "hidden links level")
 	var view := game.get_board_view()
 	var board := view.get_board()

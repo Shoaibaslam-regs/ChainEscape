@@ -89,7 +89,9 @@ func test_generated_dependencies_are_short_and_meaningful() -> void:
 			var allowed := maxi(reach, LevelGenerator.MASTER_KEY_REACH) if waiting == level.master_cell else reach
 			check(maxi(absi(offset.x), absi(offset.y)) <= allowed, "level %d: dependency %s within reach %d" % [level_number, link, allowed])
 			var waiting_arrow := board.get_arrow_at(waiting)
-			check(not board.get_exit_path(waiting_arrow.id).has(required), "level %d: dependency %s isn't already a path block" % [level_number, link])
+			# A spinner's starting direction is not the way it leaves.
+			if not waiting_arrow.spinner:
+				check(not board.get_exit_path(waiting_arrow.id).has(required), "level %d: dependency %s isn't already a path block" % [level_number, link])
 			key_counts[waiting] = key_counts.get(waiting, 0) + 1
 			check(key_counts[waiting] <= max_keys, "level %d: arrow %s waits for at most %d arrows" % [level_number, waiting, max_keys])
 		total_dependencies += level.dependencies.size()
@@ -403,11 +405,28 @@ func test_moves_vary_between_levels() -> void:
 		var moves := sequence.moves_for(level_number)
 		counts[moves] += 1
 		check_eq(sequence.moves_for(level_number), moves, "level %d: same moves every time" % level_number)
-		if sequence.is_extreme(level_number) or sequence.is_master_level(level_number):
-			check_eq(moves, 3, "EXTREME / Master level %d keeps 3 moves" % level_number)
+		var board_size := sequence.size_for(level_number)
+		if sequence.is_extreme(level_number) or sequence.is_master_level(level_number) or board_size >= LevelSequence.MOVES_ALWAYS_THREE_FROM_SIZE:
+			check_eq(moves, 3, "EXTREME / Master / biggest board level %d keeps 3 moves" % level_number)
 		elif sequence.challenge_index(level_number) >= 0:
 			check_eq(moves, 2, "Vault %d allows 2 moves" % level_number)
-	check(counts[3] > counts[2] and counts[2] > counts[1] and counts[1] > 10, "mostly 3, sometimes 2, now and then only 1 (%s)" % counts)
+		if board_size >= LevelSequence.MOVES_NO_ONE_FROM_SIZE:
+			check(moves >= 2, "big board at level %d never allows just 1 move" % level_number)
+	check(counts[3] > counts[2] and counts[2] > counts[1] and counts[1] >= 5, "mostly 3, sometimes 2, now and then only 1 on small boards (%s)" % counts)
 	for level_number: int in range(9, LevelSequence.MOVES_VARY_FROM):
 		if not sequence.is_extreme(level_number):
 			check_eq(sequence.moves_for(level_number), 3, "early level %d gives 3 moves" % level_number)
+
+
+func test_special_arrows_appear_and_stay_solvable() -> void:
+	var sequence := _get_sequence()
+	for twist: String in LevelData.SPECIAL_ARROW_TWISTS:
+		var debut := sequence.debut_level(LevelSequence.TWIST_ORDER.find(twist))
+		for level_number: int in [debut, debut + 1]:
+			var level := sequence.get_level(level_number)
+			check(level.has_twist(twist), "level %d has %s" % [level_number, twist])
+			var count := level.spinners.size() if twist == LevelData.TWIST_SPINNERS else (level.frozen.size() if twist == LevelData.TWIST_FROZEN else level.twins.size())
+			check(count > 0, "level %d really has %s (%d)" % [level_number, twist, count])
+			check(BoardSolver.is_solvable(level.build_board()), "level %d with %s is solvable" % [level_number, twist])
+	var debut_spinners := sequence.debut_level(LevelSequence.TWIST_ORDER.find(LevelData.TWIST_SPINNERS))
+	check(debut_spinners > 85, "levels already played (up to 85) keep their puzzles (spinners debut at %d)" % debut_spinners)

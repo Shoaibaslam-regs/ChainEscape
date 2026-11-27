@@ -44,6 +44,27 @@ func set_segments(segments: Array[PackedVector2Array]) -> void:
 			_chains[key] = chain
 
 
+## Level start: every chain forges link by link from its lock, one chain
+## after another. Returns when the last one finishes (seconds from now).
+func play_forge(delay: float, seconds_per_chain: float, stagger: float) -> float:
+	var at := delay
+	var keys := _chains.keys()
+	keys.sort()
+	for key: String in keys:
+		var chain := _chains[key]
+		chain.reveal = 0.0
+		var tween := chain.create_tween()
+		tween.tween_property(chain, "reveal", 1.0, seconds_per_chain).set_delay(at)
+		at += stagger
+	return at - stagger + seconds_per_chain if not keys.is_empty() else delay
+
+
+## Ends any forging at once.
+func finish_forge() -> void:
+	for chain: ChainSegment in _chains.values():
+		chain.reveal = 1.0
+
+
 func clear() -> void:
 	set_segments([])
 

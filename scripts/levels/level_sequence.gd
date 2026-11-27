@@ -25,7 +25,7 @@ const CHALLENGE_SEED_SALT := "chain-escape-vaults-v1"
 const CHALLENGE_DIFFICULTY_BONUS := 0.2
 ## Challenges from this index on merge two twists.
 ## Challenges after every twist has debuted merge two twists.
-const COMBINE_FROM_CHALLENGE := 6
+const COMBINE_FROM_CHALLENGE := 9
 const PRACTICE_LEVELS := 2
 const SINGLE_TWIST_CHANCE := 0.25
 const MERGE_CHANCE := 1.0 / 6.0
@@ -56,6 +56,10 @@ const MOVES_VARY_FROM := 15
 const MOVES_ONE_CHANCE := 10
 const MOVES_TWO_CHANCE := 25
 const MOVES_SEED_SALT := "chain-escape-moves-v1"
+## Big boards are easy to mis-tap on a phone: from this board size there is
+## never a 1-move level, and the very biggest always allow 3.
+const MOVES_NO_ONE_FROM_SIZE := 0.45
+const MOVES_ALWAYS_THREE_FROM_SIZE := 0.8
 const CHALLENGE_HARDNESS_START := 0.2
 const CHALLENGE_HARDNESS_STEP := 0.07
 const CHALLENGE_HARDNESS_MARGIN := 0.25
@@ -64,10 +68,15 @@ const CHALLENGE_HARDNESS_MARGIN := 0.25
 const BOARD_GROWTH_START_LEVEL := 30
 const BOARD_GROWTH_LEVELS := 200
 ## The order in which twists are introduced.
+## The special arrows come right after the first three (levels up to the
+## fourth Vault challenge are unchanged).
 const TWIST_ORDER: Array[String] = [
 	LevelData.TWIST_DOUBLE_LOCKS,
 	LevelData.TWIST_WALLS,
 	LevelData.TWIST_LONG_CHAINS,
+	LevelData.TWIST_SPINNERS,
+	LevelData.TWIST_FROZEN,
+	LevelData.TWIST_TWINS,
 	LevelData.TWIST_HIDDEN_LINKS,
 	LevelData.TWIST_BLACK_HOLES,
 	LevelData.TWIST_MIRRORS,
@@ -274,13 +283,15 @@ func difficulty_for(level_number: int) -> float:
 func moves_for(level_number: int) -> int:
 	if not is_generated(level_number) or is_extreme(level_number) or is_master_level(level_number):
 		return WrongMoveBudget.DEFAULT_LIMIT
+	if size_for(level_number) >= MOVES_ALWAYS_THREE_FROM_SIZE:
+		return WrongMoveBudget.DEFAULT_LIMIT
 	if challenge_index(level_number) >= 0:
 		return 2
 	if level_number < MOVES_VARY_FROM:
 		return WrongMoveBudget.DEFAULT_LIMIT
 	var roll := absi(("%s:%d" % [MOVES_SEED_SALT, level_number]).hash()) % 100
 	if roll < MOVES_ONE_CHANCE:
-		return 1
+		return 1 if size_for(level_number) < MOVES_NO_ONE_FROM_SIZE else 2
 	if roll < MOVES_ONE_CHANCE + MOVES_TWO_CHANCE:
 		return 2
 	return WrongMoveBudget.DEFAULT_LIMIT

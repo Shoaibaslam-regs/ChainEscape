@@ -8,6 +8,9 @@ extends Resource
 ##   .        an empty cell
 ## Black holes are listed in [member portals] (their cells are "." in the
 ## layout): black hole (x, y) -> white hole (z, w).
+## Special arrows are listed by cell: [member spinners], [member frozen]
+## (x, y, thaw) and [member twins] (x, y, z, w). A spinner's layout symbol
+## is the way it points at the start.
 ## Spaces between characters are ignored; each line is one row.
 
 const SYMBOLS: Dictionary[String, Arrow.Direction] = {
@@ -31,7 +34,15 @@ const TWIST_LONG_CHAINS := "long_chains"
 const TWIST_HIDDEN_LINKS := "hidden_links"
 const TWIST_BLACK_HOLES := "black_holes"
 const TWIST_MIRRORS := "mirrors"
+const TWIST_SPINNERS := "spinners"
+const TWIST_FROZEN := "frozen"
+const TWIST_TWINS := "twins"
+## Twists that add special arrows (placed after the board is built).
+const SPECIAL_ARROW_TWISTS: Array[String] = [TWIST_SPINNERS, TWIST_FROZEN, TWIST_TWINS]
 const TWIST_NAMES: Dictionary[String, String] = {
+	TWIST_SPINNERS: "Spinning arrows",
+	TWIST_FROZEN: "Frozen arrows",
+	TWIST_TWINS: "Twin arrows",
 	TWIST_BLACK_HOLES: "Black holes",
 	TWIST_MIRRORS: "Mirrors",
 	TWIST_DOUBLE_LOCKS: "Double locks",
@@ -40,6 +51,9 @@ const TWIST_NAMES: Dictionary[String, String] = {
 	TWIST_HIDDEN_LINKS: "Hidden links",
 }
 const TWIST_DESCRIPTIONS: Dictionary[String, String] = {
+	TWIST_SPINNERS: "Spinning arrows turn a quarter every time another arrow leaves. Release them when they point the way out.",
+	TWIST_FROZEN: "Frozen arrows can't move until the number on their ice reaches zero. Each arrow that leaves melts one.",
+	TWIST_TWINS: "Twin arrows leave together. Both of their paths must be clear at the same moment.",
 	TWIST_BLACK_HOLES: "An arrow that flies into a black hole shoots out of its white twin and keeps going.",
 	TWIST_MIRRORS: "Mirrors turn a passing arrow sideways. Follow the bounce to see where it goes.",
 	TWIST_DOUBLE_LOCKS: "Some locks hang from two chains. Clear both keys to open them.",
@@ -59,6 +73,12 @@ const TWIST_DESCRIPTIONS: Dictionary[String, String] = {
 @export var dependencies: Array[Vector4i] = []
 ## Black hole (x, y) -> white hole (z, w) pairs.
 @export var portals: Array[Vector4i] = []
+## Cells of spinning arrows.
+@export var spinners: Array[Vector2i] = []
+## Frozen arrows: (x, y, arrows that must leave before it thaws).
+@export var frozen: Array[Vector3i] = []
+## Twin pairs: (x, y) and (z, w) leave together.
+@export var twins: Array[Vector4i] = []
 ## Cell of the master arrow (releasing it clears the level), or NO_CELL.
 @export var master_cell: Vector2i = NO_CELL
 ## Vault challenge level (harder, with twists).
@@ -116,6 +136,20 @@ func build_board(errors: PackedStringArray = PackedStringArray()) -> BoardState:
 			errors.append("%s: dependency %s refers to empty cell %s" % [_describe(), link, empty_cell])
 		elif not board.add_dependency(dependent.id, required.id):
 			errors.append("%s: dependency %s is a duplicate, self-link or cycle" % [_describe(), link])
+
+	for cell: Vector2i in spinners:
+		var spinner := board.get_arrow_at(cell)
+		if spinner == null or not board.set_spinner(spinner.id):
+			errors.append("%s: spinner at %s is not a plain arrow" % [_describe(), cell])
+	for entry: Vector3i in frozen:
+		var cold := board.get_arrow_at(Vector2i(entry.x, entry.y))
+		if cold == null or not board.set_frozen(cold.id, entry.z):
+			errors.append("%s: frozen arrow %s is invalid" % [_describe(), entry])
+	for pair: Vector4i in twins:
+		var first := board.get_arrow_at(Vector2i(pair.x, pair.y))
+		var second := board.get_arrow_at(Vector2i(pair.z, pair.w))
+		if first == null or second == null or not board.set_twins(first.id, second.id):
+			errors.append("%s: twins %s are invalid" % [_describe(), pair])
 
 	board.chains_block = not has_twist(TWIST_HIDDEN_LINKS)
 	if master_cell != NO_CELL:
