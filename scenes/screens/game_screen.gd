@@ -546,7 +546,12 @@ func use_hint() -> void:
 	if id == -1:
 		return
 	_hints.use_hint()
-	_hint_glow.show_at(_board_view.cell_to_local(board.get_arrow(id).cell), _board_view.get_cell_size(), id)
+	# The light leaves the hint bulb and travels to the arrow.
+	var from: Variant = null
+	if not _reduced_motion:
+		from = _hint_button.get_global_rect().get_center() - _board_view.get_global_rect().position
+		_flash_hint_button()
+	_hint_glow.show_at(_board_view.cell_to_local(board.get_arrow(id).cell), _board_view.get_cell_size(), id, from)
 	_play_sound(Feedback.Sound.UNLOCK)
 	_update_hint_button()
 
@@ -554,6 +559,16 @@ func use_hint() -> void:
 ## The arrow the hint glow is showing, or -1.
 func get_hint_target() -> int:
 	return _hint_glow.get_target_id()
+
+
+## The bulb lights up as it lets the hint go.
+func _flash_hint_button() -> void:
+	_hint_button.pivot_offset = _hint_button.size * 0.5
+	var tween := _hint_button.create_tween()
+	tween.tween_property(_hint_button, "scale", Vector2.ONE * 1.3, 0.08)
+	tween.parallel().tween_property(_hint_button, "modulate", Color(1.6, 1.4, 0.8), 0.08)
+	tween.tween_property(_hint_button, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_property(_hint_button, "modulate", Color.WHITE, 0.3)
 
 
 func get_hint_button() -> Button:

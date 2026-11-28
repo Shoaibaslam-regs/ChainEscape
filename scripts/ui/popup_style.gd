@@ -49,10 +49,14 @@ static func soften_buttons(content: Node) -> void:
 		var button := node as Button
 		if button.theme_type_variation != &"":
 			continue
+		var original := button.get_theme_stylebox("normal")
 		var normal := StyleBoxFlat.new()
 		normal.bg_color = SOFT_BUTTON
 		normal.set_corner_radius_all(30)
 		normal.anti_aliasing = true
+		# Keep the button's own inner padding (icons stay off the edge).
+		for side: Side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+			normal.set_content_margin(side, maxf(original.get_content_margin(side), 28.0 if side == SIDE_LEFT or side == SIDE_RIGHT else 0.0) if original != null else 28.0)
 		var pressed := normal.duplicate() as StyleBoxFlat
 		pressed.bg_color = SOFT_BUTTON_PRESSED
 		for state: String in ["normal", "hover", "focus", "disabled"]:

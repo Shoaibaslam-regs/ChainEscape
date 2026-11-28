@@ -77,7 +77,7 @@ func test_splash_home_game_and_back_home() -> void:
 	var home := main.get_current_screen() as HomeScreen
 	check(home != null, "splash hands over to Home")
 	if home != null:
-		check_eq(home.get_level_text(), "LEVEL 1  ·  VAULT IN 26", "Play shows the next level and countdown")
+		check_eq(home.get_level_text(), "LEVEL 1  ·  VAULT IN %d" % (LevelSequence.FIRST_CHALLENGE_LEVEL - 1), "Play shows the next level and countdown")
 		home.get_play_button().pressed.emit()
 		await wait_frames(1)
 	var game := main.get_current_screen() as GameScreen
@@ -112,7 +112,7 @@ func test_clearing_level_shows_complete_then_next() -> void:
 	await wait_seconds(1.6)
 	check_eq(game.get_complete_panel().get_points_text(), "+5 POINTS", "a first clear earns 5 points, counted up")
 	check_eq(main.get_progress().get_stars(1), 3, "3 stars saved for level 1")
-	check_eq(game.get_complete_panel().get_upcoming_text(), "NEXT VAULT IN 26", "countdown to the first vault")
+	check_eq(game.get_complete_panel().get_upcoming_text(), "NEXT VAULT IN %d" % (LevelSequence.FIRST_CHALLENGE_LEVEL - 1), "countdown to the first vault")
 	game.get_complete_panel().get_retry_button().visible = true
 	game.get_complete_panel().get_retry_button().pressed.emit()
 	await wait_seconds(0.3)
@@ -175,15 +175,15 @@ func test_level_complete_home_button() -> void:
 func test_first_chain_shows_achievement_before_next_level() -> void:
 	var main: Main = await _boot("flow_achievement")
 	var game: GameScreen = await _open_game(main)
-	game.play_level(4)
-	check(await _clear_level(game), "level 4 (first dependency) cleared")
+	game.play_level(3)
+	check(await _clear_level(game), "level 3 (first dependency) cleared")
 	check_eq(game.get_chains_broken(), 1, "one chain broken")
 	game.get_complete_panel().get_next_button().pressed.emit()
 	check_eq(game.get_state(), GameScreen.State.ACHIEVEMENT, "achievement shown first")
 	check_eq(game.get_achievement_panel().get_title_text(), "FIRST KEY", "First Key unlocked")
-	check_eq(game.get_level_number(), 4, "still on level 4 behind the panel")
+	check_eq(game.get_level_number(), 3, "still on level 3 behind the panel")
 	game.get_achievement_panel().get_continue_button().pressed.emit()
-	check_eq(game.get_level_number(), 5, "continue goes to the next level")
+	check_eq(game.get_level_number(), 4, "continue goes to the next level")
 	check(not game.get_achievement_panel().visible, "panel closed")
 	check(main.get_achievements().is_unlocked("first_key"), "saved")
 	await _shutdown(main)
@@ -486,14 +486,14 @@ func test_daily_challenge_flow() -> void:
 func test_double_tap_continue_navigates_once() -> void:
 	var main: Main = await _boot("flow_double_tap")
 	var game: GameScreen = await _open_game(main)
-	game.play_level(4)
+	game.play_level(3)
 	check(await _clear_level(game), "cleared")
 	game.get_complete_panel().get_next_button().pressed.emit()
 	check_eq(game.get_state(), GameScreen.State.ACHIEVEMENT, "achievement shown")
 	game.get_achievement_panel().get_continue_button().pressed.emit()
-	check_eq(game.get_level_number(), 5, "continued to level 5")
+	check_eq(game.get_level_number(), 4, "continued to level 4")
 	game.get_achievement_panel().get_continue_button().pressed.emit()
-	check_eq(game.get_level_number(), 5, "a second tap does not skip another level")
+	check_eq(game.get_level_number(), 4, "a second tap does not skip another level")
 	check_eq(game.get_state(), GameScreen.State.PLAYING, "and does not disturb the new level")
 	await _shutdown(main)
 
@@ -617,6 +617,10 @@ func test_hidden_links_lock_tap_is_free() -> void:
 			view.tap_at(view.cell_to_local(arrow.cell))
 			break
 	check_eq(game.get_move_budget().remaining(), before, "revealing a chain costs nothing")
+	for arrow: Arrow in board.get_arrows():
+		if board.is_locked(arrow.id):
+			check(not view.is_marked_wrong(arrow.id), "and the peeked lock is not marked red")
+			break
 	await _shutdown(main)
 
 

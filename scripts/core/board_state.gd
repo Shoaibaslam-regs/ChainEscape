@@ -31,6 +31,8 @@ var _mirrors: Dictionary = {}
 ## black hole cell -> white hole cell.
 var _portals: Dictionary = {}
 var _white_holes: Dictionary[Vector2i, bool] = {}
+## Cells outside the board's shape (empty space: flying into one escapes).
+var _voids: Dictionary[Vector2i, bool] = {}
 var _master_id: int = -1
 ## Arrows that have left so far (frozen arrows thaw by this count).
 var _left_count: int = 0
@@ -69,6 +71,23 @@ func add_arrow(cell: Vector2i, direction: Arrow.Direction) -> int:
 	_arrows_by_id[arrow.id] = arrow
 	_arrow_id_by_cell[cell] = arrow.id
 	return arrow.id
+
+
+## Marks a cell as outside the board's shape. Returns false if taken.
+func add_void(cell: Vector2i) -> bool:
+	if not is_inside(cell) or not _is_plain(cell):
+		return false
+	_voids[cell] = true
+	_clear_path_caches()
+	return true
+
+
+func is_void(cell: Vector2i) -> bool:
+	return _voids.has(cell)
+
+
+func get_voids() -> Dictionary[Vector2i, bool]:
+	return _voids
 
 
 ## Places a wall. Returns false outside the board or on an occupied cell.
@@ -119,7 +138,7 @@ func get_exit_waypoints(id: int) -> Array[Dictionary]:
 
 func _trace(arrow: Arrow) -> Dictionary:
 	if not _trace_cache.has(arrow.id):
-		_trace_cache[arrow.id] = PathTracer.trace(arrow.cell, arrow.direction, _size, _mirrors, _portals)
+		_trace_cache[arrow.id] = PathTracer.trace(arrow.cell, arrow.direction, _size, _mirrors, _portals, _voids)
 	return _trace_cache[arrow.id]
 
 
@@ -131,7 +150,7 @@ func _clear_path_caches() -> void:
 
 ## True if nothing (arrow, wall, mirror or hole) occupies the cell.
 func _is_plain(cell: Vector2i) -> bool:
-	return not (_arrow_id_by_cell.has(cell) or _walls.has(cell) or _mirrors.has(cell) or _portals.has(cell) or _white_holes.has(cell))
+	return not (_arrow_id_by_cell.has(cell) or _walls.has(cell) or _mirrors.has(cell) or _portals.has(cell) or _white_holes.has(cell) or _voids.has(cell))
 
 
 func is_wall(cell: Vector2i) -> bool:
@@ -466,6 +485,7 @@ func duplicate_state() -> BoardState:
 	copy._mirrors = _mirrors.duplicate()
 	copy._portals = _portals.duplicate()
 	copy._white_holes = _white_holes.duplicate()
+	copy._voids = _voids.duplicate()
 	copy._master_id = _master_id
 	copy._left_count = _left_count
 	copy.chains_block = chains_block

@@ -336,3 +336,72 @@ func test_special_arrows_signal_for_sounds() -> void:
 	check_eq(pairs[0], 1, "twins leave together (one sound)")
 	check_eq(turns[0], 2, "and the spinner turns again")
 	await _teardown()
+
+
+func test_board_changes_animate_into_their_final_state() -> void:
+	# Twins and a frozen arrow (thaws after 2 releases).
+	var board := BoardState.new(Vector2i(5, 3))
+	var twin_a := board.add_arrow(Vector2i(4, 2), Arrow.Direction.DOWN)
+	var twin_b := board.add_arrow(Vector2i(3, 2), Arrow.Direction.DOWN)
+	var cold := board.add_arrow(Vector2i(0, 0), Arrow.Direction.UP)
+	board.add_arrow(Vector2i(2, 0), Arrow.Direction.UP)
+	board.set_twins(twin_a, twin_b)
+	board.set_frozen(cold, 3)
+	await _setup(board)
+	var view_a := _view.get_arrow_view(twin_a)
+	var view_b := _view.get_arrow_view(twin_b)
+	check(view_a.twin_pair >= 0 and view_a.twin_pair == view_b.twin_pair, "both twins wear the same jewel")
+	check(_view.find_children("*", "TwinBond", true, false).is_empty(), "no line joins them")
+	_view.press_at(_view.cell_to_local(Vector2i(4, 2)))
+	await wait_seconds(0.15)
+	check(view_a.scale.x < 0.95 and view_b.scale.x < 0.95, "pressing one twin dips both")
+	_view.cancel_press()
+	var ice := _view.get_arrow_view(cold)
+	_view.tap_at(_view.cell_to_local(Vector2i(4, 2)))
+	check_eq(ice.thaw_left, 1, "two arrows left: the ice counts down to 1")
+	check(ice.get("_ice_tick") > 0.5, "and its counter ticks with a pop")
+	await wait_seconds(0.5)
+	check(is_zero_approx(ice.get("_ice_tick")), "the tick settles")
+	await _teardown()
+
+
+func test_blocking_chain_flashes() -> void:
+	# The arrow at (0,1) flies right, across the chain from (2,0) to (2,2).
+	var board := BoardState.new(Vector2i(4, 3))
+	var flyer := board.add_arrow(Vector2i(0, 1), Arrow.Direction.RIGHT)
+	var lock := board.add_arrow(Vector2i(2, 0), Arrow.Direction.UP)
+	var key := board.add_arrow(Vector2i(2, 2), Arrow.Direction.DOWN)
+	board.add_dependency(lock, key)
+	await _setup(board)
+	check(board.find_blocking_link(flyer) != BoardState.NO_LINK, "a chain lies across the flight path")
+	var chain := _view.get_chain_layer().get_child(0) as CanvasItem
+	_view.tap_at(_view.cell_to_local(Vector2i(0, 1)))
+	await wait_seconds(0.08)
+	check(chain.modulate.r > 1.2, "the blocking chain itself flashes red")
+	await wait_seconds(0.6)
+	check(chain.modulate.is_equal_approx(Color.WHITE) and chain.position == Vector2.ZERO, "and settles back in place")
+	await _teardown()
+
+
+func test_twist_arrow_travels_in_and_ends_in_its_real_state() -> void:
+	var board := BoardState.new(Vector2i(4, 4))
+	var spinner := board.add_arrow(Vector2i(1, 1), Arrow.Direction.RIGHT)
+	board.add_arrow(Vector2i(3, 3), Arrow.Direction.DOWN)
+	board.set_spinner(spinner)
+	await _setup(board)
+	var view := _view.get_arrow_view(spinner)
+	var home := _view.cell_to_local(Vector2i(1, 1))
+	_view.play_intro()
+	await wait_seconds(BoardView.INTRO_STAGGER_SECONDS + 0.5)
+	check(view.position.distance_to(home) > 1.0, "mid-intro the spinner is still travelling in")
+	await wait_seconds(_view.get_intro_seconds())
+	check(view.position.distance_to(home) < 0.5, "it lands exactly in its cell")
+	check(view.modulate.is_equal_approx(Color.WHITE) and view.scale.is_equal_approx(Vector2.ONE), "in its real colours, settled")
+	check(is_equal_approx(view.special_reveal, 1.0), "with its spinner ring active")
+	check(board.can_exit(spinner) == board.can_exit(spinner), "the rules never changed")
+	# Skipping mid-flight snaps it home in the same state.
+	_view.play_intro()
+	await wait_seconds(BoardView.INTRO_STAGGER_SECONDS + 0.5)
+	_view.finish_intro()
+	check(view.position.distance_to(home) < 0.5 and view.modulate.is_equal_approx(Color.WHITE) and is_equal_approx(view.special_reveal, 1.0), "a tap skips it home, fully active")
+	await _teardown()

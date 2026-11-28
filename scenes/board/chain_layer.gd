@@ -27,14 +27,20 @@ var _segments: Array[PackedVector2Array] = []
 var _chains: Dictionary[String, ChainSegment] = {}
 
 
-func set_segments(segments: Array[PackedVector2Array]) -> void:
+## [param forge_new]: chains that appear forge out of their locks (hidden
+## links revealed). [param fade_removed]: chains that go fade away (hidden
+## again); otherwise they vanish at once (a broken chain has its own effect).
+func set_segments(segments: Array[PackedVector2Array], forge_new: bool = false, fade_removed: bool = false) -> void:
 	_segments = segments
 	var wanted: Dictionary[String, PackedVector2Array] = {}
 	for segment: PackedVector2Array in segments:
 		wanted[_key(segment)] = segment
 	for key: String in _chains.keys():
 		if not wanted.has(key):
-			_chains[key].queue_free()
+			if fade_removed:
+				_chains[key].play_fade_out()
+			else:
+				_chains[key].queue_free()
 			_chains.erase(key)
 	for key: String in wanted:
 		if not _chains.has(key):
@@ -42,6 +48,8 @@ func set_segments(segments: Array[PackedVector2Array]) -> void:
 			chain.setup(wanted[key], cell_size)
 			add_child(chain)
 			_chains[key] = chain
+			if forge_new:
+				chain.play_forge()
 
 
 ## Level start: every chain forges link by link from its lock, one chain
@@ -57,6 +65,13 @@ func play_forge(delay: float, seconds_per_chain: float, stagger: float) -> float
 		tween.tween_property(chain, "reveal", 1.0, seconds_per_chain).set_delay(at)
 		at += stagger
 	return at - stagger + seconds_per_chain if not keys.is_empty() else delay
+
+
+## The chain from [param lock_point] to [param key_point] blocked an arrow.
+func flash_chain(lock_point: Vector2, key_point: Vector2) -> void:
+	var chain: ChainSegment = _chains.get(_key(PackedVector2Array([lock_point, key_point])))
+	if chain != null:
+		chain.play_blocking()
 
 
 ## Ends any forging at once.

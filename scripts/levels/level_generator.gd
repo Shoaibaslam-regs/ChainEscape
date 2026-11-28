@@ -117,13 +117,14 @@ const MASTER_KEY_REACH := 3
 ## Builds the level for [param level_number]. [param difficulty] runs from
 ## 0.0 (gentlest generated level) to 1.0 (hardest settings). Returns null
 ## only if every candidate failed verification, which indicates a bug.
-static func generate(level_number: int, difficulty: float, twists: PackedStringArray = PackedStringArray(), with_master: bool = false, hardness: float = 0.0, size: float = 0.0) -> LevelData:
-	return generate_from_seed("%s:%d" % [SEED_SALT, level_number], difficulty, twists, with_master, hardness, size)
+## [param shape]: the board's shape (see BoardShapes), or {} for a rectangle.
+static func generate(level_number: int, difficulty: float, twists: PackedStringArray = PackedStringArray(), with_master: bool = false, hardness: float = 0.0, size: float = 0.0, shape: Dictionary = {}) -> LevelData:
+	return generate_from_seed("%s:%d" % [SEED_SALT, level_number], difficulty, twists, with_master, hardness, size, shape)
 
 
 ## Same as generate(), seeded by any text (used for daily puzzles, which
 ## must never repeat a numbered level).
-static func generate_from_seed(seed_text: String, difficulty: float, twists: PackedStringArray = PackedStringArray(), with_master: bool = false, hardness: float = 0.0, size: float = 0.0) -> LevelData:
+static func generate_from_seed(seed_text: String, difficulty: float, twists: PackedStringArray = PackedStringArray(), with_master: bool = false, hardness: float = 0.0, size: float = 0.0, shape: Dictionary = {}) -> LevelData:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_text.hash()
 	difficulty = clampf(difficulty, 0.0, 1.0)
@@ -136,7 +137,7 @@ static func generate_from_seed(seed_text: String, difficulty: float, twists: Pac
 	# Harder levels search more candidates to find a tighter board.
 	var candidate_count := CANDIDATE_COUNT + roundi(CANDIDATE_COUNT * HARDNESS_EXTRA_CANDIDATES * hardness)
 	for attempt: int in candidate_count:
-		var candidate := _build_candidate(difficulty, rng, twists, hardness, size)
+		var candidate := _build_candidate(difficulty, rng, twists, hardness, size, shape)
 		remove_unclear_links(candidate)
 		repair_chain_blocks(candidate)
 		var board := candidate.build_board()
@@ -166,14 +167,16 @@ static func generate_from_seed(seed_text: String, difficulty: float, twists: Pac
 	return best_level
 
 
-static func _build_candidate(difficulty: float, rng: RandomNumberGenerator, twists: PackedStringArray, hardness: float = 0.0, size: float = 0.0) -> LevelData:
+static func _build_candidate(difficulty: float, rng: RandomNumberGenerator, twists: PackedStringArray, hardness: float = 0.0, size: float = 0.0, shape: Dictionary = {}) -> LevelData:
 	var max_columns := MAX_COLUMNS + roundi(EXTRA_COLUMNS * clampf(size, 0.0, 1.0))
 	var max_rows := MAX_ROWS + roundi(EXTRA_ROWS * clampf(size, 0.0, 1.0))
 	var columns := clampi(roundi(lerpf(MIN_COLUMNS, max_columns, difficulty)) - rng.randi_range(0, 1), MIN_COLUMNS, max_columns)
 	var extra_rows := 2 if size <= 0.0 else (3 if size < 0.5 else 5)
 	var rows := mini(columns + rng.randi_range(1, extra_rows), max_rows)
 	var board_size := Vector2i(columns, rows)
-	var target_arrow_count := roundi(columns * rows * lerpf(MIN_FILL_RATIO, MAX_FILL_RATIO, difficulty))
+	# A shaped board: cells outside the shape are void (flying into one escapes).
+	var voids := BoardShapes.voids(shape, board_size)
+	var target_arrow_count := roundi((columns * rows - voids.size()) * lerpf(MIN_FILL_RATIO, MAX_FILL_RATIO, difficulty))
 	var dependency_chance := lerpf(MIN_DEPENDENCY_CHANCE, MAX_DEPENDENCY_CHANCE, difficulty) + HARDNESS_EXTRA_DEPENDENCY_CHANCE * hardness
 	var max_keys_per_arrow := 2 if hardness >= DOUBLE_KEYS_FROM_HARDNESS else 1
 	var reach := chain_reach(hardness)
@@ -194,6 +197,8 @@ static func _build_candidate(difficulty: float, rng: RandomNumberGenerator, twis
 	## How many placed arrows have each cell in their exit path.
 	var path_coverage: Dictionary[Vector2i, int] = {}
 	var open_cells := _shuffled_cells(board_size, rng)
+	if not voids.is_empty():
+		open_cells = open_cells.filter(func(cell: Vector2i) -> bool: return not voids.has(cell))
 	var walls: Dictionary[Vector2i, bool] = {}
 	if twists.has(LevelData.TWIST_WALLS):
 		for index: int in roundi(columns * rows * (WALL_RATIO + HARDNESS_EXTRA_WALL_RATIO * hardness)):
@@ -215,7 +220,7 @@ static func _build_candidate(difficulty: float, rng: RandomNumberGenerator, twis
 					open_cells.erase(candidate)
 					break
 	# Plain boards keep the fast straight-line paths.
-	var tiles := {"mirrors": mirrors, "portals": portals} if not (mirrors.is_empty() and portals.is_empty()) else {}
+	var tiles := {"mirrors": mirrors, "portals": portals, "voids": voids} if not (mirrors.is_empty() and portals.is_empty() and voids.is_empty()) else {}
 	while placed.size() < target_arrow_count and not open_cells.is_empty():
 		var cell_index := _pick_most_covered_cell(open_cells, path_coverage, rng)
 		var cell := open_cells[cell_index]
@@ -238,7 +243,9 @@ static func _build_candidate(difficulty: float, rng: RandomNumberGenerator, twis
 			path_coverage[path_cell] = path_coverage.get(path_cell, 0) + 1
 
 	var level := LevelData.new()
-	level.layout = _layout_text(board_size, placed, walls, mirrors)
+	level.layout = _layout_text(board_size, placed, walls, mirrors, voids)
+	if not voids.is_empty():
+		level.shape_name = String(shape.get("name", ""))
 	for black: Vector2i in portals:
 		var white: Vector2i = portals[black]
 		level.portals.append(Vector4i(black.x, black.y, white.x, white.y))
@@ -257,7 +264,7 @@ static func _is_exit_path_clear(cell: Vector2i, direction: Arrow.Direction, boar
 
 
 static func _trace(cell: Vector2i, direction: Arrow.Direction, board_size: Vector2i, tiles: Dictionary) -> Dictionary:
-	return PathTracer.trace(cell, direction, board_size, tiles.get("mirrors", {}), tiles.get("portals", {}))
+	return PathTracer.trace(cell, direction, board_size, tiles.get("mirrors", {}), tiles.get("portals", {}), tiles.get("voids", {}))
 
 
 static func _exit_path(cell: Vector2i, direction: Arrow.Direction, board_size: Vector2i, tiles: Dictionary = {}) -> Array[Vector2i]:
@@ -519,7 +526,7 @@ static func _shuffled_cells(board_size: Vector2i, rng: RandomNumberGenerator) ->
 	return cells
 
 
-static func _layout_text(board_size: Vector2i, placed: Dictionary[Vector2i, Arrow.Direction], walls: Dictionary[Vector2i, bool], mirrors: Dictionary = {}) -> String:
+static func _layout_text(board_size: Vector2i, placed: Dictionary[Vector2i, Arrow.Direction], walls: Dictionary[Vector2i, bool], mirrors: Dictionary = {}, voids: Dictionary = {}) -> String:
 	var lines := PackedStringArray()
 	for y: int in board_size.y:
 		var symbols := PackedStringArray()
@@ -531,6 +538,8 @@ static func _layout_text(board_size: Vector2i, placed: Dictionary[Vector2i, Arro
 				symbols.append(LevelData.WALL_SYMBOL)
 			elif mirrors.has(cell):
 				symbols.append(LevelData.MIRROR_SYMBOLS.find_key(mirrors[cell]))
+			elif voids.has(cell):
+				symbols.append(LevelData.VOID_SYMBOL)
 			else:
 				symbols.append(LevelData.EMPTY_SYMBOL)
 		lines.append(" ".join(symbols))

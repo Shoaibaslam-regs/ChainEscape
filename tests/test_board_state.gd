@@ -379,3 +379,14 @@ func test_solver_handles_special_arrows() -> void:
 	var order := BoardSolver.solve_sequence(board)
 	check_eq(order.size(), 3, "three releases")
 	check_eq(board.arrow_count(), 3, "solving does not change the board")
+
+
+func test_flying_into_a_void_cell_escapes() -> void:
+	# A 4 x 1 board whose last cell is not part of the shape.
+	var board := BoardState.new(Vector2i(4, 1))
+	var arrow := board.add_arrow(Vector2i(0, 0), Arrow.Direction.RIGHT)
+	board.add_void(Vector2i(2, 0))
+	board.add_arrow(Vector2i(3, 0), Arrow.Direction.UP)
+	check_eq(board.get_exit_path(arrow), [Vector2i(1, 0)] as Array[Vector2i], "the path stops where the shape ends")
+	check(board.can_exit(arrow), "so the arrow beyond the gap does not block it")
+	check_eq(board.add_arrow(Vector2i(2, 0), Arrow.Direction.UP), -1, "nothing can be placed on a void cell")

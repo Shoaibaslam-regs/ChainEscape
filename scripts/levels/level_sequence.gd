@@ -16,11 +16,9 @@ extends RefCounted
 
 ## Generated levels it takes to reach the generator's hardest settings.
 const DIFFICULTY_RAMP_LEVELS := 30
-## Generated levels start this hard (0..1), not from the gentlest settings.
-const DIFFICULTY_START := 0.5
-const FIRST_CHALLENGE_LEVEL := 27
-const CHALLENGE_GAP_MIN := 20
-const CHALLENGE_GAP_MAX := 30
+const FIRST_CHALLENGE_LEVEL := 20
+const CHALLENGE_GAP_MIN := 16
+const CHALLENGE_GAP_MAX := 24
 const CHALLENGE_SEED_SALT := "chain-escape-vaults-v1"
 const CHALLENGE_DIFFICULTY_BONUS := 0.2
 ## Challenges from this index on merge two twists.
@@ -35,15 +33,23 @@ const MASTER_INTERVAL := 50
 ## steeply at first (square-root curve), reaching LATE_HARDNESS_MAX after
 ## LATE_HARDNESS_LEVELS more levels. Vault challenges stay clearly harder:
 ## each is at least CHALLENGE_HARDNESS_MARGIN above the levels around it.
-const HARDNESS_START_LEVEL := 9
+## Difficulty curve: levels 1-5 are the hand-made tutorial; 6 to
+## WARMUP_END_LEVEL warm up steadily from gentle; from there levels are truly
+## hard and keep getting harder (difficulty peaks DIFFICULTY_RAMP_LEVELS
+## later; hardness keeps climbing for LATE_HARDNESS_LEVELS).
+const WARMUP_END_LEVEL := 15
+const WARMUP_DIFFICULTY_START := 0.25
+const WARMUP_DIFFICULTY_END := 0.6
+const WARMUP_HARDNESS_END := 0.25
+const HARDNESS_START_LEVEL := WARMUP_END_LEVEL
 const LATE_HARDNESS_LEVELS := 250
 ## Ordinary levels start at HARDNESS_FLOOR and climb to LATE_HARDNESS_MAX.
-const HARDNESS_FLOOR := 0.3
+const HARDNESS_FLOOR := WARMUP_HARDNESS_END
 const LATE_HARDNESS_MAX := 0.9
 ## An EXTREME level every 3-4 levels: from EXTREME_START, the levels 0 and 3
 ## steps into each 7-level cycle (so 3 apart, then 4, then 3, ...). They get
 ## the hardest settings, a bigger board and a hardness boost.
-const EXTREME_START := 11
+const EXTREME_START := 18
 const EXTREME_CYCLE := 7
 const EXTREME_OFFSETS: Array[int] = [0, 3]
 const EXTREME_HARDNESS_BOOST := 0.45
@@ -56,6 +62,16 @@ const MOVES_VARY_FROM := 15
 const MOVES_ONE_CHANCE := 10
 const MOVES_TWO_CHANCE := 25
 const MOVES_SEED_SALT := "chain-escape-moves-v1"
+## Board shapes: from SHAPES_FROM the board changes every 3 or 4 levels.
+## About a quarter of those stretches are plain rectangles; of the shaped
+## ones about a third are named shapes (in turn, varied each time) and the
+## rest generated shapes (never the same twice).
+const SHAPES_FROM := 10
+const SHAPE_RUN_MIN := 3
+const SHAPE_RUN_MAX := 4
+const SHAPE_PLAIN_CHANCE := 25
+const SHAPE_NAMED_CHANCE := 25
+const SHAPE_SEED_SALT := "chain-escape-shapes-v1"
 ## Big boards are easy to mis-tap on a phone: from this board size there is
 ## never a 1-move level, and the very biggest always allow 3.
 const MOVES_NO_ONE_FROM_SIZE := 0.45
@@ -65,7 +81,7 @@ const CHALLENGE_HARDNESS_STEP := 0.07
 const CHALLENGE_HARDNESS_MARGIN := 0.25
 ## Boards grow beyond 8 x 10 from BOARD_GROWTH_START_LEVEL, reaching their
 ## largest size BOARD_GROWTH_LEVELS later.
-const BOARD_GROWTH_START_LEVEL := 30
+const BOARD_GROWTH_START_LEVEL := 15
 const BOARD_GROWTH_LEVELS := 200
 ## The order in which twists are introduced.
 ## The special arrows come right after the first three (levels up to the
@@ -170,7 +186,7 @@ func _generate(level_number: int) -> LevelData:
 	if challenge >= 0:
 		difficulty = minf(difficulty + CHALLENGE_DIFFICULTY_BONUS, 1.0)
 	var started_usec := Time.get_ticks_usec()
-	var level := LevelGenerator.generate(level_number, difficulty, twists, is_master_level(level_number), hardness_for(level_number), size_for(level_number))
+	var level := LevelGenerator.generate(level_number, difficulty, twists, is_master_level(level_number), hardness_for(level_number), size_for(level_number), shape_for(level_number))
 	# Debug builds only: lets us read real build times from the phone's log.
 	if OS.is_debug_build():
 		print("[levels] built level %d in %d ms" % [level_number, (Time.get_ticks_usec() - started_usec) / 1000])
@@ -275,8 +291,48 @@ static func _pick_distinct(pool: Array[String], count: int, rng: RandomNumberGen
 func difficulty_for(level_number: int) -> float:
 	if is_extreme(level_number):
 		return 1.0
-	var generated_index := level_number - _handmade.count() - 1
-	return lerpf(DIFFICULTY_START, 1.0, clampf(float(generated_index) / DIFFICULTY_RAMP_LEVELS, 0.0, 1.0))
+	if level_number <= WARMUP_END_LEVEL:
+		return lerpf(WARMUP_DIFFICULTY_START, WARMUP_DIFFICULTY_END, _warmup_progress(level_number))
+	return lerpf(WARMUP_DIFFICULTY_END, 1.0, clampf(float(level_number - WARMUP_END_LEVEL) / DIFFICULTY_RAMP_LEVELS, 0.0, 1.0))
+
+
+## 0 at the first generated level, 1 at the end of the warm-up.
+func _warmup_progress(level_number: int) -> float:
+	var first := _handmade.count() + 1
+	return clampf(float(level_number - first) / maxf(WARMUP_END_LEVEL - first, 1.0), 0.0, 1.0)
+
+
+## The board shape for [param level_number] (see BoardShapes), or {} for a
+## plain rectangle. Every level of a 3-4 level stretch shares its shape.
+func shape_for(level_number: int) -> Dictionary:
+	if not is_generated(level_number) or level_number < SHAPES_FROM:
+		return {}
+	var run := 0
+	var start := SHAPES_FROM
+	var named_runs := 0
+	var generated_runs := 0
+	while true:
+		# Hashes of similar text come out close together, so mix them through
+		# a random generator before rolling.
+		var dice := RandomNumberGenerator.new()
+		dice.seed = ("%s:run:%d" % [SHAPE_SEED_SALT, run]).hash()
+		var length := dice.randi_range(SHAPE_RUN_MIN, SHAPE_RUN_MAX)
+		var roll := dice.randi_range(0, 99)
+		var named := roll >= SHAPE_PLAIN_CHANCE and roll < SHAPE_PLAIN_CHANCE + SHAPE_NAMED_CHANCE
+		if level_number < start + length:
+			if roll < SHAPE_PLAIN_CHANCE:
+				return {}
+			var seed := dice.randi()
+			if named:
+				return {"kind": "named", "name": BoardShapes.NAMED[named_runs % BoardShapes.NAMED.size()], "seed": seed}
+			return {"kind": "generated", "name": BoardShapes.GENERATED[generated_runs % BoardShapes.GENERATED.size()], "seed": seed}
+		if named:
+			named_runs += 1
+		elif roll >= SHAPE_PLAIN_CHANCE:
+			generated_runs += 1
+		start += length
+		run += 1
+	return {}
 
 
 ## Wrong moves allowed on numbered level [param level_number] (1 to 3).
@@ -324,6 +380,8 @@ func hardness_for(level_number: int) -> float:
 func _ordinary_hardness(level_number: int) -> float:
 	if not is_generated(level_number):
 		return 0.0
+	if level_number < WARMUP_END_LEVEL:
+		return lerpf(0.0, WARMUP_HARDNESS_END, _warmup_progress(level_number))
 	var t := clampf(float(level_number - HARDNESS_START_LEVEL) / LATE_HARDNESS_LEVELS, 0.0, 1.0)
 	return lerpf(HARDNESS_FLOOR, LATE_HARDNESS_MAX, sqrt(t))
 

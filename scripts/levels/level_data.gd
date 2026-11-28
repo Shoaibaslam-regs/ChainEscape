@@ -6,6 +6,7 @@ extends Resource
 ##   #        a wall (blocks every path, never moves)
 ##   / \      a mirror (turns a passing arrow 90 degrees)
 ##   .        an empty cell
+##   _        not part of the board (a shaped board's empty space)
 ## Black holes are listed in [member portals] (their cells are "." in the
 ## layout): black hole (x, y) -> white hole (z, w).
 ## Special arrows are listed by cell: [member spinners], [member frozen]
@@ -20,6 +21,7 @@ const SYMBOLS: Dictionary[String, Arrow.Direction] = {
 	">": Arrow.Direction.RIGHT,
 }
 const EMPTY_SYMBOL := "."
+const VOID_SYMBOL := "_"
 const WALL_SYMBOL := "#"
 const MIRROR_SYMBOLS: Dictionary[String, int] = {
 	"/": PathTracer.MIRROR_SLASH,
@@ -87,6 +89,8 @@ const TWIST_DESCRIPTIONS: Dictionary[String, String] = {
 @export var twists: PackedStringArray = PackedStringArray()
 ## The twist this level introduces for the first time, or "".
 @export var new_twist: String = ""
+## Name of the board's shape ("" for a plain rectangle).
+@export var shape_name: String = ""
 ## The first level that merges two twists (shows the twist pop-up).
 @export var is_first_merge: bool = false
 ## The first master-arrow level (shows the master pop-up).
@@ -121,6 +125,8 @@ func build_board(errors: PackedStringArray = PackedStringArray()) -> BoardState:
 				board.add_wall(Vector2i(x, y))
 			elif MIRROR_SYMBOLS.has(symbol):
 				board.add_mirror(Vector2i(x, y), MIRROR_SYMBOLS[symbol])
+			elif symbol == VOID_SYMBOL:
+				board.add_void(Vector2i(x, y))
 
 	for portal: Vector4i in portals:
 		if not board.add_portal(Vector2i(portal.x, portal.y), Vector2i(portal.z, portal.w)):
@@ -182,7 +188,7 @@ func _parse_rows(errors: PackedStringArray) -> PackedStringArray:
 			errors.append("%s: row %d has %d cells, expected %d" % [_describe(), y, rows[y].length(), width])
 		for x: int in rows[y].length():
 			var symbol := rows[y][x]
-			if symbol != EMPTY_SYMBOL and symbol != WALL_SYMBOL and not SYMBOLS.has(symbol) and not MIRROR_SYMBOLS.has(symbol):
+			if symbol != EMPTY_SYMBOL and symbol != WALL_SYMBOL and symbol != VOID_SYMBOL and not SYMBOLS.has(symbol) and not MIRROR_SYMBOLS.has(symbol):
 				errors.append("%s: unknown symbol '%s' at (%d, %d)" % [_describe(), symbol, x, y])
 	return rows
 

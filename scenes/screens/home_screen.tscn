@@ -14,22 +14,11 @@
 
 [sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_calm"]
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_card"]
-content_margin_left = 24.0
-content_margin_top = 18.0
-content_margin_right = 20.0
-content_margin_bottom = 18.0
-bg_color = Color(0.102, 0.118, 0.153, 0.92)
-border_width_left = 2
-border_width_top = 2
-border_width_right = 2
-border_width_bottom = 2
-border_color = Color(0.91, 0.69, 0.29, 0.22)
-corner_radius_top_left = 28
-corner_radius_top_right = 28
-corner_radius_bottom_right = 28
-corner_radius_bottom_left = 28
-anti_aliasing = true
+[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_mode"]
+content_margin_left = 8.0
+content_margin_top = 6.0
+content_margin_right = 8.0
+content_margin_bottom = 6.0
 
 [node name="HomeScreen" type="Control"]
 layout_mode = 3
@@ -262,13 +251,13 @@ theme_override_constants/separation = 16
 
 [node name="DailyButton" type="Button" parent="Margin/Layout/ModeRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 150)
+custom_minimum_size = Vector2(0, 76)
 layout_mode = 2
 size_flags_horizontal = 3
 tooltip_text = "Daily challenge"
-theme_override_styles/normal = SubResource("StyleBoxFlat_card")
-theme_override_styles/hover = SubResource("StyleBoxFlat_card")
-theme_override_styles/pressed = SubResource("StyleBoxFlat_card")
+theme_override_styles/normal = SubResource("StyleBoxEmpty_mode")
+theme_override_styles/hover = SubResource("StyleBoxEmpty_mode")
+theme_override_styles/pressed = SubResource("StyleBoxEmpty_mode")
 theme_override_styles/focus = SubResource("StyleBoxEmpty_calm")
 
 [node name="Card" type="VBoxContainer" parent="Margin/Layout/ModeRow/DailyButton"]
@@ -309,28 +298,19 @@ text = "DAILY"
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"HeadingLabel"
-theme_override_font_sizes/font_size = 28
+theme_override_font_sizes/font_size = 24
 text = "New puzzle"
-text_overrun_behavior = 3
-
-[node name="DailyDetail" type="Label" parent="Margin/Layout/ModeRow/DailyButton/Card"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_type_variation = &"CaptionLabel"
-theme_override_colors/font_color = Color(0.49, 0.529, 0.604, 1)
-theme_override_font_sizes/font_size = 20
-text = "Same board for everyone"
 text_overrun_behavior = 3
 
 [node name="WeeklyButton" type="Button" parent="Margin/Layout/ModeRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 150)
+custom_minimum_size = Vector2(0, 76)
 layout_mode = 2
 size_flags_horizontal = 3
 tooltip_text = "Weekly challenge"
-theme_override_styles/normal = SubResource("StyleBoxFlat_card")
-theme_override_styles/hover = SubResource("StyleBoxFlat_card")
-theme_override_styles/pressed = SubResource("StyleBoxFlat_card")
+theme_override_styles/normal = SubResource("StyleBoxEmpty_mode")
+theme_override_styles/hover = SubResource("StyleBoxEmpty_mode")
+theme_override_styles/pressed = SubResource("StyleBoxEmpty_mode")
 theme_override_styles/focus = SubResource("StyleBoxEmpty_calm")
 
 [node name="Card" type="HBoxContainer" parent="Margin/Layout/ModeRow/WeeklyButton"]
@@ -349,7 +329,7 @@ theme_override_constants/separation = 14
 
 [node name="Ring" type="Control" parent="Margin/Layout/ModeRow/WeeklyButton/Card"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(76, 76)
+custom_minimum_size = Vector2(56, 56)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
@@ -364,7 +344,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 theme_type_variation = &"HeadingLabel"
-theme_override_font_sizes/font_size = 24
+theme_override_font_sizes/font_size = 18
 text = "0/5"
 horizontal_alignment = 1
 vertical_alignment = 1
@@ -385,15 +365,6 @@ text = "WEEKLY"
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"HeadingLabel"
-theme_override_font_sizes/font_size = 28
+theme_override_font_sizes/font_size = 24
 text = "5 puzzles"
-text_overrun_behavior = 3
-
-[node name="WeeklyDetail" type="Label" parent="Margin/Layout/ModeRow/WeeklyButton/Card/Text"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_type_variation = &"CaptionLabel"
-theme_override_colors/font_color = Color(0.49, 0.529, 0.604, 1)
-theme_override_font_sizes/font_size = 20
-text = "7 days left"
 text_overrun_behavior = 3

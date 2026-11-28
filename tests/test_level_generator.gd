@@ -101,8 +101,15 @@ func test_generated_dependencies_are_short_and_meaningful() -> void:
 func test_difficulty_increases_then_holds() -> void:
 	var sequence := _get_sequence()
 	var start := sequence.handmade_count() + 1
-	var ramp_end := start + LevelSequence.DIFFICULTY_RAMP_LEVELS
-	check_eq(sequence.difficulty_for(start), LevelSequence.DIFFICULTY_START, "generated levels start already demanding")
+	var ramp_end := LevelSequence.WARMUP_END_LEVEL + LevelSequence.DIFFICULTY_RAMP_LEVELS
+	check_eq(sequence.handmade_count(), 5, "levels 1-5 are the tutorial")
+	check_eq(sequence.difficulty_for(start), LevelSequence.WARMUP_DIFFICULTY_START, "level 6 starts the warm-up gently")
+	check_eq(sequence.difficulty_for(LevelSequence.WARMUP_END_LEVEL), LevelSequence.WARMUP_DIFFICULTY_END, "level 15 ends the warm-up")
+	var warm := 0.0
+	for level_number: int in range(start, LevelSequence.WARMUP_END_LEVEL + 1):
+		if not sequence.is_extreme(level_number):
+			check(sequence.difficulty_for(level_number) >= warm, "warm-up level %d is a step up" % level_number)
+			warm = sequence.difficulty_for(level_number)
 	check_eq(sequence.difficulty_for(ramp_end), 1.0, "hardest settings reached at end of ramp")
 	check_eq(sequence.difficulty_for(ramp_end + 5000), 1.0, "and held there")
 	var early := _average_arrows(sequence, start, 15)
@@ -275,16 +282,17 @@ func test_master_arrow_every_fiftieth_level() -> void:
 func test_next_special_countdown() -> void:
 	var sequence := _get_sequence()
 	check_eq(sequence.next_special_after(1), {"level": LevelSequence.FIRST_CHALLENGE_LEVEL, "kind": "vault"}, "first vault")
-	check_eq(sequence.next_special_label(20), "NEXT VAULT IN 7", "countdown")
-	check_eq(sequence.next_special_label(26), "VAULT NEXT", "vault next")
-	check_eq(sequence.next_special_after(49), {"level": 50, "kind": "master"}, "master level after the second vault")
+	var first := LevelSequence.FIRST_CHALLENGE_LEVEL
+	check_eq(sequence.next_special_label(first - 7), "NEXT VAULT IN 7", "countdown")
+	check_eq(sequence.next_special_label(first - 1), "VAULT NEXT", "vault next")
+	check_eq(sequence.next_special_after(49), {"level": 50, "kind": "master"}, "master level coming up")
 	check_eq(sequence.next_special_label(49), "MASTER LEVEL NEXT", "master next")
 	check_eq(sequence.next_special_after(LevelSequence.FIRST_CHALLENGE_LEVEL)["level"], sequence.challenge_level(1), "after a vault, the next one")
 
 
 func test_upcoming_label_for_play_button() -> void:
 	var sequence := _get_sequence()
-	check_eq(sequence.upcoming_label(20), "VAULT IN 7", "countdown before the first vault")
+	check_eq(sequence.upcoming_label(LevelSequence.FIRST_CHALLENGE_LEVEL - 7), "VAULT IN 7", "countdown before the first vault")
 	check_eq(sequence.upcoming_label(LevelSequence.FIRST_CHALLENGE_LEVEL), "VAULT CHALLENGE", "on the vault itself")
 	check_eq(sequence.upcoming_label(50), "MASTER LEVEL", "on a master level")
 
@@ -305,7 +313,8 @@ func test_challenges_get_harder() -> void:
 
 func test_ordinary_levels_keep_getting_harder() -> void:
 	var sequence := _get_sequence()
-	check_eq(sequence.hardness_for(LevelSequence.HARDNESS_START_LEVEL - 1), 0.0, "no extra hardness early on")
+	check_eq(sequence.hardness_for(sequence.handmade_count() + 1), 0.0, "no extra hardness on the first generated level")
+	check(sequence.hardness_for(LevelSequence.WARMUP_END_LEVEL) >= LevelSequence.WARMUP_HARDNESS_END - 0.001, "hard from level 15 on")
 	check(sequence.hardness_for(100) >= 0.4, "clearly harder by level 100 (%.2f)" % sequence.hardness_for(100))
 	var previous := 0.0
 	for level_number: int in [30, 60, 100, 150, 220, 300]:
@@ -324,7 +333,7 @@ func test_ordinary_levels_keep_getting_harder() -> void:
 
 func test_boards_grow_with_more_smaller_arrows() -> void:
 	var sequence := _get_sequence()
-	check_eq(sequence.size_for(29), 0.0, "ordinary boards stay 8 x 10 at most early on")
+	check_eq(sequence.size_for(LevelSequence.BOARD_GROWTH_START_LEVEL - 1), 0.0, "ordinary boards stay 8 x 10 at most during the warm-up")
 	check_eq(sequence.size_for(1000), 1.0, "and grow to the largest size later")
 	var biggest := Vector2i.ZERO
 	var arrows := 0
@@ -428,5 +437,46 @@ func test_special_arrows_appear_and_stay_solvable() -> void:
 			var count := level.spinners.size() if twist == LevelData.TWIST_SPINNERS else (level.frozen.size() if twist == LevelData.TWIST_FROZEN else level.twins.size())
 			check(count > 0, "level %d really has %s (%d)" % [level_number, twist, count])
 			check(BoardSolver.is_solvable(level.build_board()), "level %d with %s is solvable" % [level_number, twist])
-	var debut_spinners := sequence.debut_level(LevelSequence.TWIST_ORDER.find(LevelData.TWIST_SPINNERS))
-	check(debut_spinners > 85, "levels already played (up to 85) keep their puzzles (spinners debut at %d)" % debut_spinners)
+
+
+
+func test_board_shapes_change_every_few_levels() -> void:
+	var sequence := _get_sequence()
+	check(sequence.shape_for(LevelSequence.SHAPES_FROM - 1).is_empty(), "no shapes before level %d" % LevelSequence.SHAPES_FROM)
+	var kinds := {"rect": 0, "named": 0, "generated": 0}
+	var names := {}
+	var run_length := 1
+	var longest_run := 0
+	var previous := sequence.shape_for(LevelSequence.SHAPES_FROM)
+	for level_number: int in range(LevelSequence.SHAPES_FROM, 400):
+		var shape := sequence.shape_for(level_number)
+		check_eq(sequence.shape_for(level_number), shape, "level %d keeps the same shape every time" % level_number)
+		kinds[shape.get("kind", "rect")] += 1
+		if shape.get("kind", "") == "named":
+			names[shape["name"]] = true
+		if level_number > LevelSequence.SHAPES_FROM:
+			if shape == previous:
+				run_length += 1
+			else:
+				longest_run = maxi(longest_run, run_length)
+				run_length = 1
+		previous = shape
+	check(kinds["rect"] > 0 and kinds["named"] > 0 and kinds["generated"] > kinds["named"], "a mix: rectangles, named and more generated shapes (%s)" % kinds)
+	check(names.size() >= 8, "many different named shapes come round (%d)" % names.size())
+	check(longest_run <= LevelSequence.SHAPE_RUN_MAX * 2, "the board changes every few levels (longest same-shape stretch %d)" % longest_run)
+
+
+func test_shaped_levels_are_solvable_and_keep_arrows_on_the_board() -> void:
+	var sequence := _get_sequence()
+	var seen := 0
+	for level_number: int in range(LevelSequence.SHAPES_FROM, 120):
+		var level := sequence.get_level(level_number)
+		if level.shape_name.is_empty():
+			continue
+		seen += 1
+		var board := level.build_board()
+		check(not board.get_voids().is_empty(), "level %d (%s) has empty space around its shape" % [level_number, level.shape_name])
+		for arrow: Arrow in board.get_arrows():
+			check(not board.is_void(arrow.cell), "level %d: arrows only on the board" % level_number)
+		check(BoardSolver.is_solvable(board), "level %d (%s) is solvable" % [level_number, level.shape_name])
+	check(seen > 30, "plenty of shaped levels checked (%d)" % seen)

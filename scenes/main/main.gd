@@ -103,9 +103,9 @@ func show_home() -> void:
 	screen.set_stars(_progress.total_stars())
 	screen.set_reduced_motion(_settings.reduced_motion)
 	screen.set_points(_progress.get_points())
-	screen.set_daily_status(_daily_status(), _daily_detail())
+	screen.set_daily_status(_daily_status())
 	var week := WeeklyChallenge.week_key(get_today())
-	screen.set_weekly_progress(_weekly.solved_count(week), WeeklyChallenge.PUZZLES, WeeklyChallenge.days_left(get_today()))
+	screen.set_weekly_progress(_weekly.solved_count(week), WeeklyChallenge.PUZZLES)
 	screen.weekly_requested.connect(show_weekly)
 	screen.set_rewards(_achievements)
 	screen.set_profile(_profile.player_name)
@@ -184,14 +184,6 @@ func get_weekly() -> WeeklyStore:
 
 
 ## Second line of the Daily card.
-func _daily_detail() -> String:
-	if _daily.is_solved(get_today()):
-		var seconds := DailyDate.seconds_until_tomorrow()
-		return "Next in %dh %02dm" % [seconds / 3600, (seconds % 3600) / 60]
-	var streak := _daily.current_streak(get_today())
-	return "Keep the streak going" if streak > 0 else "Same board for everyone"
-
-
 func show_daily_game() -> void:
 	var screen := _show_screen(game_screen_scene) as GameScreen
 	if screen == null:

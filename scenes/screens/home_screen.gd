@@ -113,20 +113,16 @@ func set_stars(stars: int) -> void:
 	%StarsLabel.text = str(stars)
 
 
-## [param status] e.g. "New puzzle", "Solved", "5-day streak";
-## [param detail] a small second line.
-func set_daily_status(status: String, detail: String = "") -> void:
+## [param status] e.g. "New puzzle", "Solved", "5-day streak".
+func set_daily_status(status: String) -> void:
 	%DailyStatus.text = status
-	if not detail.is_empty():
-		%DailyDetail.text = detail
 
 
-func set_weekly_progress(solved: int, total: int, days_left: int) -> void:
+func set_weekly_progress(solved: int, total: int) -> void:
 	%Ring.segments = total
 	%Ring.filled = solved
 	%RingLabel.text = "%d/%d" % [solved, total]
 	%WeeklyStatus.text = "Week complete" if solved >= total else "%d of %d solved" % [solved, total]
-	%WeeklyDetail.text = "Last day" if days_left == 1 else "%d days left" % days_left
 
 
 ## Achievements unlocked, shown in the dock.

@@ -63,7 +63,11 @@ var lock_count: int = 0:
 	set(value):
 		if value == lock_count:
 			return
+		# One of two chains broke: the padlock pops and its "×2" fades away.
+		var dropped := value > 0 and value < lock_count and is_inside_tree()
 		lock_count = value
+		if dropped:
+			_pulse("_badge_pop")
 		queue_redraw()
 
 ## Other arrows wait for this one: shows the teal key ring.
@@ -152,8 +156,17 @@ var badge_alpha: float = 1.0:
 ## Special arrows.
 const SPINNER_COLOR := Color("B6F06B")
 const ICE_COLOR := Color("A8E2FF")
-const TWIN_COLOR := Color("FF7EB6")
+## Twin pairs: each pair's jewel colour (pink, violet, sky, mint...).
+const TWIN_COLORS: Array[Color] = [Color("FF7EB6"), Color("B98CFF"), Color("5FD4FF"), Color("7EE6A8")]
 const TURN_SECONDS := 0.3
+## Crack lines (in half-cell units) that appear one per release on ice.
+static var ICE_CRACKS: Array[PackedVector2Array] = [
+	PackedVector2Array([Vector2(-0.1, -0.85), Vector2(0.05, -0.4), Vector2(-0.12, -0.05), Vector2(0.1, 0.3)]),
+	PackedVector2Array([Vector2(0.85, 0.1), Vector2(0.45, 0.0), Vector2(0.3, 0.3), Vector2(-0.05, 0.25)]),
+	PackedVector2Array([Vector2(-0.85, 0.4), Vector2(-0.45, 0.35), Vector2(-0.3, 0.65), Vector2(-0.05, 0.6)]),
+	PackedVector2Array([Vector2(0.4, 0.85), Vector2(0.35, 0.5), Vector2(0.6, 0.35)]),
+	PackedVector2Array([Vector2(-0.7, -0.75), Vector2(-0.4, -0.45), Vector2(-0.55, -0.2)]),
+]
 ## Turns a quarter clockwise with every arrow that leaves.
 var is_spinner: bool = false:
 	set(value):
@@ -161,12 +174,17 @@ var is_spinner: bool = false:
 			return
 		is_spinner = value
 		queue_redraw()
-## Leaves together with its twin.
-var is_twin: bool = false:
+## Index of its twin pair (both twins share it: same jewel colour), or -1.
+var twin_pair: int = -1:
 	set(value):
-		if value == is_twin:
+		if value == twin_pair:
 			return
-		is_twin = value
+		twin_pair = value
+		queue_redraw()
+## 0..1 while the pair's shared shimmer plays (-1 = none).
+var _shimmer: float = -1.0:
+	set(value):
+		_shimmer = value
 		queue_redraw()
 ## Arrows still to leave before the ice melts (0 = no ice). Reaching 0
 ## plays the thaw.
@@ -175,7 +193,12 @@ var thaw_left: int = 0:
 		if value == thaw_left:
 			return
 		var melting := value == 0 and thaw_left > 0
+		var ticking := value > 0 and value < thaw_left and is_inside_tree()
+		if thaw_left == 0 and value > 0:
+			_thaw_start = value
 		thaw_left = value
+		if ticking:
+			_pulse("_ice_tick")
 		if melting and is_inside_tree():
 			_play_thaw()
 		else:
@@ -195,6 +218,27 @@ var special_reveal: float = 1.0:
 		special_reveal = value
 		queue_redraw()
 var _special_tween: Tween
+## Level start for a twist's own arrow: recent positions (parent space) for
+## its golden trail, and a 1 -> 0 golden activation burst on landing.
+var _trail: Array[Vector2] = []
+var _activation: float = 0.0:
+	set(value):
+		_activation = value
+		queue_redraw()
+const TRAIL_LENGTH := 9
+## Tint while it travels in, glowing gold, before it settles into its own colours.
+const TRAVEL_TINT := Color(1.35, 1.15, 0.65, 1.0)
+## Level of the ice when it formed (cracks show how far it has melted).
+var _thaw_start: int = 0
+## 1 -> 0 short pulses: the ice countdown ticked; a double lock lost a chain.
+var _ice_tick: float = 0.0:
+	set(value):
+		_ice_tick = value
+		queue_redraw()
+var _badge_pop: float = 0.0:
+	set(value):
+		_badge_pop = value
+		queue_redraw()
 var _target_rotation: float = 0.0
 var _turn_tween: Tween
 
@@ -219,6 +263,8 @@ func setup(arrow: Arrow) -> void:
 func _draw() -> void:
 	var half := cell_size * 0.5 * ARROW_SCALE * (MASTER_SCALE if is_master else 1.0)
 	var offset := Vector2(_bump * cell_size, 0.0)
+	if _trail.size() > 1:
+		_draw_trail()
 	if is_master and special_reveal > 0.0:
 		_draw_master_halo()
 	if _warmth > 0.0:
@@ -239,16 +285,19 @@ func _draw() -> void:
 	outline.append(points[0])
 	draw_polyline(outline, Color(metal[0] if _warmth > 0.5 else Palette.STEEL_LIGHT, 0.35), maxf(cell_size * 0.012, 1.0), true)
 
+	if _shimmer > 0.0:
+		draw_colored_polygon(points, Color(1, 1, 1, 0.32 * sin(PI * _shimmer)))
+	if _activation > 0.0:
+		_draw_activation()
 	if _wrong > 0.01:
 		_draw_wrong_mark(offset)
 	if is_spinner and not is_exiting and special_reveal > 0.0:
 		_draw_spin_ring()
-	if (is_twin or _ice > 0.0) and not is_exiting and special_reveal > 0.0:
+	if twin_pair >= 0 and special_reveal > 0.0:
+		_draw_twin_jewel(offset, half)
+	if _ice > 0.0 and not is_exiting and special_reveal > 0.0:
 		draw_set_transform(Vector2.ZERO, -rotation)
-		if is_twin:
-			_draw_twin_mark()
-		if _ice > 0.0:
-			_draw_ice()
+		_draw_ice()
 		draw_set_transform(Vector2.ZERO)
 	if badge_alpha <= 0.0:
 		return
@@ -258,6 +307,24 @@ func _draw() -> void:
 	if is_locked:
 		_draw_padlock(_badge_position(lock_badge_direction, DEFAULT_LOCK_DIRECTION))
 	draw_set_transform(Vector2.ZERO)
+
+
+## The golden energy trail behind a twist arrow travelling in.
+func _draw_trail() -> void:
+	var previous := Vector2.ZERO
+	for index: int in range(1, _trail.size()):
+		var fade := 1.0 - float(index) / _trail.size()
+		var local := (_trail[index] - position).rotated(-rotation)
+		draw_line(previous, local, Color(Palette.GOLD, 0.3 * fade), cell_size * 0.26 * fade + 1.0, true)
+		draw_line(previous, local, Color(Palette.GOLD_LIGHT, 0.75 * fade), cell_size * 0.08 * fade + 1.0, true)
+		previous = local
+
+
+## Landing: a golden ring bursts out and a glow fades.
+func _draw_activation() -> void:
+	var spread := 1.0 - _activation
+	draw_circle(Vector2.ZERO, cell_size * 0.45, Color(Palette.GOLD, 0.25 * _activation))
+	draw_arc(Vector2.ZERO, cell_size * (0.35 + 0.45 * spread), 0.0, TAU, 40, Color(Palette.GOLD_LIGHT, 0.9 * _activation), maxf(cell_size * 0.05 * _activation, 1.0), true)
 
 
 ## A lime ring with an arrowhead around a spinner; it turns with the arrow.
@@ -276,16 +343,35 @@ func _draw_spin_ring() -> void:
 	draw_colored_polygon(PackedVector2Array([tip + along * head * 1.3, tip - along * head * 0.3 + out * head, tip - along * head * 0.3 - out * head]), SPINNER_COLOR)
 
 
-## A pink rounded outline: this arrow leaves with its twin (screen-aligned).
-func _draw_twin_mark() -> void:
-	var half := cell_size * 0.44 * (1.4 - 0.4 * special_reveal)
-	var box := StyleBoxFlat.new()
-	box.draw_center = false
-	box.border_color = Color(TWIN_COLOR, 0.85 * special_reveal)
-	box.set_border_width_all(int(maxf(cell_size * 0.035, 2.0)))
-	box.set_corner_radius_all(int(cell_size * 0.18))
-	box.anti_aliasing = true
-	draw_style_box(box, Rect2(-Vector2(half, half), Vector2(half, half) * 2.0))
+## The twin jewel: a small faceted gem set into the shaft, in the pair's
+## colour (both twins of a pair wear the same one). Turns with the arrow.
+func _draw_twin_jewel(offset: Vector2, half: float) -> void:
+	var color: Color = TWIN_COLORS[twin_pair % TWIN_COLORS.size()]
+	var center := offset + Vector2(-0.2, 0.0) * half
+	var size := half * 0.3 * special_reveal * (1.0 + 0.25 * maxf(_shimmer, 0.0))
+	var top := center + Vector2(0, -size)
+	var right := center + Vector2(size * 0.8, 0)
+	var bottom := center + Vector2(0, size)
+	var left := center + Vector2(-size * 0.8, 0)
+	# A gold setting around a dark rim, then the faceted stone.
+	var setting := PackedVector2Array([top, right, bottom, left])
+	var grown := PackedVector2Array()
+	for corner: Vector2 in setting:
+		grown.append(center + (corner - center) * 1.35)
+	draw_colored_polygon(grown, Palette.GOLD_DARK)
+	var rim := PackedVector2Array()
+	for corner: Vector2 in setting:
+		rim.append(center + (corner - center) * 1.18)
+	draw_colored_polygon(rim, Palette.OBSIDIAN)
+	draw_colored_polygon(PackedVector2Array([left, top, right, center]), color.lightened(0.35))
+	draw_colored_polygon(PackedVector2Array([left, center, right, bottom]), color.darkened(0.15))
+	draw_circle(center + Vector2(-size * 0.25, -size * 0.45), size * 0.18, Color(1, 1, 1, 0.85))
+	# The shared shimmer: a small star flares on the jewel.
+	if _shimmer > 0.0:
+		var flare := sin(PI * _shimmer)
+		for angle: float in [0.0, PI * 0.5]:
+			var ray := Vector2.from_angle(angle) * size * 1.8 * flare
+			draw_line(center - ray, center + ray, Color(1, 1, 1, 0.8 * flare), maxf(cell_size * 0.015, 1.0), true)
 
 
 ## An ice block over a frozen arrow, with how many arrows must still leave.
@@ -306,12 +392,21 @@ func _draw_ice() -> void:
 	var line := maxf(cell_size * 0.02, 1.0)
 	draw_line(rect.position + Vector2(half * 0.3, half * 0.5), rect.position + Vector2(half * 0.75, half * 0.2), streak, line, true)
 	draw_line(rect.position + Vector2(half * 0.3, half * 0.85), rect.position + Vector2(half * 1.05, half * 0.35), streak, line, true)
+	# One more crack for every arrow that has left since it froze.
+	var cracks := clampi(_thaw_start - thaw_left, 0, ICE_CRACKS.size()) if thaw_left > 0 else 0
+	for index: int in cracks:
+		var crack := ICE_CRACKS[index]
+		var fresh := _ice_tick if index == cracks - 1 else 0.0
+		var crack_color := Color(1, 1, 1, (0.7 + 0.3 * fresh) * ice)
+		var crack_width := maxf(cell_size * (0.022 + 0.02 * fresh), 1.0)
+		for step: int in range(1, crack.size()):
+			draw_line(crack[step - 1] * half, crack[step] * half, crack_color, crack_width, true)
 	if _ice >= 1.0 and thaw_left > 0 and special_reveal > 0.85:
 		var badge_center := rect.position + Vector2(half * 2.0, 0.0) + Vector2(-cell_size * 0.06, cell_size * 0.06)
-		var badge_radius := cell_size * 0.17
+		var badge_radius := cell_size * 0.17 * (1.0 + 0.5 * _ice_tick)
 		draw_circle(badge_center, badge_radius, Palette.OBSIDIAN)
 		draw_arc(badge_center, badge_radius, 0.0, TAU, 24, ICE_COLOR, maxf(cell_size * 0.02, 1.0), true)
-		var font_size := int(cell_size * 0.24)
+		var font_size := int(cell_size * 0.24 * (1.0 + 0.5 * _ice_tick))
 		var text := str(thaw_left)
 		var text_size := _badge_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size)
 		draw_string(_badge_font, badge_center + Vector2(-text_size.x * 0.5, text_size.y * 0.32), text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size, ICE_COLOR)
@@ -339,8 +434,61 @@ func play_arrival(start: Vector2, delay: float, duration: float) -> void:
 	_motion_tween.tween_property(self, "modulate:a", 1.0, duration * 0.4).set_delay(delay)
 
 
+## Level start for a twist arrow (spinner, frozen, twin, master): it
+## travels onto the board along a curve from [param start] through
+## [param bend], glowing gold with an energy trail; lands in its cell with a
+## bounce and a golden burst; settles into its real colours; then its twist
+## look comes alive (ring, ice, jewel, halo). Ends exactly where it lives.
+func play_featured_arrival(start: Vector2, bend: Vector2, delay: float, flight: float, special_seconds: float) -> void:
+	_kill(_motion_tween)
+	_arrival_target = position
+	var target := position
+	position = start
+	modulate = Color(TRAVEL_TINT, 0.0)
+	special_reveal = 0.0
+	_trail.clear()
+	_motion_tween = create_tween()
+	_motion_tween.tween_interval(delay)
+	_motion_tween.tween_property(self, "modulate:a", 1.0, 0.08)
+	_motion_tween.tween_method(func(t: float) -> void: _travel(start, bend, target, t), 0.0, 1.0, flight) \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_motion_tween.tween_callback(func() -> void:
+		position = target
+		_trail.clear()
+		_activation = 1.0
+		scale = Vector2(1.3, 0.8)
+		play_special_intro(0.05, special_seconds))
+	_motion_tween.tween_property(self, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	_motion_tween.parallel().tween_property(self, "modulate", Color.WHITE, 0.35)
+	_motion_tween.parallel().tween_property(self, "_activation", 0.0, 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+
+func _travel(start: Vector2, bend: Vector2, target: Vector2, t: float) -> void:
+	position = start.lerp(bend, t).lerp(bend.lerp(target, t), t)
+	_trail.push_front(position)
+	if _trail.size() > TRAIL_LENGTH:
+		_trail.pop_back()
+	queue_redraw()
+
+
 func has_special_look() -> bool:
-	return is_spinner or is_twin or thaw_left > 0 or is_master
+	return is_spinner or twin_pair >= 0 or thaw_left > 0 or is_master
+
+
+## The twins' shared shimmer: a light flash over the arrow and a star on
+## its jewel (the board plays it on both twins of a pair at once).
+func play_shimmer() -> void:
+	if is_exiting:
+		return
+	_shimmer = 0.0
+	var tween := create_tween()
+	tween.tween_property(self, "_shimmer", 1.0, 0.6).set_trans(Tween.TRANS_SINE)
+	tween.tween_callback(func() -> void: _shimmer = -1.0)
+
+
+func _pulse(property: String) -> void:
+	set(property, 1.0)
+	create_tween().tween_property(self, property, 0.0, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
 ## Level start: the ring draws round, the ice freezes over, the twin outline
@@ -391,7 +539,10 @@ func finish_arrival() -> void:
 	if _motion_tween != null and _motion_tween.is_valid() and not is_exiting:
 		_motion_tween.kill()
 		position = _arrival_target
-		modulate.a = 1.0
+		modulate = Color.WHITE
+		scale = Vector2.ONE
+		_trail.clear()
+		_activation = 0.0
 
 
 ## Slides the arrow [param distance_cells] cells forward while fading out,
@@ -506,7 +657,7 @@ func _draw_padlock(center: Vector2) -> void:
 	var alpha := badge_alpha * (1.0 - _unlock_progress)
 	if alpha <= 0.0:
 		return
-	var grow := 1.0 + 0.4 * _unlock_progress
+	var grow := 1.0 + 0.4 * _unlock_progress + 0.35 * _badge_pop
 	var unit := cell_size * 0.01 * grow
 	draw_circle(center, unit * 17.0, Color(Palette.OBSIDIAN, alpha))
 	draw_arc(center, unit * 17.0, 0.0, TAU, 28, Color(Palette.CHAIN, 0.45 * alpha), maxf(unit * 1.2, 1.0), true)
@@ -515,8 +666,9 @@ func _draw_padlock(center: Vector2) -> void:
 	draw_arc(shackle_center, unit * 5.0, PI, TAU, 12, Color(Palette.STEEL_LIGHT, alpha), unit * 2.6, true)
 	draw_rect(Rect2(center + Vector2(-unit * 7.5, -unit * 2.0), Vector2(unit * 15.0, unit * 11.0)), Color(Palette.CHAIN, alpha))
 	draw_rect(Rect2(center + Vector2(-unit * 7.5, -unit * 2.0), Vector2(unit * 15.0, unit * 3.0)), Color(Palette.STEEL_LIGHT, alpha * 0.8))
-	if lock_count >= 2:
-		draw_string(_badge_font, center + Vector2(unit * 13.0, -unit * 9.0), "×2", HORIZONTAL_ALIGNMENT_LEFT, -1.0, int(unit * 16.0), Color(Palette.GOLD, alpha))
+	if lock_count >= 2 or _badge_pop > 0.0:
+		var fading := 1.0 if lock_count >= 2 else _badge_pop
+		draw_string(_badge_font, center + Vector2(unit * 13.0, -unit * (9.0 + 8.0 * (1.0 - fading))), "×2", HORIZONTAL_ALIGNMENT_LEFT, -1.0, int(unit * 16.0), Color(Palette.GOLD, alpha * fading))
 
 
 ## Flies the arrow along a bending path (mirrors, black holes) and off the
