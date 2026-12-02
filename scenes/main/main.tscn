@@ -1,4 +1,4 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene load_steps=12 format=3]
 
 [ext_resource type="Script" path="res://scenes/main/main.gd" id="1_main"]
 [ext_resource type="PackedScene" path="res://scenes/screens/home_screen.tscn" id="2_home"]
@@ -10,6 +10,7 @@
 [ext_resource type="PackedScene" path="res://scenes/screens/achievements_screen.tscn" id="8_achievements"]
 [ext_resource type="PackedScene" path="res://scenes/screens/weekly_screen.tscn" id="9_weekly"]
 [ext_resource type="PackedScene" path="res://scenes/screens/profile_screen.tscn" id="10_profile"]
+[ext_resource type="PackedScene" path="res://scenes/screens/customize_screen.tscn" id="11_customize"]
 
 [node name="Main" type="Control"]
 layout_mode = 3
@@ -27,6 +28,7 @@ daily_screen_scene = ExtResource("7_daily")
 achievements_screen_scene = ExtResource("8_achievements")
 weekly_screen_scene = ExtResource("9_weekly")
 profile_screen_scene = ExtResource("10_profile")
+customize_screen_scene = ExtResource("11_customize")
 level_catalog = ExtResource("4_levels")
 
 [node name="ScreenContainer" type="Control" parent="."]

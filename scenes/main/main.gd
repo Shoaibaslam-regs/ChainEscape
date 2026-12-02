@@ -23,6 +23,7 @@ extends Control
 ## Where generated levels are saved after their first build ("" = don't).
 @export var level_cache_dir: String = "user://level_cache"
 @export var profile_screen_scene: PackedScene
+@export var customize_screen_scene: PackedScene
 @export var weekly_screen_scene: PackedScene
 ## Pins "today" for tests (e.g. "2026-11-24"); empty means the device date.
 @export var daily_date_override: String = ""
@@ -64,6 +65,8 @@ func _ready() -> void:
 	get_tree().node_added.connect(_on_node_added)
 	_achievements = AchievementTracker.new(achievements_path)
 	_achievements.load_achievements()
+	# Points earned before the points achievements existed count too.
+	_achievements.sync_points(_progress.get_points())
 	_weekly = WeeklyStore.new(weekly_path)
 	_weekly.load_results()
 	_hints = HintStore.new(hints_path)
@@ -118,7 +121,8 @@ func show_home() -> void:
 	screen.weekly_requested.connect(show_weekly)
 	screen.set_rewards(_achievements)
 	screen.set_profile(_profile.player_name)
-	screen.set_frame(FrameCatalog.resolve(_profile.frame_id))
+	screen.set_frame(FrameCatalog.resolve(_profile.frame_id, _achievements, _progress.get_highest_completed_level()))
+	screen.set_avatar(AvatarCatalog.resolve(_profile.avatar_id, _progress.get_highest_completed_level()))
 	screen.profile_requested.connect(show_profile)
 	screen.play_requested.connect(show_game)
 	screen.settings_requested.connect(open_settings)
@@ -147,6 +151,16 @@ func show_profile() -> void:
 	screen.setup(_profile, _progress.get_points(), _achievements)
 	screen.back_requested.connect(show_home)
 	screen.achievements_requested.connect(show_achievements)
+	screen.customize_requested.connect(show_customize)
+
+
+## Profile → CUSTOMIZE: avatars and frames, with a live preview.
+func show_customize() -> void:
+	var screen := _show_screen(customize_screen_scene) as CustomizeScreen
+	if screen == null:
+		return
+	screen.setup(_profile, _achievements, _progress.get_highest_completed_level())
+	screen.back_requested.connect(show_profile)
 
 
 func get_profile() -> ProfileStore:

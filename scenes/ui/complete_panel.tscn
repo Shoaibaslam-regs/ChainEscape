@@ -1,10 +1,14 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=10 format=3]
 
 [ext_resource type="Script" path="res://scenes/ui/complete_panel.gd" id="1_script"]
 [ext_resource type="Script" path="res://scenes/ui/unlock_seal.gd" id="2_seal"]
 [ext_resource type="Script" path="res://scenes/ui/metal_label.gd" id="3_metal"]
 [ext_resource type="PackedScene" path="res://scenes/ui/screen_background.tscn" id="4_background"]
 [ext_resource type="Texture2D" path="res://assets/icons/star_empty.svg" id="6_star_empty"]
+[ext_resource type="Texture2D" path="res://assets/icons/gift.svg" id="7_gift"]
+[ext_resource type="Texture2D" path="res://assets/icons/chain_link.svg" id="8_chain"]
+[ext_resource type="Texture2D" path="res://assets/icons/star_full.svg" id="9_star_full"]
+[ext_resource type="Texture2D" path="res://assets/icons/home_solid.svg" id="10_home"]
 
 [node name="CompletePanel" type="Control"]
 layout_mode = 3
@@ -103,34 +107,109 @@ theme_override_font_sizes/font_size = 30
 text = "You broke every chain."
 horizontal_alignment = 1
 
-[node name="Chips" type="HFlowContainer" parent="Margin/Layout/Hero"]
+[node name="RewardBox" type="VBoxContainer" parent="Margin/Layout/Hero"]
+unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/h_separation = 16
-theme_override_constants/v_separation = 14
+theme_override_constants/separation = -24
+
+[node name="TabRow" type="CenterContainer" parent="Margin/Layout/Hero/RewardBox"]
+z_index = 1
+layout_mode = 2
+
+[node name="RewardTab" type="PanelContainer" parent="Margin/Layout/Hero/RewardBox/TabRow"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="TabContent" type="HBoxContainer" parent="Margin/Layout/Hero/RewardBox/TabRow/RewardTab"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="GiftIcon" type="TextureRect" parent="Margin/Layout/Hero/RewardBox/TabRow/RewardTab/TabContent"]
+custom_minimum_size = Vector2(34, 34)
+layout_mode = 2
+size_flags_vertical = 4
+texture = ExtResource("7_gift")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="RewardTabLabel" type="Label" parent="Margin/Layout/Hero/RewardBox/TabRow/RewardTab/TabContent"]
+layout_mode = 2
+theme_type_variation = &"OverlineLabel"
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_font_sizes/font_size = 26
+text = "REWARD"
+
+[node name="RewardCard" type="PanelContainer" parent="Margin/Layout/Hero/RewardBox"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Cells" type="HBoxContainer" parent="Margin/Layout/Hero/RewardBox/RewardCard"]
+layout_mode = 2
+theme_override_constants/separation = 20
 alignment = 1
 
-[node name="ChainsChip" type="PanelContainer" parent="Margin/Layout/Hero/Chips"]
+[node name="ChainsChip" type="HBoxContainer" parent="Margin/Layout/Hero/RewardBox/RewardCard/Cells"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_type_variation = &"ChipPanel"
+size_flags_horizontal = 3
+theme_override_constants/separation = 14
+alignment = 1
 
-[node name="ChainsLabel" type="Label" parent="Margin/Layout/Hero/Chips/ChainsChip"]
+[node name="ChainIcon" type="TextureRect" parent="Margin/Layout/Hero/RewardBox/RewardCard/Cells/ChainsChip"]
+custom_minimum_size = Vector2(66, 66)
+layout_mode = 2
+size_flags_vertical = 4
+texture = ExtResource("8_chain")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="ChainsLabel" type="Label" parent="Margin/Layout/Hero/RewardBox/RewardCard/Cells/ChainsChip"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_type_variation = &"OverlineLabel"
+size_flags_vertical = 4
+theme_type_variation = &"HeadingLabel"
 theme_override_colors/font_color = Color(0.933, 0.945, 0.965, 1)
-text = "5 CHAINS BROKEN"
+theme_override_constants/line_spacing = -10
+theme_override_font_sizes/font_size = 30
+text = "5 CHAINS
+BROKEN"
 
-[node name="CleanChip" type="PanelContainer" parent="Margin/Layout/Hero/Chips"]
+[node name="Divider" type="ColorRect" parent="Margin/Layout/Hero/RewardBox/RewardCard/Cells"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(2, 70)
+layout_mode = 2
+size_flags_vertical = 4
+color = Color(0.91, 0.69, 0.29, 0.55)
+
+[node name="PointsCell" type="HBoxContainer" parent="Margin/Layout/Hero/RewardBox/RewardCard/Cells"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_type_variation = &"ChipPanel"
+size_flags_horizontal = 3
+theme_override_constants/separation = 14
+alignment = 1
 
-[node name="CleanLabel" type="Label" parent="Margin/Layout/Hero/Chips/CleanChip"]
+[node name="PointsStar" type="TextureRect" parent="Margin/Layout/Hero/RewardBox/RewardCard/Cells/PointsCell"]
+custom_minimum_size = Vector2(66, 66)
 layout_mode = 2
-theme_type_variation = &"OverlineLabel"
-theme_override_colors/font_color = Color(0.435, 0.839, 0.784, 1)
-text = "NO WRONG TAPS"
+size_flags_vertical = 4
+texture = ExtResource("9_star_full")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="PointsLabel" type="Label" parent="Margin/Layout/Hero/RewardBox/RewardCard/Cells/PointsCell"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"HeadingLabel"
+theme_override_colors/font_color = Color(0.933, 0.945, 0.965, 1)
+theme_override_constants/line_spacing = -10
+theme_override_font_sizes/font_size = 30
+text = "+5
+POINTS"
+
+[node name="Chips" type="HFlowContainer" parent="Margin/Layout/Hero"]
+layout_mode = 2
+alignment = 1
 
 [node name="SealChip" type="PanelContainer" parent="Margin/Layout/Hero/Chips"]
 unique_name_in_owner = true
@@ -143,12 +222,32 @@ layout_mode = 2
 theme_type_variation = &"OverlineLabel"
 text = "VAULT SEAL"
 
-[node name="Upcoming" type="Label" parent="Margin/Layout"]
+[node name="UpcomingRow" type="HBoxContainer" parent="Margin/Layout"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 20
+
+[node name="LineLeft" type="ColorRect" parent="Margin/Layout/UpcomingRow"]
+custom_minimum_size = Vector2(0, 2)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+color = Color(0.91, 0.69, 0.29, 0.6)
+
+[node name="Upcoming" type="Label" parent="Margin/Layout/UpcomingRow"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"OverlineLabel"
 text = "NEXT VAULT IN 8"
 horizontal_alignment = 1
+
+
+[node name="LineRight" type="ColorRect" parent="Margin/Layout/UpcomingRow"]
+custom_minimum_size = Vector2(0, 2)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+color = Color(0.91, 0.69, 0.29, 0.6)
 
 [node name="NextButton" type="Button" parent="Margin/Layout"]
 unique_name_in_owner = true
@@ -184,8 +283,56 @@ theme_override_colors/font_color = Color(0.165, 0.114, 0.02, 0.75)
 text = "LEVEL 2"
 horizontal_alignment = 1
 
+[node name="NextChevron" type="Label" parent="Margin/Layout/NextButton"]
+layout_mode = 1
+anchors_preset = 6
+anchor_left = 1.0
+anchor_top = 0.5
+anchor_right = 1.0
+anchor_bottom = 0.5
+offset_left = -96.0
+offset_top = -60.0
+offset_right = -30.0
+offset_bottom = 48.0
+grow_horizontal = 0
+grow_vertical = 2
+theme_type_variation = &"TitleLabel"
+theme_override_colors/font_color = Color(0.165, 0.114, 0.02, 1)
+theme_override_font_sizes/font_size = 92
+text = "›"
+horizontal_alignment = 1
+vertical_alignment = 1
+
 [node name="HomeButton" type="Button" parent="Margin/Layout"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 104)
 layout_mode = 2
+
+[node name="HomeContent" type="HBoxContainer" parent="Margin/Layout/HomeButton"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 18
+alignment = 1
+
+[node name="HomeIcon" type="TextureRect" parent="Margin/Layout/HomeButton/HomeContent"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(40, 40)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("10_home")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="HomeLabel" type="Label" parent="Margin/Layout/HomeButton/HomeContent"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"HeadingLabel"
+theme_override_colors/font_color = Color(0.933, 0.945, 0.965, 1)
+theme_override_font_sizes/font_size = 34
 text = "Home"

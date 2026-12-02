@@ -39,18 +39,69 @@ static func soft_box() -> StyleBoxFlat:
 	return box
 
 
+# --- The one button style (the Pause card's) ----------------------------------
+
+const PRIMARY_RADIUS := 40
+const SECONDARY_RADIUS := 30
+
+
+## The main button: a gold pill with a darker gold bottom edge.
+static func primary_box(pressed: bool = false) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = Palette.GOLD.darkened(0.08) if pressed else Palette.GOLD
+	box.border_color = Palette.GOLD_DARK
+	box.border_width_bottom = 5
+	box.set_corner_radius_all(PRIMARY_RADIUS)
+	box.content_margin_left = 32
+	box.content_margin_right = 32
+	box.content_margin_top = 12
+	box.content_margin_bottom = 12
+	box.anti_aliasing = true
+	return box
+
+
+## Every other button: cream with a thin gold edge.
+static func secondary_box(pressed: bool = false) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = Palette.SOFT_BUTTON_PRESSED if pressed else Palette.SOFT_BUTTON
+	box.border_color = Color(Palette.GOLD, 0.4)
+	box.set_border_width_all(2)
+	box.set_corner_radius_all(SECONDARY_RADIUS)
+	box.content_margin_left = 32
+	box.content_margin_right = 32
+	box.content_margin_top = 12
+	box.content_margin_bottom = 12
+	box.anti_aliasing = true
+	return box
+
+
+static func style_primary(button: Button) -> void:
+	for state: String in ["normal", "hover", "focus", "disabled"]:
+		button.add_theme_stylebox_override(state, primary_box())
+	button.add_theme_stylebox_override("pressed", primary_box(true))
+
+
+## [param text_inset]: left padding for icon rows (0 keeps the default).
+static func style_secondary(button: Button, text_inset: float = 0.0) -> void:
+	var normal := secondary_box()
+	var pressed := secondary_box(true)
+	if text_inset > 0.0:
+		normal.content_margin_left = text_inset
+		pressed.content_margin_left = text_inset
+	for state: String in ["normal", "hover", "focus", "disabled"]:
+		button.add_theme_stylebox_override(state, normal)
+	button.add_theme_stylebox_override("pressed", pressed)
+
+
 ## Secondary buttons in [param content] (not the gold main one, not text-only
-## ones) become softly filled, with no outline.
+## ones) take the shared secondary style.
 static func soften_buttons(content: Node) -> void:
 	for node: Node in content.find_children("*", "Button", true, false):
 		var button := node as Button
 		if button.theme_type_variation != &"":
 			continue
 		var original := button.get_theme_stylebox("normal")
-		var normal := StyleBoxFlat.new()
-		normal.bg_color = Palette.SOFT_BUTTON
-		normal.set_corner_radius_all(GameTheme.BUTTON_RADIUS)
-		normal.anti_aliasing = true
+		var normal := secondary_box()
 		# Keep the button's own inner padding (icons stay off the edge).
 		for side: Side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
 			normal.set_content_margin(side, maxf(original.get_content_margin(side), 28.0 if side == SIDE_LEFT or side == SIDE_RIGHT else 0.0) if original != null else 28.0)

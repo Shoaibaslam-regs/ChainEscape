@@ -17,8 +17,8 @@ var vibration_enabled: bool = true
 var reduced_motion: bool = false
 ## Chosen arrow theme id (see ArrowTheme); used only while unlocked.
 var arrow_theme: String = ArrowTheme.DEFAULT_ID
-## Light mode: a warm off-white (#FFFEFA) look instead of the dark one.
-var light_mode: bool = false
+## Light mode (the default): a warm off-white (#FFFEFA) look; off = dark.
+var light_mode: bool = true
 
 
 func _init(p_path: String = DEFAULT_PATH) -> void:

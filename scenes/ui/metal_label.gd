@@ -35,3 +35,14 @@ func play_glint(duration: float = 0.6, delay: float = 0.0) -> Tween:
 
 func _sync_size() -> void:
 	_material.set_shader_parameter("rect_size", size)
+
+
+## Light mode: a deeper gold, so titles read on the off-white background.
+## (Re-checked on every redraw; switching modes redraws every node.)
+func _draw() -> void:
+	if _material == null:
+		return
+	var light := Palette.is_light
+	_material.set_shader_parameter("top_color", Color("E8B04A") if light else Color("FFF0BF"))
+	_material.set_shader_parameter("middle_color", Color("C68A1E") if light else Color("E8B04A"))
+	_material.set_shader_parameter("bottom_color", Color("85540F") if light else Color("9C6B1C"))

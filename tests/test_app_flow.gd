@@ -101,7 +101,7 @@ func test_clearing_level_shows_complete_then_next() -> void:
 	check_eq(game.get_state(), GameScreen.State.COMPLETE, "complete state")
 	check(game.get_complete_panel().visible, "completion panel shown")
 	check_eq(game.get_complete_panel().get_title_text(), "LEVEL 1 CLEARED", "title")
-	check(game.get_complete_panel().is_clean_shown(), "no wrong taps badge for a clean solve")
+	check(game.get_complete_panel().is_reward_shown(), "the REWARD card is shown")
 	check_eq(main.get_progress().get_highest_completed_level(), 1, "completion recorded")
 	check_eq(game.get_complete_panel().get_stars(), 3, "clean solve shows 3 stars")
 	var seal := game.get_complete_panel().get_seal()
@@ -663,7 +663,7 @@ func test_wrong_tap_is_counted() -> void:
 	check_eq(game.get_wrong_taps(), 1, "tapping the red arrow again costs nothing")
 	check(game.get_wrong_flash().modulate.a < 0.01, "and gives no red wash")
 	check(await _clear_level(game), "cleared anyway")
-	check(not game.get_complete_panel().is_clean_shown(), "no clean badge after a wrong tap")
+	check(game.get_complete_panel().get_stars() < 3, "a wrong tap costs a star")
 	await _shutdown(main)
 
 
@@ -1007,50 +1007,84 @@ func test_debug_button_previews_the_skin_popup() -> void:
 	await _shutdown(main)
 
 
-func test_light_mode_recolours_the_game_and_is_saved() -> void:
+func test_light_mode_is_the_default_and_dark_mode_is_saved() -> void:
 	var main: Main = await _boot("flow_light")
 	main.open_settings()
 	await wait_frames(2)
 	var panel := main.get_settings_panel()
 	var background := panel.find_child("ScreenBackground", true, false) as ColorRect
-	check(not Palette.is_light, "dark by default")
-	panel.get_light_mode_toggle().button_pressed = true
-	await wait_frames(2)
-	check(Palette.is_light, "the toggle switches to light mode")
-	check(main.get_settings().light_mode, "and saves it")
+	check(Palette.is_light and main.get_settings().light_mode, "light by default")
 	check(background.color.is_equal_approx(Color("FFFEFA")), "screens use the #FFFEFA background")
-	check(GameTheme.get_theme().get_color("font_color", "Label").is_equal_approx(Palette.TEXT) and Palette.TEXT.get_luminance() < 0.3, "text turns dark to read on it")
+	check(GameTheme.get_theme().get_color("font_color", "Label").get_luminance() < 0.3, "with dark text")
+	panel.get_light_mode_toggle().button_pressed = false
+	await wait_frames(2)
+	check(not Palette.is_light and not main.get_settings().light_mode, "the toggle switches to dark and saves it")
+	check(background.color.is_equal_approx(Color("0B0C10")), "dark background")
 	main.handle_back()
 	await wait_frames(2)
-	var home := main.get_current_screen() as Control
-	var home_background := home.find_child("ScreenBackground", true, false) as ColorRect
-	check(home_background == null or home_background.color.is_equal_approx(Color("FFFEFA")), "the screen behind is light too")
+	var home_background := (main.get_current_screen() as Control).find_child("ScreenBackground", true, false) as ColorRect
+	check(home_background == null or home_background.color.is_equal_approx(Color("0B0C10")), "the screen behind is dark too")
 	await _shutdown(main, false)
 	var again: Main = await _relaunch()
-	check(Palette.is_light, "still light after a relaunch")
+	check(not Palette.is_light, "still dark after a relaunch")
 	again.open_settings()
 	await wait_frames(2)
-	again.get_settings_panel().get_light_mode_toggle().button_pressed = false
+	again.get_settings_panel().get_light_mode_toggle().button_pressed = true
 	await wait_frames(2)
-	check(not Palette.is_light, "and back to dark")
-	check((again.get_settings_panel().find_child("ScreenBackground", true, false) as ColorRect).color.is_equal_approx(Color("0B0C10")), "dark background again")
+	check(Palette.is_light, "and back to light")
+	check((again.get_settings_panel().find_child("ScreenBackground", true, false) as ColorRect).color.is_equal_approx(Color("FFFEFA")), "light background again")
 	await _shutdown(again)
 
 
-func test_choosing_a_premium_frame_shows_it_on_profile_and_home() -> void:
+func test_customize_avatar_and_frame_shows_on_profile_and_home() -> void:
 	var main: Main = await _boot("flow_frame")
 	main.show_profile()
 	await wait_frames(2)
-	var profile := main.get_current_screen() as ProfileScreen
-	profile.get_frame_tile("dragon").pressed.emit()
+	(main.get_current_screen() as ProfileScreen).get_customize_button().pressed.emit()
+	await wait_frames(2)
+	var customize := main.get_current_screen() as CustomizeScreen
+	check(customize != null, "Profile opens the Customize screen")
+	customize.get_tile("girl_crown").pressed.emit()
 	await wait_frames(1)
-	check_eq(main.get_profile().frame_id, "dragon", "chosen and saved")
-	check_eq(profile.get_hero_frame().frame_id, "dragon", "it frames the profile badge")
+	check_eq(main.get_profile().avatar_id, "girl_crown", "an avatar is chosen and saved")
+	customize.show_frames()
+	await wait_frames(1)
+	customize.get_tile("dragon").pressed.emit()
+	await wait_frames(1)
+	check_eq(main.get_profile().frame_id, "dragon", "a frame is chosen and saved")
+	check_eq(customize.get_preview_frame().frame_id, "dragon", "and shown in the preview")
+	main.handle_back()
+	await wait_frames(2)
+	var profile := main.get_current_screen() as ProfileScreen
+	check(profile != null and profile.get_hero_frame().frame_id == "dragon", "back to Profile, framed")
 	main.show_home()
 	await wait_frames(2)
 	var home := main.get_current_screen() as HomeScreen
 	check(home.get_frame() != null and home.get_frame().visible and home.get_frame().frame_id == "dragon", "and the home badge")
 	await _shutdown(main)
+
+
+func test_avatars_and_everyday_frames_open_after_level_20() -> void:
+	AvatarCatalog.unlock_all = false
+	FrameCatalog.unlock_all = false
+	check(not AvatarCatalog.is_unlocked("boy_red_hoodie", 19), "avatars wait for level 20")
+	check(AvatarCatalog.is_unlocked("boy_red_hoodie", 20), "and open after it")
+	check(AvatarCatalog.is_unlocked(AvatarCatalog.BADGE, 0), "the rank badge is always there")
+	check(not FrameCatalog.is_unlocked("neon_glow", null, 19) and FrameCatalog.is_unlocked("neon_glow", null, 20), "the everyday frames open after level 20 too")
+	check(not FrameCatalog.is_unlocked("dragon", null, 999), "theme frames need their achievement, not levels")
+	check_eq(FrameCatalog.unlock_hint("galaxy"), "Clear level 20", "a locked everyday frame says how to open it")
+	check_eq(FrameCatalog.unlock_hint("owl"), "Earn Night Watch", "a locked theme frame names its achievement")
+	var main: Main = await _boot("flow_locked_custom")
+	main.show_customize()
+	await wait_frames(2)
+	var customize := main.get_current_screen() as CustomizeScreen
+	customize.get_tile("boy_sunglasses").pressed.emit()
+	await wait_frames(1)
+	check_eq(main.get_profile().avatar_id, AvatarCatalog.BADGE, "a locked avatar is only tried on, not chosen")
+	check(customize.get_preview_note().contains("Clear level 20"), "the preview says what opens it")
+	await _shutdown(main)
+	AvatarCatalog.unlock_all = true
+	FrameCatalog.unlock_all = true
 
 
 func test_previewing_an_arrow_theme_shows_it_on_a_board() -> void:
@@ -1094,10 +1128,11 @@ func test_daily_and_weekly_cards_have_the_premium_look() -> void:
 	await wait_frames(3)
 	var home := main.get_current_screen() as HomeScreen
 	check(home.get_daily_medallion().has_news, "a new daily puzzle shows the gold dot")
-	check_eq(home.get_mode_shines().size(), 2, "both cards get the light sweep")
-	for button: Button in [home.get_daily_button(), home.get_weekly_button()]:
-		check(button.find_child("Chevron", true, false) != null, "%s has a gold chevron" % button.name)
-		check((button.get_theme_stylebox("normal") as StyleBoxFlat) != null, "%s has its soft card" % button.name)
+	check_eq(home.get_mode_shines().size(), 1, "the card gets a light sweep")
+	var card := home.get_daily_button().get_parent().get_parent() as PanelContainer
+	check(card != null and card == home.get_weekly_button().get_parent().get_parent(), "Daily and Weekly share one card")
+	check(home.find_child("ModeDivider", true, false) != null, "with a gold divider between them")
+	check(home.find_child("HeroStars", true, false) != null, "three gold stars under the logo")
 	home.set_daily_status("Solved")
 	check(not home.get_daily_medallion().has_news, "no dot once solved")
 	await _shutdown(main)

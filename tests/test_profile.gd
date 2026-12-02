@@ -40,8 +40,15 @@ func test_premium_frame_is_saved_and_unknown_ids_ignored() -> void:
 	check_eq(again.frame_id, "dragon", "and saved")
 	remove_file(path)
 	FrameCatalog.unlock_all = false
-	check(not FrameCatalog.is_unlocked("dragon"), "premium frames need premium")
-	check(FrameCatalog.is_unlocked("dragon", true), "open with premium")
+	check(not FrameCatalog.is_unlocked("dragon"), "premium frames are earned")
+	var tracker := AchievementTracker.new(temp_save_path("frame_tracker"))
+	tracker.record_level_cleared(0, 0, false, false, 5000)
+	check(tracker.is_unlocked("ruby_keeper"), "5,000 points (Ruby theme) earns Ruby Keeper")
+	check(FrameCatalog.is_unlocked("deer", tracker), "which unlocks the Crystal Deer frame")
+	check(not FrameCatalog.is_unlocked("dragon", tracker), "the Frost Dragon needs more")
+	tracker.record_level_cleared(0, 0, false, false, 10000)
+	check(tracker.is_unlocked("frost_lord") and FrameCatalog.is_unlocked("dragon", tracker), "10,000 points (Snowflake theme): Frost Lord and the Frost Dragon frame")
+	remove_file(temp_save_path("frame_tracker"))
 	check_eq(FrameCatalog.resolve("deer"), FrameCatalog.NONE, "a locked choice shows no frame")
 	check(FrameCatalog.is_unlocked(FrameCatalog.NONE), "no frame is always allowed")
 	FrameCatalog.unlock_all = true

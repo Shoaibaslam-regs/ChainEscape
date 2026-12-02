@@ -1,9 +1,11 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scenes/ui/pause_panel.gd" id="1_script"]
 [ext_resource type="Texture2D" path="res://assets/icons/restart.svg" id="2_restart"]
 [ext_resource type="Texture2D" path="res://assets/icons/settings.svg" id="3_settings"]
 [ext_resource type="Texture2D" path="res://assets/icons/home.svg" id="4_home"]
+[ext_resource type="Texture2D" path="res://assets/icons/play_solid.svg" id="5_play"]
+[ext_resource type="Texture2D" path="res://assets/icons/home_solid.svg" id="6_home_solid"]
 
 [node name="PausePanel" type="Control"]
 layout_mode = 3
@@ -26,13 +28,19 @@ color = Color(0.031, 0.039, 0.055, 0.78)
 
 [node name="Sheet" type="PanelContainer" parent="."]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(600, 0)
 layout_mode = 1
-anchors_preset = 12
-anchor_top = 1.0
-anchor_right = 1.0
-anchor_bottom = 1.0
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -300.0
+offset_top = -340.0
+offset_right = 300.0
+offset_bottom = 340.0
 grow_horizontal = 2
-grow_vertical = 0
+grow_vertical = 2
 theme_type_variation = &"SheetPanel"
 
 [node name="Content" type="VBoxContainer" parent="Sheet"]
@@ -48,19 +56,48 @@ color = Color(0.2, 0.231, 0.29, 1)
 [node name="Title" type="Label" parent="Sheet/Content"]
 layout_mode = 2
 theme_type_variation = &"TitleLabel"
+theme_override_font_sizes/font_size = 56
 text = "PAUSED"
+horizontal_alignment = 1
 
 [node name="Caption" type="Label" parent="Sheet/Content"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"CaptionLabel"
 text = "Level 1 · 3 arrows left"
+horizontal_alignment = 1
 
 [node name="ResumeButton" type="Button" parent="Sheet/Content"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 120)
 layout_mode = 2
 theme_type_variation = &"PrimaryButton"
+
+[node name="ResumeContent" type="HBoxContainer" parent="Sheet/Content/ResumeButton"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 22
+alignment = 1
+
+[node name="PlayIcon" type="TextureRect" parent="Sheet/Content/ResumeButton/ResumeContent"]
+custom_minimum_size = Vector2(40, 40)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("5_play")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="ResumeLabel" type="Label" parent="Sheet/Content/ResumeButton/ResumeContent"]
+layout_mode = 2
+theme_type_variation = &"TitleLabel"
+theme_override_colors/font_color = Color(0.165, 0.114, 0.02, 1)
+theme_override_font_sizes/font_size = 40
 text = "RESUME"
 
 [node name="RestartButton" type="Button" parent="Sheet/Content"]
@@ -84,5 +121,5 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 104)
 layout_mode = 2
 text = "Home"
-icon = ExtResource("4_home")
+icon = ExtResource("6_home_solid")
 alignment = 0

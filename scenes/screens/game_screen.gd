@@ -877,7 +877,7 @@ func _on_board_cleared() -> void:
 			_hints.on_level_cleared(_level_number)
 	var was_challenge := _current_level != null and _current_level.is_challenge and not is_daily()
 	if _achievements != null:
-		_pending_unlocks = _achievements.record_level_cleared(_chains_broken, _wrong_taps, was_challenge, _master_released)
+		_pending_unlocks = _achievements.record_level_cleared(_chains_broken, _wrong_taps, was_challenge, _master_released, _progress.get_points() if _progress != null and not is_daily() else -1)
 	_pause_button.disabled = true
 	_restart_button.disabled = true
 	_hint_button.disabled = true

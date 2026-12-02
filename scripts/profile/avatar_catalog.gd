@@ -1,0 +1,59 @@
+class_name AvatarCatalog
+extends RefCounted
+## The player's picture: the rank badge (default) or one of 12 avatars,
+## shown in a circle on a soft disc with a thin gold rim. Avatars (and the
+## 5 level frames) open once the player has cleared level 20.
+
+const BADGE := ""
+const UNLOCK_LEVEL := 20
+const BADGE_TEXTURE := preload("res://assets/icons/badge_gold.svg")
+const CIRCLE := preload("res://assets/shaders/avatar_circle.gdshader")
+
+const AVATARS: Array[Dictionary] = [
+	{"id": "boy_red_hoodie", "texture": "res://assets/avatars/01_boy_red_hoodie.png"},
+	{"id": "boy_blue_cap", "texture": "res://assets/avatars/02_boy_blue_cap_thumbsup.png"},
+	{"id": "boy_glasses", "texture": "res://assets/avatars/03_boy_glasses_green.png"},
+	{"id": "boy_black_hoodie", "texture": "res://assets/avatars/04_boy_black_hoodie.png"},
+	{"id": "girl_pink_bow", "texture": "res://assets/avatars/05_girl_pink_bow.png"},
+	{"id": "girl_bun_peace", "texture": "res://assets/avatars/06_girl_bun_peace.png"},
+	{"id": "girl_flower", "texture": "res://assets/avatars/07_girl_flower_yellow.png"},
+	{"id": "girl_crown", "texture": "res://assets/avatars/08_girl_princess_crown.png"},
+	{"id": "boy_backpack", "texture": "res://assets/avatars/09_boy_backpack_green.png"},
+	{"id": "boy_sunglasses", "texture": "res://assets/avatars/10_boy_sunglasses.png"},
+	{"id": "girl_pink_cap", "texture": "res://assets/avatars/11_girl_pink_cap_wink.png"},
+	{"id": "girl_ponytail", "texture": "res://assets/avatars/12_girl_ponytail_purple.png"},
+]
+
+## TEMPORARY, for testing: every avatar is open. TODO before release: set
+## this to false (avatars then open after level 20).
+static var unlock_all := true
+
+
+static func exists(id: String) -> bool:
+	return id == BADGE or AVATARS.any(func(avatar: Dictionary) -> bool: return avatar["id"] == id)
+
+
+## Avatars open once level [constant UNLOCK_LEVEL] is cleared.
+static func is_unlocked(id: String, highest_level: int) -> bool:
+	if not exists(id):
+		return false
+	return id == BADGE or unlock_all or highest_level >= UNLOCK_LEVEL
+
+
+static func resolve(id: String, highest_level: int) -> String:
+	return id if is_unlocked(id, highest_level) else BADGE
+
+
+## Shows [param id] in [param rect]: the avatar in its circle, or the badge.
+static func apply_to(rect: TextureRect, id: String) -> void:
+	for avatar: Dictionary in AVATARS:
+		if avatar["id"] == id:
+			rect.texture = load(avatar["texture"])
+			var circle := ShaderMaterial.new()
+			circle.shader = CIRCLE
+			circle.set_shader_parameter("disc_color", Palette.CARD)
+			circle.set_shader_parameter("rim_color", Palette.GOLD)
+			rect.material = circle
+			return
+	rect.texture = BADGE_TEXTURE
+	rect.material = null

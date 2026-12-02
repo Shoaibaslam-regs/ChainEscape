@@ -8,6 +8,13 @@ extends Control
 ## a little, it breathes, its tail curl sways, its gems pulse, frost drifts.
 ## Deer: breathes, turns its head now and then, flicks an ear, sparkles rise
 ## from its antlers, the heart gem glows and the gems twinkle.
+## Royal Gold: crown gems twinkle, a gold glint circles the ring. Neon Glow:
+## the light pulses and flickers like a sign. Galaxy Stars: stars twinkle,
+## the moon glows. Laurel Champion: the leaves sway, the medal shines. Fire
+## Ring: the flames flicker and embers rise.
+## Owl (black crystal): blinks both eyes, bobs and tilts its head, ruffles
+## its wing feathers now and then, breathes; gold eyes glow, the crown's
+## black crystal glints, silver sparkles drift.
 ## Only animates while on screen. Takes no touches.
 
 const WARP := preload("res://assets/shaders/frame_warp.gdshader")
@@ -36,6 +43,17 @@ var _next_blink: float = 2.0
 var _blink: float = 0.0
 var _double_blink: bool = false
 var _lid_color: Color = Color("2F5FB8")
+## The eyes that blink: [centre (0..1), tilt, half width, half height].
+var _eyes: Array[Array] = []
+## Owl: the next feather ruffle and its 0..1 progress.
+var _next_ruffle: float = 2.0
+var _ruffle: float = -1.0
+## Neon: a brief flicker (0..1 dim) now and then.
+var _flicker: float = 0.0
+var _next_flicker: float = 2.0
+## Fixed twinkle spots (0..1) for Royal Gold and Galaxy.
+const ROYAL_GEMS: Array[Vector2] = [Vector2(0.5, 0.07), Vector2(0.07, 0.48), Vector2(0.93, 0.48), Vector2(0.14, 0.76), Vector2(0.86, 0.76)]
+const GALAXY_STARS: Array[Vector2] = [Vector2(0.27, 0.17), Vector2(0.72, 0.13), Vector2(0.9, 0.38), Vector2(0.88, 0.72), Vector2(0.12, 0.62), Vector2(0.16, 0.3), Vector2(0.6, 0.93)]
 ## Deer: the next head turn / ear flick, and their 0..1 progress.
 var _next_look: float = 2.5
 var _look: float = -1.0
@@ -112,10 +130,31 @@ func _load() -> void:
 		_material.set_shader_parameter("region_2", Vector3(0.8, 0.55, 0.2))
 		# The scales around the eye, a shade deeper (the eye itself is bright).
 		_lid_color = _sample(Vector2(0.335, 0.27), Color("2F5FB8")).darkened(0.25)
+		_eyes = [[Vector2(0.317, 0.252), -0.35, 0.02, 0.009]]
 	elif frame_id == "deer":
 		_material.set_shader_parameter("region_0", Vector3(0.38, 0.6, 0.12))
 		_material.set_shader_parameter("region_1", Vector3(0.355, 0.645, 0.03))
 		_material.set_shader_parameter("region_2", Vector3(0.39, 0.8, 0.08))
+		_eyes = []
+	elif frame_id == "owl":
+		_material.set_shader_parameter("region_0", Vector3(0.5, 0.82, 0.075))
+		_material.set_shader_parameter("region_1", Vector3(0.2, 0.76, 0.17))
+		_material.set_shader_parameter("region_2", Vector3(0.8, 0.76, 0.17))
+		_material.set_shader_parameter("region_3", Vector3(0.5, 0.9, 0.06))
+		# The silver feathers around the eyes.
+		_lid_color = _sample(Vector2(0.47, 0.805), Color("B8BCC8"))
+		_eyes = [[Vector2(0.476, 0.828), 0.35, 0.012, 0.0065], [Vector2(0.52, 0.832), -0.35, 0.012, 0.0065]]
+	elif frame_id == "laurel":
+		_material.set_shader_parameter("region_0", Vector3(0.17, 0.55, 0.16))
+		_material.set_shader_parameter("region_1", Vector3(0.83, 0.55, 0.16))
+		_eyes = []
+	elif frame_id == "fire_ring":
+		for index: int in 4:
+			var at := Vector2(0.5, 0.52) + Vector2.from_angle(TAU * index / 4.0 + 0.4) * 0.42
+			_material.set_shader_parameter("region_%d" % index, Vector3(at.x, at.y, 0.14))
+		_eyes = []
+	else:
+		_eyes = []
 	refit()
 	_update_processing()
 	_lids.queue_redraw()
@@ -159,6 +198,29 @@ func _process(delta: float) -> void:
 			_step_dragon(delta)
 		"deer":
 			_step_deer(delta)
+		"owl":
+			_step_owl(delta)
+		"laurel":
+			# The leaves sway gently, each side in turn.
+			_material.set_shader_parameter("offset_0", Vector2(sin(_time * 1.4) * 0.004, cos(_time * 1.4) * 0.002))
+			_material.set_shader_parameter("offset_1", Vector2(-sin(_time * 1.4 + 0.8) * 0.004, cos(_time * 1.4 + 0.8) * 0.002))
+		"fire_ring":
+			# Flames lick outward and back, each side on its own beat.
+			for index: int in 4:
+				var lick := sin(_time * (7.0 + index * 1.3) + index) * 0.5 + sin(_time * 11.0 + index * 2.0) * 0.3
+				var out := Vector2.from_angle(TAU * index / 4.0 + 0.4)
+				_material.set_shader_parameter("offset_%d" % index, out * lick * 0.006)
+			_spawn_sparkles(delta, func() -> Vector2:
+				return Vector2(0.5, 0.52) + Vector2.from_angle(_rng.randf_range(0.0, TAU)) * 0.44, Vector2(_rng.randf_range(-0.02, 0.02), -0.08))
+		"neon_glow":
+			_next_flicker -= delta
+			if _next_flicker <= 0.0:
+				_flicker = 1.0
+				_next_flicker = _rng.randf_range(2.0, 5.0)
+			_flicker = maxf(_flicker - delta * 6.0, 0.0)
+		"galaxy":
+			_spawn_sparkles(delta, func() -> Vector2:
+				return Vector2(0.5, 0.52) + Vector2.from_angle(_rng.randf_range(0.0, TAU)) * _rng.randf_range(0.36, 0.44), Vector2(0, -0.01))
 	_step_sparkles(delta)
 	_lids.queue_redraw()
 	_glow.queue_redraw()
@@ -171,7 +233,14 @@ func _step_dragon(delta: float) -> void:
 	# The tail curl sways; the body breathes.
 	_material.set_shader_parameter("offset_1", Vector2(sin(_time * 2.3) * 0.009, cos(_time * 2.3) * 0.004))
 	_material.set_shader_parameter("offset_2", Vector2(sin(_time * 1.9) * 0.004, 0.0))
-	# Blinks every few seconds, sometimes twice.
+	_step_blink(delta)
+	_spawn_sparkles(delta, func() -> Vector2:
+		var angle := _rng.randf_range(0.0, TAU)
+		return Vector2(0.49, 0.53) + Vector2.from_angle(angle) * _rng.randf_range(0.36, 0.46), Vector2(0, -0.03))
+
+
+## Blinks every few seconds, sometimes twice.
+func _step_blink(delta: float) -> void:
 	_next_blink -= delta
 	if _blink > 0.0:
 		_blink += delta / 0.2
@@ -185,9 +254,42 @@ func _step_dragon(delta: float) -> void:
 		if _next_blink > -1.0 and _rng.randf() < 0.3:
 			_double_blink = true
 		_next_blink = _rng.randf_range(2.4, 4.6)
+
+
+func _step_owl(delta: float) -> void:
+	# The head bobs slowly and now and then tilts to one side, curious.
+	_next_look -= delta
+	if _look >= 0.0:
+		_look += delta / 1.8
+		if _look >= 1.0:
+			_look = -1.0
+	elif _next_look <= 0.0:
+		_look = 0.0
+		_look_side = -1.0 if _rng.randf() < 0.5 else 1.0
+		_next_look = _rng.randf_range(3.0, 5.5)
+	var tilt := sin(PI * clampf(_look * 1.2, 0.0, 1.0)) * _look_side if _look >= 0.0 else 0.0
+	_head_offset = Vector2(tilt * 0.006, sin(_time * 1.7) * 0.0025 - absf(tilt) * 0.0015)
+	_material.set_shader_parameter("offset_0", _head_offset)
+	# Feathers: the wings sway gently, and every few seconds ruffle in a
+	# quick shiver that settles.
+	_next_ruffle -= delta
+	if _ruffle >= 0.0:
+		_ruffle += delta / 0.7
+		if _ruffle >= 1.0:
+			_ruffle = -1.0
+	elif _next_ruffle <= 0.0:
+		_ruffle = 0.0
+		_next_ruffle = _rng.randf_range(2.5, 4.5)
+	var shiver := sin(_ruffle * TAU * 3.0) * (1.0 - _ruffle) * 0.008 if _ruffle >= 0.0 else 0.0
+	var sway := sin(_time * 1.3) * 0.003
+	_material.set_shader_parameter("offset_1", Vector2(shiver * 0.4, -sway - shiver))
+	_material.set_shader_parameter("offset_2", Vector2(-shiver * 0.4, -sway + shiver))
+	# Breathing: the chest rises and falls.
+	_material.set_shader_parameter("offset_3", Vector2(0.0, sin(_time * 2.0) * 0.002))
+	_step_blink(delta)
 	_spawn_sparkles(delta, func() -> Vector2:
 		var angle := _rng.randf_range(0.0, TAU)
-		return Vector2(0.49, 0.53) + Vector2.from_angle(angle) * _rng.randf_range(0.36, 0.46), Vector2(0, -0.03))
+		return Vector2(0.5, 0.46) + Vector2.from_angle(angle) * _rng.randf_range(0.36, 0.44), Vector2(0, -0.03))
 
 
 func _step_deer(delta: float) -> void:
@@ -239,30 +341,31 @@ func _step_sparkles(delta: float) -> void:
 	_sparkles = _sparkles.filter(func(sparkle: Array) -> bool: return float(sparkle[2]) < 1.0)
 
 
-## The dragon's eyelid sweeping down over the eye and up again: the top
-## of the eye's oval, with a lower edge that bulges further down as it closes.
+## Eyelids sweeping down over each eye and up again: the top of the eye's
+## oval, with a lower edge that bulges further down as it closes.
 func _draw_lids() -> void:
-	if frame_id != "dragon" or _blink <= 0.0:
+	if _eyes.is_empty() or _blink <= 0.0:
 		return
 	var close := sin(PI * _blink)
-	var eye := (Vector2(0.317, 0.252) + _head_offset) * size
-	var reach_x := size.x * 0.02
-	var reach_y := size.x * 0.009
-	var lid := PackedVector2Array()
-	for index: int in 13:
-		var t := PI * index / 12.0
-		lid.append(Vector2(-cos(t) * reach_x, -reach_y * 1.2 - sin(t) * reach_y * 0.6))
-	# The lower edge back (its end points are the arc's own, so skip them).
-	for index: int in range(11, 0, -1):
-		var t := PI * index / 12.0
-		lid.append(Vector2(-cos(t) * reach_x, -reach_y * 1.2 + sin(t) * reach_y * 2.4 * close))
-	_lids.draw_set_transform(eye, -0.35)
-	_lids.draw_colored_polygon(lid, _lid_color)
-	var edge := PackedVector2Array()
-	for index: int in 13:
-		var t := PI * index / 12.0
-		edge.append(Vector2(-cos(t) * reach_x, -reach_y * 1.2 + sin(t) * reach_y * 2.4 * close))
-	_lids.draw_polyline(edge, _lid_color.darkened(0.4), maxf(size.x * 0.004, 1.0), true)
+	for eye: Array in _eyes:
+		var at := ((eye[0] as Vector2) + _head_offset) * size
+		var reach_x := size.x * float(eye[2])
+		var reach_y := size.x * float(eye[3])
+		var lid := PackedVector2Array()
+		for index: int in 13:
+			var t := PI * index / 12.0
+			lid.append(Vector2(-cos(t) * reach_x, -reach_y * 1.2 - sin(t) * reach_y * 0.6))
+		# The lower edge back (its end points are the arc's own, so skip them).
+		for index: int in range(11, 0, -1):
+			var t := PI * index / 12.0
+			lid.append(Vector2(-cos(t) * reach_x, -reach_y * 1.2 + sin(t) * reach_y * 2.4 * close))
+		_lids.draw_set_transform(at, float(eye[1]))
+		_lids.draw_colored_polygon(lid, _lid_color)
+		var edge := PackedVector2Array()
+		for index: int in 13:
+			var t := PI * index / 12.0
+			edge.append(Vector2(-cos(t) * reach_x, -reach_y * 1.2 + sin(t) * reach_y * 2.4 * close))
+		_lids.draw_polyline(edge, _lid_color.darkened(0.4), maxf(size.x * 0.003, 1.0), true)
 	_lids.draw_set_transform(Vector2.ZERO)
 
 
@@ -276,16 +379,46 @@ func _draw_glow() -> void:
 			for gem: Vector2 in [Vector2(0.1, 0.49), Vector2(0.49, 0.865)]:
 				var pulse := 0.5 + 0.5 * sin(_time * 2.2 + gem.x * 9.0)
 				Stamp.draw_disc(_glow, gem * size, size.x * (0.04 + 0.012 * pulse), Color(0.2, 0.55, 1.0, 0.25 + 0.25 * pulse))
+		"owl":
+			var open := 1.0 - (sin(PI * _blink) if _blink > 0.0 else 0.0)
+			for eye: Array in _eyes:
+				Stamp.draw_disc(_glow, ((eye[0] as Vector2) + _head_offset) * size, size.x * 0.012, Color(1.0, 0.72, 0.2, (0.45 + 0.2 * sin(_time * 3.0)) * open))
+			var glint := maxf(sin(_time * 1.3), 0.0)
+			_star(Vector2(0.5, 0.11) * size, size.x * 0.05 * glint, Color(1, 1, 1, glint))
+		"royal_gold":
+			for index: int in ROYAL_GEMS.size():
+				var twinkle := maxf(sin(_time * 1.6 + index * 1.7), 0.0)
+				_star(ROYAL_GEMS[index] * size, size.x * 0.04 * twinkle, Color(1, 1, 1, twinkle))
+			var around := Vector2(0.5, 0.52) + Vector2.from_angle(_time * 0.9) * 0.39
+			Stamp.draw_disc(_glow, around * size, size.x * 0.035, Color(1.0, 0.85, 0.4, 0.35))
+			_star(around * size, size.x * 0.045, Color(1.0, 0.95, 0.75, 0.9))
+		"neon_glow":
+			var glow := (0.55 + 0.25 * sin(_time * 2.4)) * (1.0 - 0.8 * _flicker)
+			var centre := Vector2(0.498, 0.518) * size
+			_glow.draw_arc(centre, size.x * 0.385, PI, TAU, 48, Color(0.2, 0.9, 1.0, 0.35 * glow), size.x * 0.035, true)
+			_glow.draw_arc(centre, size.x * 0.385, 0.0, PI, 48, Color(1.0, 0.25, 0.85, 0.35 * glow), size.x * 0.035, true)
+		"galaxy":
+			for index: int in GALAXY_STARS.size():
+				var twinkle := maxf(sin(_time * 2.0 + index * 2.3), 0.0)
+				_star(GALAXY_STARS[index] * size, size.x * 0.035 * twinkle, Color(1.0, 0.95, 0.7, twinkle))
+			Stamp.draw_disc(_glow, Vector2(0.34, 0.9) * size, size.x * (0.05 + 0.01 * sin(_time * 1.5)), Color(1.0, 0.9, 0.6, 0.3))
+		"laurel":
+			var shine := maxf(sin(_time * 1.2), 0.0)
+			_star(Vector2(0.5, 0.9) * size, size.x * 0.06 * shine, Color(1, 1, 0.85, shine))
 		"deer":
 			var pulse := 0.5 + 0.5 * sin(_time * 2.6)
 			Stamp.draw_disc(_glow, Vector2(0.585, 0.79) * size, size.x * (0.07 + 0.015 * pulse), Color(0.2, 0.45, 1.0, 0.2 + 0.25 * pulse))
 			for gem: Vector2 in [Vector2(0.04, 0.5), Vector2(0.96, 0.5), Vector2(0.5, 0.08)]:
 				var twinkle := maxf(sin(_time * 1.7 + gem.x * 7.0 + gem.y * 3.0), 0.0)
 				_star(gem * size, size.x * 0.035 * twinkle, Color(0.7, 0.85, 1.0, twinkle))
+	var tint := Color(1.0, 0.55, 0.15) if frame_id == "fire_ring" else (Color(1.0, 0.95, 0.7) if frame_id == "galaxy" else Color(0.75, 0.9, 1.0))
 	for sparkle: Array in _sparkles:
 		var life := float(sparkle[2])
 		var fade := sin(PI * life)
-		_star((sparkle[0] as Vector2) * size, size.x * float(sparkle[3]) * fade, Color(0.75, 0.9, 1.0, fade))
+		if frame_id == "fire_ring":
+			Stamp.draw_disc(_glow, (sparkle[0] as Vector2) * size, size.x * float(sparkle[3]) * 0.35 * fade, Color(tint, fade))
+		else:
+			_star((sparkle[0] as Vector2) * size, size.x * float(sparkle[3]) * fade, Color(tint, fade))
 
 
 func _star(at: Vector2, reach: float, color: Color) -> void:

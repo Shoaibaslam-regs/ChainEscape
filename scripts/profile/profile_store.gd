@@ -17,6 +17,8 @@ var path: String
 var player_name: String = DEFAULT_NAME
 ## The premium animated frame around the badge (FrameCatalog id).
 var frame_id: String = FrameCatalog.NONE
+## The player's picture (AvatarCatalog id; "" = the rank badge).
+var avatar_id: String = AvatarCatalog.BADGE
 ## "" until a social login is connected (e.g. "facebook").
 var linked_provider: String = ""
 
@@ -47,6 +49,7 @@ func load_profile() -> void:
 	player_name = DEFAULT_NAME
 	linked_provider = ""
 	frame_id = FrameCatalog.NONE
+	avatar_id = AvatarCatalog.BADGE
 	if not FileAccess.file_exists(path):
 		return
 	var file := ConfigFile.new()
@@ -62,6 +65,9 @@ func load_profile() -> void:
 	var saved_frame: Variant = file.get_value(SECTION, "frame", FrameCatalog.NONE)
 	if saved_frame is String and FrameCatalog.find(saved_frame)["id"] == saved_frame:
 		frame_id = saved_frame
+	var saved_avatar: Variant = file.get_value(SECTION, "avatar", AvatarCatalog.BADGE)
+	if saved_avatar is String and AvatarCatalog.exists(saved_avatar):
+		avatar_id = saved_avatar
 
 
 func save_profile() -> bool:
@@ -70,6 +76,7 @@ func save_profile() -> bool:
 	file.set_value(SECTION, "name", player_name)
 	file.set_value(SECTION, "linked_provider", linked_provider)
 	file.set_value(SECTION, "frame", frame_id)
+	file.set_value(SECTION, "avatar", avatar_id)
 	var result := file.save(path)
 	if result != OK:
 		push_warning("ProfileStore: could not save %s (%s)." % [path, error_string(result)])
@@ -94,5 +101,14 @@ func set_frame(id: String) -> void:
 	if FrameCatalog.find(id)["id"] != id or id == frame_id:
 		return
 	frame_id = id
+	save_profile()
+	changed.emit()
+
+
+## Chooses the avatar ("" = the rank badge; unknown ids are ignored).
+func set_avatar(id: String) -> void:
+	if not AvatarCatalog.exists(id) or id == avatar_id:
+		return
+	avatar_id = id
 	save_profile()
 	changed.emit()

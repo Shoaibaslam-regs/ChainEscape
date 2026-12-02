@@ -65,9 +65,15 @@ static func _fill(theme: Theme) -> void:
 	_add_label_style(theme, "CaptionLabel", 600, SIZE_CAPTION, Palette.TEXT_SECONDARY, 0)
 	_add_label_style(theme, "OverlineLabel", 800, SIZE_OVERLINE, Palette.GOLD, 4)
 
-	_style_button(theme, "Button", Palette.SURFACE, Palette.TEXT, Palette.GOLD_OUTLINE, BUTTON_RADIUS)
+	# One button style everywhere (the Pause card's): see PopupStyle.
+	_style_button(theme, "Button", Palette.SOFT_BUTTON, Palette.TEXT, Color(Palette.GOLD, 0.4), PopupStyle.SECONDARY_RADIUS)
 	theme.set_type_variation("PrimaryButton", "Button")
-	_style_button(theme, "PrimaryButton", Palette.GOLD, Palette.GOLD_INK, Color.TRANSPARENT, PRIMARY_RADIUS)
+	_style_button(theme, "PrimaryButton", Palette.GOLD, Palette.GOLD_INK, Color.TRANSPARENT, PopupStyle.PRIMARY_RADIUS)
+	for state: String in ["normal", "hover", "pressed", "disabled"]:
+		var box := theme.get_stylebox(state, "PrimaryButton") as StyleBoxFlat
+		box.border_color = Palette.GOLD_DARK
+		box.set_border_width_all(0)
+		box.border_width_bottom = 5
 	theme.set_type_variation("IconButton", "Button")
 	_style_button(theme, "IconButton", Palette.SURFACE, Palette.GOLD, Palette.GOLD_OUTLINE, 26, Vector4(22, 22, 22, 22))
 	theme.set_type_variation("FlatButton", "Button")
@@ -100,7 +106,10 @@ static func _fill(theme: Theme) -> void:
 	for icon_name: String in ["unchecked", "unchecked_disabled", "unchecked_mirrored"]:
 		theme.set_icon(icon_name, "CheckButton", toggle_off)
 	for box_name: String in ["normal", "hover", "pressed", "hover_pressed", "focus", "disabled"]:
-		theme.set_stylebox(box_name, "CheckButton", _box(Color.TRANSPARENT, Color.TRANSPARENT, 0, 0, Vector4(0, 10, 0, 10)))
+		# A faint line under each switch row, as in a settings list.
+		var row := _box(Color.TRANSPARENT, Color(Palette.GOLD, 0.16), 0, 0, Vector4(0, 10, 0, 10))
+		row.border_width_bottom = 2
+		theme.set_stylebox(box_name, "CheckButton", row)
 
 
 static func _add_label_style(theme: Theme, type_name: StringName, weight: int, size: int, color: Color, spacing: int) -> void:

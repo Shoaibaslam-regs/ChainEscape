@@ -18,12 +18,16 @@ const STAT_CLEAN_STREAK := "clean_streak"
 const STAT_BEST_CLEAN_CHAINS := "best_clean_chains"
 const STAT_VAULT_CHALLENGES := "vault_challenges"
 const STAT_MASTERS_RELEASED := "masters_released"
+## The most points the player has reached (arrow themes unlock by points).
+const STAT_POINTS := "points_reached"
 const ALL_STATS: Array[String] = [
 	STAT_CHAINS_BROKEN, STAT_LEVELS_CLEARED, STAT_CLEAN_STREAK,
 	STAT_BEST_CLEAN_CHAINS, STAT_VAULT_CHALLENGES, STAT_MASTERS_RELEASED,
+	STAT_POINTS,
 ]
 
-## id, title, description, stat, goal. Order matters for tier lookups.
+## id, title, description, stat, goal; optional "frame": the premium frame
+## (FrameCatalog id) it rewards. Order matters for tier lookups.
 const DEFINITIONS: Array[Dictionary] = [
 	{"id": "first_key", "title": "First Key", "description": "Break your first chain", "stat": STAT_CHAINS_BROKEN, "goal": 1},
 	{"id": "locksmith", "title": "Locksmith", "description": "Break 100 chains", "stat": STAT_CHAINS_BROKEN, "goal": 100},
@@ -38,6 +42,14 @@ const DEFINITIONS: Array[Dictionary] = [
 	{"id": "vault_master", "title": "Vault Master", "description": "Clear 50 Vault challenges", "stat": STAT_VAULT_CHALLENGES, "goal": 50},
 	{"id": "master_escape", "title": "Master Escape", "description": "Release a master arrow", "stat": STAT_MASTERS_RELEASED, "goal": 1},
 	{"id": "grand_escape", "title": "Grand Escape", "description": "Release 10 master arrows", "stat": STAT_MASTERS_RELEASED, "goal": 10},
+	{"id": "first_steps", "title": "First Steps", "description": "Clear 10 levels", "stat": STAT_LEVELS_CLEARED, "goal": 10},
+	{"id": "chain_breaker", "title": "Chain Breaker", "description": "Break 500 chains", "stat": STAT_CHAINS_BROKEN, "goal": 500},
+	{"id": "escape_veteran", "title": "Escape Veteran", "description": "Clear 250 levels", "stat": STAT_LEVELS_CLEARED, "goal": 250},
+	{"id": "spotless", "title": "Spotless", "description": "Clear 25 levels in a row without a wrong tap", "stat": STAT_CLEAN_STREAK, "goal": 25},
+	{"id": "emerald_finder", "title": "Emerald Finder", "description": "Reach 500 points and unlock the Emerald theme", "stat": STAT_POINTS, "goal": 500},
+	{"id": "ruby_keeper", "title": "Ruby Keeper", "description": "Unlock the Ruby theme (5,000 points). Reward: Crystal Deer frame", "stat": STAT_POINTS, "goal": 5000, "frame": "deer"},
+	{"id": "night_watch", "title": "Night Watch", "description": "Unlock the Black theme (7,500 points). Reward: Onyx Owl frame", "stat": STAT_POINTS, "goal": 7500, "frame": "owl"},
+	{"id": "frost_lord", "title": "Frost Lord", "description": "Unlock the Snowflake theme (10,000 points). Reward: Frost Dragon frame", "stat": STAT_POINTS, "goal": 10000, "frame": "dragon"},
 ]
 
 var path: String
@@ -84,7 +96,10 @@ func save_achievements() -> bool:
 
 ## Updates statistics after a cleared level and returns the definitions
 ## unlocked by it, in definition order. Saves immediately.
-func record_level_cleared(chains_broken: int, wrong_taps: int, was_challenge: bool = false, master_released: bool = false) -> Array[Dictionary]:
+## [param points]: the player's points after the clear (-1 = unknown).
+func record_level_cleared(chains_broken: int, wrong_taps: int, was_challenge: bool = false, master_released: bool = false, points: int = -1) -> Array[Dictionary]:
+	if points >= 0:
+		_stats[STAT_POINTS] = maxi(get_stat(STAT_POINTS), points)
 	_add(STAT_CHAINS_BROKEN, maxi(chains_broken, 0))
 	_add(STAT_LEVELS_CLEARED, 1)
 	if was_challenge:
@@ -96,6 +111,21 @@ func record_level_cleared(chains_broken: int, wrong_taps: int, was_challenge: bo
 		_stats[STAT_BEST_CLEAN_CHAINS] = maxi(get_stat(STAT_BEST_CLEAN_CHAINS), chains_broken)
 	else:
 		_stats[STAT_CLEAN_STREAK] = 0
+	var newly_unlocked: Array[Dictionary] = []
+	for definition: Dictionary in DEFINITIONS:
+		if not is_unlocked(definition["id"]) and get_stat(definition["stat"]) >= definition["goal"]:
+			_unlocked[definition["id"]] = true
+			newly_unlocked.append(definition)
+	save_achievements()
+	return newly_unlocked
+
+
+## Catches up on points earned before this stat existed (call at start):
+## unlocks the points achievements already earned, quietly. Returns them.
+func sync_points(points: int) -> Array[Dictionary]:
+	if points <= get_stat(STAT_POINTS):
+		return []
+	_stats[STAT_POINTS] = points
 	var newly_unlocked: Array[Dictionary] = []
 	for definition: Dictionary in DEFINITIONS:
 		if not is_unlocked(definition["id"]) and get_stat(definition["stat"]) >= definition["goal"]:

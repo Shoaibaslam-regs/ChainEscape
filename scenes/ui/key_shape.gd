@@ -10,6 +10,9 @@ extends Node2D
 
 enum Part { WHOLE, HEAD, BLADE }
 
+## The key's edge: a deep gold (no black outline), like the logo.
+const EDGE := Color("B07A1E")
+
 ## Shape, in units of the key's length, with the break at x = 0.
 const RING_CENTER := Vector2(-0.5, 0.0)
 const RING_OUTER := 0.2
@@ -43,7 +46,7 @@ func _draw() -> void:
 	if part != Part.HEAD:
 		for tooth: Rect2 in TEETH:
 			var box := Rect2(tooth.position * length, tooth.size * length)
-			draw_rect(box.grow(outline * 0.5), Palette.OBSIDIAN)
+			draw_rect(box.grow(outline * 0.5), EDGE)
 			draw_rect(box, Palette.GOLD_DARK)
 	if crack > 0.0 and part == Part.WHOLE:
 		var points := PackedVector2Array()
@@ -59,7 +62,7 @@ func _draw_head(outline: float) -> void:
 	var center := RING_CENTER * length
 	var middle := (RING_OUTER + RING_INNER) * 0.5 * length
 	var band := (RING_OUTER - RING_INNER) * length
-	draw_arc(center, middle, 0.0, TAU, 48, Palette.OBSIDIAN, band + outline * 2.0, true)
+	draw_arc(center, middle, 0.0, TAU, 48, EDGE, band + outline * 2.0, true)
 	draw_arc(center, middle, 0.0, TAU, 48, Palette.GOLD, band, true)
 	draw_arc(center, middle, PI * 1.1, PI * 1.9, 24, Color(Palette.GOLD_LIGHT, 0.85), band * 0.35, true)
 	draw_arc(center, middle, PI * 0.15, PI * 0.85, 24, Color(Palette.GOLD_DARK, 0.9), band * 0.35, true)
@@ -87,7 +90,7 @@ func _draw_shaft(outline: float) -> void:
 		points.append(point * length)
 	var outlined := points.duplicate()
 	outlined.append(points[0])
-	draw_polyline(outlined, Palette.OBSIDIAN, outline * 2.0, true)
+	draw_polyline(outlined, EDGE, outline * 2.0, true)
 	draw_colored_polygon(points, Palette.GOLD)
 	# A bright edge along the top of the shaft.
 	var shine_from := maxf(SHAFT_FROM, 0.0 if part == Part.BLADE else SHAFT_FROM) * length

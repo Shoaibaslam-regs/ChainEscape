@@ -129,58 +129,81 @@ func set_frame(frame_id: String) -> void:
 	frame.fit_around(emblem, 0.92)
 
 
+## The player's picture on the card: an avatar, or the rank badge.
+func set_avatar(avatar_id: String) -> void:
+	AvatarCatalog.apply_to(%RankButton.find_child("Emblem", true, false) as TextureRect, avatar_id)
+
+
 func get_frame() -> AnimatedFrame:
 	return %RankButton.find_child("Frame", true, false) as AnimatedFrame
 
 
 # --- Daily and Weekly cards ------------------------------------------------
 
+const STAR_TEXTURE := preload("res://assets/icons/star_full.svg")
+
 ## The Daily icon's gold medallion (with the "new puzzle" dot).
 var _medallion := ModeMedallion.new()
 var _mode_shines: Array[ShineSweep] = []
 
 
-## A simple premium look for the Daily and Weekly cards: a faint warm card,
-## the Daily icon set in a gold-rimmed medallion like the Weekly ring, a gold
-## chevron, and a soft band of light sweeping across now and then.
+## The design's Home: three gold stars under the logo, the tagline between
+## two gold rules, a rounded gold PLAY pill with a soft shadow, and Daily and
+## Weekly side by side in one cream card with a thin gold edge.
 func _dress_mode_cards() -> void:
+	_dress_hero()
+	var row := %ModeRow as HBoxContainer
+	var layout := row.get_parent()
+	var card := PanelContainer.new()
+	card.name = "ModeCard"
+	var box := StyleBoxFlat.new()
+	box.bg_color = Palette.CARD
+	box.border_color = Color(Palette.GOLD, 0.45)
+	box.set_border_width_all(2)
+	box.set_corner_radius_all(30)
+	box.content_margin_left = 8
+	box.content_margin_right = 8
+	box.content_margin_top = 4
+	box.content_margin_bottom = 4
+	box.shadow_color = Color(Palette.GOLD_DARK, 0.14)
+	box.shadow_size = 10
+	box.shadow_offset = Vector2(0, 4)
+	box.anti_aliasing = true
+	card.add_theme_stylebox_override("panel", box)
+	card.clip_contents = true
+	layout.add_child(card)
+	layout.move_child(card, row.get_index())
+	row.reparent(card)
+	row.add_theme_constant_override("separation", 6)
+	var divider := ColorRect.new()
+	divider.name = "ModeDivider"
+	divider.color = Color(Palette.GOLD, 0.45)
+	divider.custom_minimum_size = Vector2(2, 54)
+	divider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(divider)
+	row.move_child(divider, 1)
 	for button: Button in [%DailyButton as Button, %WeeklyButton as Button]:
-		var card := StyleBoxFlat.new()
-		card.bg_color = Color(Palette.GOLD, 0.07)
-		card.set_corner_radius_all(26)
-		card.anti_aliasing = true
-		var pressed := card.duplicate() as StyleBoxFlat
-		pressed.bg_color = Color(Palette.GOLD, 0.14)
-		for state: String in ["normal", "hover"]:
-			button.add_theme_stylebox_override(state, card)
+		var pressed := StyleBoxFlat.new()
+		pressed.bg_color = Color(Palette.GOLD, 0.12)
+		pressed.set_corner_radius_all(24)
+		for state: String in ["normal", "hover", "focus"]:
+			button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
 		button.add_theme_stylebox_override("pressed", pressed)
-		button.clip_contents = true
-		button.custom_minimum_size.y = 88
-		var chevron := Label.new()
-		chevron.name = "Chevron"
-		chevron.text = "›"
-		chevron.add_theme_font_override("font", GameTheme.font(700))
-		chevron.add_theme_font_size_override("font_size", 40)
-		chevron.add_theme_color_override("font_color", Color(Palette.GOLD, 0.8))
-		chevron.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		chevron.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
-		chevron.offset_left = -30
-		chevron.offset_right = -12
-		chevron.offset_top = -30
-		chevron.offset_bottom = 24
-		button.add_child(chevron)
-		var shine := ShineSweep.new()
-		shine.modulate.a = 0.45
-		button.add_child(shine)
-		_mode_shines.append(shine)
-	# Daily takes Weekly's shape: the medallion on the left, the title and
-	# status stacked beside it.
+		button.custom_minimum_size.y = 92
+	var shine := ShineSweep.new()
+	shine.modulate.a = 0.4
+	card.add_child(shine)
+	_mode_shines.append(shine)
+	# Daily: the calendar with the gold "new puzzle" dot, title and status
+	# stacked beside it (Weekly's shape).
 	var icon := %DailyButton.find_child("Icon", true, false) as TextureRect
 	var head := icon.get_parent() as HBoxContainer
 	var kind := head.find_child("Kind", false, false) as Label
 	var card_box := head.get_parent() as BoxContainer
-	head.add_theme_constant_override("separation", 14)
+	head.add_theme_constant_override("separation", 16)
 	head.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_medallion.plain = true
 	_medallion.custom_minimum_size = Vector2(56, 56)
 	_medallion.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(_medallion)
@@ -197,10 +220,60 @@ func _dress_mode_cards() -> void:
 	card_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	icon.custom_minimum_size = Vector2.ZERO
 	icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	icon.offset_left = 14
-	icon.offset_top = 14
-	icon.offset_right = -14
-	icon.offset_bottom = -14
+	icon.offset_left = 6
+	icon.offset_top = 6
+	icon.offset_right = -6
+	icon.offset_bottom = -6
+
+
+## Stars under the logo, the tagline between gold rules, the PLAY pill.
+func _dress_hero() -> void:
+	var hero := %Hero as VBoxContainer
+	var stars := HBoxContainer.new()
+	stars.name = "HeroStars"
+	stars.alignment = BoxContainer.ALIGNMENT_CENTER
+	stars.add_theme_constant_override("separation", 26)
+	stars.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for index: int in 3:
+		var star := TextureRect.new()
+		star.texture = STAR_TEXTURE
+		star.custom_minimum_size = Vector2(60, 60)
+		star.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		star.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		star.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		stars.add_child(star)
+	hero.add_child(stars)
+	hero.move_child(stars, _logo.get_index() + 1)
+	var tagline := hero.find_child("Tagline", false, false) as Label
+	var line_row := HBoxContainer.new()
+	line_row.name = "TaglineRow"
+	line_row.add_theme_constant_override("separation", 22)
+	line_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hero.add_child(line_row)
+	hero.move_child(line_row, tagline.get_index())
+	for side: int in 2:
+		var rule := ColorRect.new()
+		rule.color = Color(Palette.GOLD, 0.7)
+		rule.custom_minimum_size = Vector2(0, 2)
+		rule.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rule.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		line_row.add_child(rule)
+		if side == 0:
+			tagline.reparent(line_row)
+	tagline.add_theme_font_override("font", GameTheme.font(800, 7))
+	tagline.add_theme_font_size_override("font_size", 24)
+	tagline.add_theme_color_override("font_color", Palette.for_mode(Color("C9D0DC")))
+	# The shared button style (the Pause card's).
+	PopupStyle.style_primary(_play_button)
+	var gear := %SettingsButton as Button
+	PopupStyle.style_secondary(gear)
+	for state: String in ["normal", "hover", "focus", "disabled", "pressed"]:
+		var box := gear.get_theme_stylebox(state) as StyleBoxFlat
+		box.content_margin_left = 20
+		box.content_margin_right = 20
+		box.content_margin_top = 20
+		box.content_margin_bottom = 20
 
 
 func get_daily_medallion() -> ModeMedallion:

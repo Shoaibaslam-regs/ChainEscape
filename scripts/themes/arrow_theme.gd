@@ -21,8 +21,8 @@ const THEMES: Array[Dictionary] = [
 	{"id": "emerald", "lock": [Color("F2DDB8"), Color("A9825A"), Color("54391F")], "idle": "twinkle", "name": "Emerald", "points": 500, "icon": "res://assets/icons/themes/emerald.png", "colors": [Color("DFFFE6"), Color("4CB866"), Color("1F6B34")]},
 	{"id": "sapphire", "lock": [Color("F8D5C0"), Color("C27A52"), Color("66351C")], "idle": "starlight", "name": "Sapphire", "points": 1200, "icon": "res://assets/icons/themes/sapphire.png", "colors": [Color("D8E6FF"), Color("4F7FE0"), Color("1F3A80")]},
 	{"id": "ruby", "lock": [Color("C6CAD2"), Color("5C626D"), Color("23262C")], "idle": "heartbeat", "name": "Ruby", "points": 5000, "icon": "res://assets/icons/themes/ruby.png", "colors": [Color("FFD9DC"), Color("E0485A"), Color("7A1626")]},
-	{"id": "onyx", "lock": [Color("FFFFFF"), Color("C3C9D3"), Color("767E8C")], "idle": "rim_spark", "name": "Black", "points": 15000, "icon": "res://assets/icons/themes/onyx.png", "rim": Color("C9973A"), "colors": [Color("C9CED9"), Color("3A3F4B"), Color("101216")]},
-	{"id": "snowflake", "lock": [Color("AEBCD3"), Color("44587C"), Color("17223A")], "idle": "frost", "name": "Snowflake", "points": 30000, "icon": "res://assets/icons/themes/snowflake.png", "skin": "ice", "colors": [Color("F2FCFF"), Color("A6DDF5"), Color("4C9CC6")]},
+	{"id": "onyx", "lock": [Color("FFFFFF"), Color("C3C9D3"), Color("767E8C")], "idle": "rim_spark", "name": "Black", "points": 7500, "icon": "res://assets/icons/themes/onyx.png", "rim": Color("C9973A"), "colors": [Color("C9CED9"), Color("3A3F4B"), Color("101216")]},
+	{"id": "snowflake", "lock": [Color("AEBCD3"), Color("44587C"), Color("17223A")], "idle": "frost", "name": "Snowflake", "points": 10000, "icon": "res://assets/icons/themes/snowflake.png", "skin": "ice", "colors": [Color("F2FCFF"), Color("A6DDF5"), Color("4C9CC6")]},
 ]
 
 

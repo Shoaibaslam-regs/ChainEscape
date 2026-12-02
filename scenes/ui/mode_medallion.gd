@@ -10,6 +10,11 @@ var has_news: bool = false:
 		has_news = value
 		set_process(value and animate)
 		queue_redraw()
+## Just the icon and its dot (no disc or gold rim).
+var plain: bool = false:
+	set(value):
+		plain = value
+		queue_redraw()
 ## Off for reduced motion (the dot stays still).
 var animate: bool = true:
 	set(value):
@@ -32,8 +37,9 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	var center := size * 0.5
 	var radius := minf(size.x, size.y) * 0.5
-	draw_circle(center, radius, Palette.CELL, true, -1.0, true)
-	draw_arc(center, radius - 1.5, 0.0, TAU, 40, Color(Palette.GOLD, 0.75), 2.5, true)
+	if not plain:
+		draw_circle(center, radius, Palette.CELL, true, -1.0, true)
+		draw_arc(center, radius - 1.5, 0.0, TAU, 40, Color(Palette.GOLD, 0.75), 2.5, true)
 	if has_news:
 		var pulse := 0.5 + 0.5 * sin(_time * 4.0) if animate else 1.0
 		var dot := center + Vector2(radius * 0.72, -radius * 0.72)

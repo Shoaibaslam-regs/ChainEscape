@@ -7,8 +7,8 @@ func test_arrow_themes_unlock_by_points() -> void:
 	check(not ArrowTheme.is_unlocked("emerald", 495), "Emerald locked below 500")
 	check(ArrowTheme.is_unlocked("emerald", 500), "Emerald at 500")
 	check(ArrowTheme.is_unlocked("sapphire", 1200) and not ArrowTheme.is_unlocked("ruby", 4995), "Sapphire at 1200, Ruby not before 5000")
-	check(ArrowTheme.is_unlocked("onyx", 15000) and not ArrowTheme.is_unlocked("onyx", 14995), "Black at 15000")
-	check(ArrowTheme.is_unlocked("snowflake", 30000) and not ArrowTheme.is_unlocked("snowflake", 29995), "Snowflake at 30000")
+	check(ArrowTheme.is_unlocked("onyx", 7500) and not ArrowTheme.is_unlocked("onyx", 7495), "Black at 7500")
+	check(ArrowTheme.is_unlocked("snowflake", 10000) and not ArrowTheme.is_unlocked("snowflake", 9995), "Snowflake at 10000")
 	var order: Array[String] = []
 	for theme: Dictionary in ArrowTheme.THEMES:
 		order.append(theme["id"])
@@ -175,7 +175,7 @@ func test_themes_earned_between_points() -> void:
 	check_eq(ArrowTheme.newly_earned(495, 500).map(func(t: Dictionary) -> String: return t["id"]), ["emerald"], "crossing 500 earns Emerald")
 	check(ArrowTheme.newly_earned(500, 505).is_empty(), "nothing new just past it")
 	check(ArrowTheme.newly_earned(0, 0).is_empty(), "Gold is never earned")
-	check_eq(ArrowTheme.newly_earned(29995, 30000)[0]["id"], "snowflake", "Snowflake at 30000")
+	check_eq(ArrowTheme.newly_earned(9995, 10000)[0]["id"], "snowflake", "Snowflake at 10000")
 	var idles := {}
 	for theme: Dictionary in ArrowTheme.THEMES:
 		idles[ArrowTheme.idle_of(theme)] = true
@@ -194,3 +194,17 @@ func test_each_theme_has_its_own_locked_metal() -> void:
 	check_eq(seen.size(), ArrowTheme.THEMES.size(), "every theme locks in its own metal")
 	var ice := ArrowTheme.lock_of(ArrowTheme.find("snowflake"))
 	check(ice[1].v < 0.6, "Snowflake's locked arrows are dark, never mistaken for ice")
+
+
+func test_points_achievements_catch_up_and_reward_frames() -> void:
+	var path := temp_save_path("points_sync")
+	var tracker := AchievementTracker.new(path)
+	var earned := tracker.sync_points(6000)
+	var ids := earned.map(func(d: Dictionary) -> String: return d["id"])
+	check(ids.has("emerald_finder") and ids.has("ruby_keeper"), "a player with 6,000 points already has Emerald Finder and Ruby Keeper")
+	check(not ids.has("frost_lord"), "but not Frost Lord yet")
+	check(tracker.sync_points(6000).is_empty(), "syncing again changes nothing")
+	var rewards := AchievementTracker.DEFINITIONS.filter(func(d: Dictionary) -> bool: return d.has("frame"))
+	check_eq(rewards.map(func(d: Dictionary) -> String: return "%s>%s" % [d["id"], d["frame"]]), ["ruby_keeper>deer", "night_watch>owl", "frost_lord>dragon"], "Ruby Keeper earns the deer frame, Night Watch the owl, Frost Lord the dragon")
+	check_eq(AchievementTracker.DEFINITIONS.size(), 21, "21 achievements")
+	remove_file(path)

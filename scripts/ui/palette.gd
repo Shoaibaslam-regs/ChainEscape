@@ -106,7 +106,7 @@ static func for_mode(color: Color) -> Color:
 	return color
 
 
-const FONT_COLORS: Array[StringName] = [&"font_color", &"font_outline_color", &"font_hover_color", &"font_pressed_color", &"font_focus_color", &"font_placeholder_color"]
+const FONT_COLORS: Array[StringName] = [&"font_color", &"font_outline_color", &"font_hover_color", &"font_pressed_color", &"font_focus_color", &"font_placeholder_color", &"icon_normal_color", &"icon_hover_color", &"icon_pressed_color", &"icon_focus_color"]
 const BOX_NAMES: Array[StringName] = [&"panel", &"normal", &"hover", &"pressed", &"focus", &"disabled", &"hover_pressed", &"background", &"fill"]
 
 
