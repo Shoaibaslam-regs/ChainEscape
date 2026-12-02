@@ -422,6 +422,10 @@ func set_arrow_theme(theme: Dictionary) -> void:
 	_board_view.arrow_rim = ArrowTheme.rim_of(theme)
 	_board_view.arrow_idle = ArrowTheme.idle_of(theme)
 	_board_view.arrow_lock = ArrowTheme.lock_of(theme)
+	_board_view.arrow_style = ArrowTheme.style_of(theme)
+	_board_view.arrow_entrance = ArrowTheme.entrance_of(theme)
+	_board_view.arrow_entrance_accent = ArrowTheme.accent_of(theme)
+	_board_view.arrow_entrance_burst = ArrowTheme.burst_of(theme)
 
 
 func get_arrow_metal() -> PackedColorArray:

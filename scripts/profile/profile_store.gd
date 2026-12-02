@@ -19,6 +19,8 @@ var player_name: String = DEFAULT_NAME
 var frame_id: String = FrameCatalog.NONE
 ## The player's picture (AvatarCatalog id; "" = the rank badge).
 var avatar_id: String = AvatarCatalog.BADGE
+## The player's country (CountryCatalog code; "" = no flag).
+var country: String = CountryCatalog.NONE
 ## "" until a social login is connected (e.g. "facebook").
 var linked_provider: String = ""
 
@@ -50,6 +52,7 @@ func load_profile() -> void:
 	linked_provider = ""
 	frame_id = FrameCatalog.NONE
 	avatar_id = AvatarCatalog.BADGE
+	country = CountryCatalog.NONE
 	if not FileAccess.file_exists(path):
 		return
 	var file := ConfigFile.new()
@@ -68,6 +71,9 @@ func load_profile() -> void:
 	var saved_avatar: Variant = file.get_value(SECTION, "avatar", AvatarCatalog.BADGE)
 	if saved_avatar is String and AvatarCatalog.exists(saved_avatar):
 		avatar_id = saved_avatar
+	var saved_country: Variant = file.get_value(SECTION, "country", CountryCatalog.NONE)
+	if saved_country is String and CountryCatalog.exists(saved_country):
+		country = saved_country
 
 
 func save_profile() -> bool:
@@ -77,6 +83,7 @@ func save_profile() -> bool:
 	file.set_value(SECTION, "linked_provider", linked_provider)
 	file.set_value(SECTION, "frame", frame_id)
 	file.set_value(SECTION, "avatar", avatar_id)
+	file.set_value(SECTION, "country", country)
 	var result := file.save(path)
 	if result != OK:
 		push_warning("ProfileStore: could not save %s (%s)." % [path, error_string(result)])
@@ -110,5 +117,14 @@ func set_avatar(id: String) -> void:
 	if not AvatarCatalog.exists(id) or id == avatar_id:
 		return
 	avatar_id = id
+	save_profile()
+	changed.emit()
+
+
+## Chooses the country ("" = no flag; unknown codes are ignored).
+func set_country(code: String) -> void:
+	if not CountryCatalog.exists(code) or code == country:
+		return
+	country = code
 	save_profile()
 	changed.emit()

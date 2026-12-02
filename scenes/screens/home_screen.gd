@@ -129,6 +129,30 @@ func set_frame(frame_id: String) -> void:
 	frame.fit_around(emblem, 0.92)
 
 
+## The player's flag beside their name on the card.
+func set_country(code: String) -> void:
+	var name_label := %PlayerName as Label
+	var flag := name_label.get_parent().get_node_or_null("NameFlag") as FlagBadge
+	if flag == null:
+		var line := HBoxContainer.new()
+		line.name = "NameLine"
+		line.add_theme_constant_override("separation", 10)
+		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var parent := name_label.get_parent()
+		parent.add_child(line)
+		parent.move_child(line, name_label.get_index())
+		name_label.reparent(line)
+		# Ellipsis labels need room to show anything in a row.
+		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		flag = FlagBadge.new()
+		flag.name = "NameFlag"
+		flag.custom_minimum_size = Vector2(34, 34)
+		flag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		line.add_child(flag)
+		line.move_child(flag, 0)
+	flag.country = code
+
+
 ## The player's picture on the card: an avatar, or the rank badge.
 func set_avatar(avatar_id: String) -> void:
 	AvatarCatalog.apply_to(%RankButton.find_child("Emblem", true, false) as TextureRect, avatar_id)

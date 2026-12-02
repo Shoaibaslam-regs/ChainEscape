@@ -19,6 +19,20 @@ extends Control
 
 const WARP := preload("res://assets/shaders/frame_warp.gdshader")
 const SPARKLE_EVERY := 0.32
+## Each frame's sparkle colour: snow on ice, rose on ruby, gold on onyx...
+const SPARKLE_TINTS: Dictionary[String, Color] = {
+	"dragon": Color(0.92, 0.98, 1.0), "deer": Color(1.0, 0.75, 0.82), "owl": Color(1.0, 0.86, 0.45),
+	"fire_ring": Color(1.0, 0.55, 0.15), "galaxy": Color(1.0, 0.95, 0.7),
+}
+## The special frames' glass shimmer, each its own: [direction, half width,
+## colour (alpha = strength), second-band gap, seconds per sweep, every].
+## Frost Dragon: a wide icy sweep creeping down. Crystal Deer: a rose double
+## glint, diagonal the other way. Onyx Owl: a quick gold flash left to right.
+const SHIMMERS: Dictionary[String, Array] = {
+	"dragon": [Vector2(0.15, 1.0), 0.12, Color(0.75, 0.97, 1.0, 0.5), 0.0, 1.4, 3.6],
+	"deer": [Vector2(-0.7, 0.7), 0.035, Color(1.0, 0.7, 0.78, 0.6), 0.12, 0.8, 3.0],
+	"owl": [Vector2(1.0, 0.0), 0.05, Color(1.0, 0.82, 0.38, 0.65), 0.0, 0.55, 2.8],
+}
 const SPARKLE_LIFE := 1.3
 
 ## Off (a still picture) for reduced motion.
@@ -124,6 +138,14 @@ func _load() -> void:
 	for index: int in 4:
 		_material.set_shader_parameter("region_%d" % index, Vector3.ZERO)
 		_material.set_shader_parameter("offset_%d" % index, Vector2.ZERO)
+	# Only the three special frames shimmer, each its own way.
+	_material.set_shader_parameter("shimmer", -10.0)
+	if SHIMMERS.has(frame_id):
+		var look: Array = SHIMMERS[frame_id]
+		_material.set_shader_parameter("shimmer_dir", look[0])
+		_material.set_shader_parameter("shimmer_width", look[1])
+		_material.set_shader_parameter("shimmer_color", look[2])
+		_material.set_shader_parameter("shimmer_gap", look[3])
 	if frame_id == "dragon":
 		_material.set_shader_parameter("region_0", Vector3(0.31, 0.25, 0.11))
 		_material.set_shader_parameter("region_1", Vector3(0.19, 0.82, 0.14))
@@ -222,6 +244,13 @@ func _process(delta: float) -> void:
 			_spawn_sparkles(delta, func() -> Vector2:
 				return Vector2(0.5, 0.52) + Vector2.from_angle(_rng.randf_range(0.0, TAU)) * _rng.randf_range(0.36, 0.44), Vector2(0, -0.01))
 	_step_sparkles(delta)
+	# The special frames' own shimmer.
+	if SHIMMERS.has(frame_id):
+		var look: Array = SHIMMERS[frame_id]
+		var cycle := fmod(_time, float(look[5]))
+		var reach := absf((look[0] as Vector2).x) + absf((look[0] as Vector2).y)
+		var start := minf(0.0, (look[0] as Vector2).x) + minf(0.0, (look[0] as Vector2).y) - 0.2
+		_material.set_shader_parameter("shimmer", lerpf(start, start + reach + 0.4 + float(look[3]), cycle / float(look[4])) if cycle < float(look[4]) else -10.0)
 	_lids.queue_redraw()
 	_glow.queue_redraw()
 
@@ -375,10 +404,10 @@ func _draw_glow() -> void:
 		"dragon":
 			var eye := (Vector2(0.317, 0.252) + _head_offset) * size
 			var open := 1.0 - (sin(PI * _blink) if _blink > 0.0 else 0.0)
-			Stamp.draw_disc(_glow, eye, size.x * 0.016, Color(0.35, 0.7, 1.0, (0.35 + 0.2 * sin(_time * 3.0)) * open))
+			Stamp.draw_disc(_glow, eye, size.x * 0.016, Color(0.7, 0.95, 1.0, (0.35 + 0.2 * sin(_time * 3.0)) * open))
 			for gem: Vector2 in [Vector2(0.1, 0.49), Vector2(0.49, 0.865)]:
 				var pulse := 0.5 + 0.5 * sin(_time * 2.2 + gem.x * 9.0)
-				Stamp.draw_disc(_glow, gem * size, size.x * (0.04 + 0.012 * pulse), Color(0.2, 0.55, 1.0, 0.25 + 0.25 * pulse))
+				Stamp.draw_disc(_glow, gem * size, size.x * (0.04 + 0.012 * pulse), Color(0.6, 0.92, 1.0, 0.22 + 0.22 * pulse))
 		"owl":
 			var open := 1.0 - (sin(PI * _blink) if _blink > 0.0 else 0.0)
 			for eye: Array in _eyes:
@@ -407,11 +436,11 @@ func _draw_glow() -> void:
 			_star(Vector2(0.5, 0.9) * size, size.x * 0.06 * shine, Color(1, 1, 0.85, shine))
 		"deer":
 			var pulse := 0.5 + 0.5 * sin(_time * 2.6)
-			Stamp.draw_disc(_glow, Vector2(0.585, 0.79) * size, size.x * (0.07 + 0.015 * pulse), Color(0.2, 0.45, 1.0, 0.2 + 0.25 * pulse))
+			Stamp.draw_disc(_glow, Vector2(0.585, 0.79) * size, size.x * (0.07 + 0.015 * pulse), Color(1.0, 0.18, 0.3, 0.2 + 0.25 * pulse))
 			for gem: Vector2 in [Vector2(0.04, 0.5), Vector2(0.96, 0.5), Vector2(0.5, 0.08)]:
 				var twinkle := maxf(sin(_time * 1.7 + gem.x * 7.0 + gem.y * 3.0), 0.0)
-				_star(gem * size, size.x * 0.035 * twinkle, Color(0.7, 0.85, 1.0, twinkle))
-	var tint := Color(1.0, 0.55, 0.15) if frame_id == "fire_ring" else (Color(1.0, 0.95, 0.7) if frame_id == "galaxy" else Color(0.75, 0.9, 1.0))
+				_star(gem * size, size.x * 0.035 * twinkle, Color(1.0, 0.8, 0.85, twinkle))
+	var tint: Color = SPARKLE_TINTS.get(frame_id, Color(0.75, 0.9, 1.0))
 	for sparkle: Array in _sparkles:
 		var life := float(sparkle[2])
 		var fade := sin(PI * life)

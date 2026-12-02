@@ -208,3 +208,22 @@ func test_points_achievements_catch_up_and_reward_frames() -> void:
 	check_eq(rewards.map(func(d: Dictionary) -> String: return "%s>%s" % [d["id"], d["frame"]]), ["ruby_keeper>deer", "night_watch>owl", "frost_lord>dragon"], "Ruby Keeper earns the deer frame, Night Watch the owl, Frost Lord the dragon")
 	check_eq(AchievementTracker.DEFINITIONS.size(), 21, "21 achievements")
 	remove_file(path)
+
+
+func test_each_theme_has_its_own_arrow_design() -> void:
+	var styles := {}
+	for theme: Dictionary in ArrowTheme.THEMES:
+		var style := ArrowTheme.style_of(theme)
+		check(ArrowView.STYLE_SHAPES.has(style), "%s's design exists" % theme["name"])
+		styles[style] = true
+	check_eq(styles.size(), ArrowTheme.THEMES.size(), "every theme has a different arrow")
+	check_eq(ArrowTheme.idle_of(ArrowTheme.find("ruby")), "facets", "Ruby's facets catch the light (no pulse that looks like a hint)")
+
+
+func test_each_theme_arrives_its_own_way() -> void:
+	var entrances := {}
+	for theme: Dictionary in ArrowTheme.THEMES:
+		entrances[ArrowTheme.entrance_of(theme)] = true
+	check_eq(entrances.size(), ArrowTheme.THEMES.size(), "every theme has its own level-start entrance")
+	check_eq(ArrowTheme.style_of(ArrowTheme.find("gold")), "classic", "Gold keeps the original arrow")
+	check(ArrowView.SKIN_ART.has(ArrowTheme.style_of(ArrowTheme.find("ruby"))) and ArrowView.SKIN_ART.has(ArrowTheme.style_of(ArrowTheme.find("snowflake"))), "Ruby and Snowflake use their painted arrows")

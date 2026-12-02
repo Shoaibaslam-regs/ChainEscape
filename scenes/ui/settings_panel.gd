@@ -26,7 +26,7 @@ var _swatches: Array[ThemeSwatch] = []
 
 ## Credits for what the game uses from others (all free for any use; see
 ## docs/audio_previews/MUSIC_SOURCES.md). Everything else is made for the game.
-const CREDITS := "Music: \"November Snow\" by cynicmusic · Whoosh: Swishes Sound Pack · both CC0, OpenGameArt · Font: Cairo (OFL)"
+const CREDITS := "Music: \"November Snow\" by cynicmusic · Whoosh: Swishes Sound Pack · both CC0, OpenGameArt · Font: Cairo (OFL) · Flags: flag-icons (MIT)"
 
 
 func _add_credits() -> void:

@@ -154,7 +154,7 @@ static func play_open(root: Control, card: Control, content: Container, rays: Ce
 			rays.focus = card.get_global_rect().position + Vector2(card.size.x * 0.5, 120.0) - rays.get_global_rect().position)
 		tween.tween_property(rays, "rays", 0.8, 0.6).set_delay(0.1)
 	if shine != null:
-		shine.start()
+		shine.start(0.3)
 	return tween
 
 

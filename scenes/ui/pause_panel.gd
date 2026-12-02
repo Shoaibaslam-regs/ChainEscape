@@ -68,7 +68,8 @@ func open(title: String, arrows_left: int) -> void:
 		item.modulate.a = 0.0
 		tween.tween_property(item, "modulate:a", 1.0, 0.22).set_delay(0.08 + index * 0.04)
 		index += 1
-	_shine.start()
+	# The first sweep right as the card lands.
+	_shine.start(0.2)
 
 
 func close() -> void:

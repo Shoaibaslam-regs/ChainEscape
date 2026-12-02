@@ -31,6 +31,7 @@ var _since_redraw: float = 0.0
 
 
 func _ready() -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
@@ -71,4 +72,5 @@ func _draw() -> void:
 	for particle: Dictionary in _dust:
 		var twinkle := 0.6 + 0.4 * sin(_time * 1.3 + float(particle["phase"]))
 		var position_px := Vector2(float(particle["x"]) * size.x, float(particle["y"]) * size.y)
-		draw_circle(position_px, float(particle["size"]), Color(DUST_COLOR, float(particle["alpha"]) * twinkle), true, -1.0, true)
+		# A stamp (2 triangles), not a smooth circle (~190): redrawn every frame.
+		Stamp.draw_disc(self, position_px, float(particle["size"]), Color(DUST_COLOR, float(particle["alpha"]) * twinkle))

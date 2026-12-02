@@ -16,12 +16,38 @@ const UNLOCK_DURATION := 0.32
 const ARROW_SCALE := 0.85
 ## The master arrow is drawn this much larger than a normal arrow.
 const MASTER_SCALE := 1.22
-## Arrow pointing right, in units of half a cell: a bold shaft and head.
-const ARROW_SHAPE: Array[Vector2] = [
-	Vector2(-0.6, -0.2), Vector2(0.05, -0.2), Vector2(0.05, -0.5),
-	Vector2(0.66, 0.0),
-	Vector2(0.05, 0.5), Vector2(0.05, 0.2), Vector2(-0.6, 0.2),
-]
+## Each theme's own arrow, pointing right, in units of half a cell (see
+## ArrowTheme "style"). Rock arrows are the same shape chipped in stone; the
+## master arrow is the same shape in royal violet.
+const STYLE_SHAPES: Dictionary[String, Array] = {
+	# Gold: the bold classic arrow.
+	"classic": [Vector2(-0.6, -0.2), Vector2(0.05, -0.2), Vector2(0.05, -0.5), Vector2(0.66, 0.0), Vector2(0.05, 0.5), Vector2(0.05, 0.2), Vector2(-0.6, 0.2)],
+	# Emerald: a slender spear, a long diamond head over a flared guard.
+	"spear": [Vector2(0.68, 0.0), Vector2(0.22, -0.27), Vector2(0.06, -0.44), Vector2(-0.04, -0.15), Vector2(-0.5, -0.1), Vector2(-0.64, -0.17), Vector2(-0.58, 0.0), Vector2(-0.64, 0.17), Vector2(-0.5, 0.1), Vector2(-0.04, 0.15), Vector2(0.06, 0.44), Vector2(0.22, 0.27)],
+	# Sapphire: a notched kite blade, leaded like stained glass.
+	"stained": [Vector2(0.7, 0.0), Vector2(0.28, -0.28), Vector2(0.16, -0.47), Vector2(-0.06, -0.26), Vector2(-0.62, -0.09), Vector2(-0.62, 0.09), Vector2(-0.06, 0.26), Vector2(0.16, 0.47), Vector2(0.28, 0.28)],
+	# The painted arrows' outlines (Ruby, Black, Snowflake).
+	"ruby_art": [Vector2(0.68, 0.0), Vector2(0.1, -0.36), Vector2(-0.12, -0.18), Vector2(-0.62, -0.12), Vector2(-0.62, 0.12), Vector2(-0.12, 0.18), Vector2(0.1, 0.36)],
+	"obsidian_art": [Vector2(0.7, 0.0), Vector2(0.2, -0.3), Vector2(-0.3, -0.36), Vector2(-0.62, -0.2), Vector2(-0.62, 0.2), Vector2(-0.3, 0.36), Vector2(0.2, 0.3)],
+	"glacier_art": [Vector2(0.7, 0.0), Vector2(-0.2, -0.46), Vector2(-0.1, -0.12), Vector2(-0.62, -0.1), Vector2(-0.62, 0.1), Vector2(-0.1, 0.12), Vector2(-0.2, 0.46)],
+}
+## Themes drawn from their own painted arrow (pointing up in the picture);
+## their outline (for rock, master, shadows and animations) is the shape
+## of the same name above.
+const SKIN_ART: Dictionary[String, Texture2D] = {
+	"ruby_art": preload("res://assets/arrow_skins/ruby_arrow.png"),
+	"glacier_art": preload("res://assets/arrow_skins/glacier_arrow.png"),
+	"obsidian_art": preload("res://assets/arrow_skins/obsidian_arrow.png"),
+}
+## Painted arrows that wear a glowing edge behind them (a black arrow would
+## vanish on the dark board): their white outline, tinted gold when free and
+## the lock metal when locked.
+const ART_RIMS: Dictionary[String, Texture2D] = {
+	"obsidian_art": preload("res://assets/arrow_skins/obsidian_arrow_edge.png"),
+}
+## The painted arrow's length, in half cells (a touch longer than the
+## drawn shapes: the picture has a soft glow around it).
+const ART_LENGTH := 1.9
 ## The polished-metal look: a soft shadow below (in cells, screen-down),
 ## a dark rim and a shine along the top of the shaft.
 const SHADOW_DROP_CELLS := 0.05
@@ -54,8 +80,17 @@ var rim: Color = Color.TRANSPARENT:
 		if value != rim:
 			rim = value
 			queue_redraw()
+## The theme's twist-arrow trail / landing colour and landing burst points.
+var entrance_accent: Color = Palette.GOLD
+var entrance_burst: int = 0
+## The theme's arrow design (see STYLE_SHAPES).
+var style: String = "classic":
+	set(value):
+		if value != style and STYLE_SHAPES.has(value):
+			style = value
+			queue_redraw()
 ## The theme's living animation (see ArrowTheme): "shine", "twinkle",
-## "starlight", "heartbeat", "rim_spark" or "frost".
+## "starlight", "facets", "rim_spark" or "frost".
 var idle_effect: String = "shine"
 ## 0..1 while the living animation plays (-1 = none).
 var _idle: float = -1.0:
@@ -63,7 +98,6 @@ var _idle: float = -1.0:
 		_idle = value
 		queue_redraw()
 var _idle_tween: Tween
-var _beat_tween: Tween
 const IDLE_SECONDS := 0.9
 ## Locked arrows' metal (the theme's): light / mid / dark.
 var lock_metal: PackedColorArray = PackedColorArray([Palette.STEEL_LIGHT, Palette.STEEL, Palette.STEEL_DARK]):
@@ -308,9 +342,6 @@ func _draw() -> void:
 	var offset := Vector2(_bump * cell_size, 0.0)
 	if _trail.size() > 1:
 		_draw_trail()
-	if _idle >= 0.0 and idle_effect == "heartbeat" and not is_master:
-		# Ruby's heartbeat: a warm glow behind the arrow.
-		Stamp.draw_disc(self, offset, half * 1.05, Color(_stops()[1], 0.4 * _heartbeat(_idle)))
 	var body := _draw_metal_body(offset, half)
 	if _idle >= 0.0:
 		_draw_idle(body, offset, half)
@@ -351,10 +382,12 @@ func _draw_overlays(offset: Vector2, half: float) -> void:
 func _draw_metal_body(offset: Vector2, half: float) -> PackedVector2Array:
 	# How icy it looks (locked arrows stay steel, so the ice fades with warmth).
 	var stone := is_rock and not is_master
+	if SKIN_ART.has(style) and not stone and not is_master:
+		return _draw_art_body(offset, half)
 	var frost := _warmth * (1.0 - _wrong) * (1.0 - _flash) if skin == "ice" and not is_master and not stone else 0.0
 	var points := PackedVector2Array()
 	var colors := PackedColorArray()
-	for point: Vector2 in (_rock_shape() if stone else ARROW_SHAPE):
+	for point: Vector2 in (_rock_shape() if stone else _shape()):
 		var local := offset + point * half
 		points.append(local)
 		# Light comes from the top of the screen, whatever the rotation.
@@ -382,8 +415,8 @@ func _draw_metal_body(offset: Vector2, half: float) -> PackedVector2Array:
 	draw_polygon(points, colors)
 	if stone:
 		_draw_stone_details(offset, half)
-	else:
-		draw_line(offset + Vector2(-0.48, -0.1) * half, offset + Vector2(0.0, -0.1) * half, Color(1, 1, 1, 0.45 + 0.3 * frost), maxf(half * 0.06, 1.0), true)
+	elif not is_master:
+		_draw_style_details(offset, half, frost)
 	if frost > 0.0:
 		_draw_frost(offset, half, frost)
 	if is_master:
@@ -409,31 +442,18 @@ func play_idle() -> void:
 	_idle_tween = create_tween()
 	_idle_tween.tween_property(self, "_idle", 1.0, IDLE_SECONDS)
 	_idle_tween.tween_callback(func() -> void: _idle = -1.0)
-	if idle_effect == "heartbeat" and not is_master:
-		# Two beats: the arrow swells and settles, twice.
-		_beat_tween = create_tween()
-		var beat := _beat_tween
-		for strength: float in [1.09, 1.05]:
-			beat.tween_property(self, "scale", Vector2.ONE * strength, 0.12).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-			beat.tween_property(self, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 
 ## Stops the living animation (the arrow is pressed, leaves or is reset).
 func stop_idle() -> void:
-	if _idle < 0.0 and (_beat_tween == null or not _beat_tween.is_valid()):
+	if _idle < 0.0:
 		return
 	_kill(_idle_tween)
-	_kill(_beat_tween)
 	_idle = -1.0
 
 
 func is_idling() -> bool:
 	return _idle >= 0.0
-
-
-## Two beats over the animation: 0..1 strength.
-static func _heartbeat(t: float) -> float:
-	return maxf(sin(clampf(t / 0.35, 0.0, 1.0) * PI), 0.7 * sin(clampf((t - 0.36) / 0.35, 0.0, 1.0) * PI))
 
 
 ## The theme's living animation, drawn over the body.
@@ -455,8 +475,20 @@ func _draw_idle(body: PackedVector2Array, offset: Vector2, half: float) -> void:
 				var local := clampf((t - index * 0.22) / 0.45, 0.0, 1.0)
 				var star := sin(PI * local)
 				_draw_glint(offset + Vector2(-0.4 + index * 0.4, -0.08 + 0.08 * (index % 2)) * half, half * 0.3 * star, star)
-		"heartbeat":
-			draw_colored_polygon(body, Color(1, 0.85, 0.85, 0.22 * _heartbeat(t)))
+		"facets":
+			# Ruby: its facets catch the light one after another (no pulse).
+			var facets: Array[PackedVector2Array] = [
+				PackedVector2Array([Vector2(0.62, 0.0), Vector2(0.3, -0.13), Vector2(0.3, 0.06)]),
+				PackedVector2Array([Vector2(0.3, -0.13), Vector2(0.03, -0.32), Vector2(0.12, 0.0)]),
+				PackedVector2Array([Vector2(0.3, 0.06), Vector2(0.12, 0.0), Vector2(0.03, 0.32)]),
+			]
+			for index: int in facets.size():
+				var lit := sin(PI * clampf((t - index * 0.2) / 0.45, 0.0, 1.0))
+				var facet := PackedVector2Array()
+				for point: Vector2 in facets[index]:
+					facet.append(offset + point * half)
+				draw_colored_polygon(facet, Color(1, 0.92, 0.94, 0.5 * lit))
+			_draw_glint(offset + Vector2(0.5, -0.05) * half, half * 0.3 * peak, peak)
 		"rim_spark":
 			_draw_rim_spark(body, t, rim if rim.a > 0.0 else Palette.GOLD_LIGHT)
 		"frost":
@@ -505,9 +537,10 @@ static func _point_on_outline(points: PackedVector2Array, distance: float) -> Ve
 func _rock_shape() -> Array[Vector2]:
 	var chipped: Array[Vector2] = []
 	var chip_seed := float(arrow_id) * 1.7
-	for index: int in ARROW_SHAPE.size():
-		var a := ARROW_SHAPE[index]
-		var b := ARROW_SHAPE[(index + 1) % ARROW_SHAPE.size()]
+	var shape := _shape()
+	for index: int in shape.size():
+		var a: Vector2 = shape[index]
+		var b: Vector2 = shape[(index + 1) % shape.size()]
 		var normal := (b - a).orthogonal().normalized()
 		chipped.append(a)
 		var chips := 3 if a.distance_to(b) > 0.4 else 1
@@ -529,6 +562,96 @@ func _draw_stone_details(offset: Vector2, half: float) -> void:
 		var light := int(speck.x * 10.0 + chip_seed) % 2 == 0
 		Stamp.draw_disc(self, offset + Vector2(speck.x, speck.y) * half, half * speck.z, Color(1, 1, 1, 0.35) if light else Color(0, 0, 0, 0.3))
 	draw_line(offset + Vector2(-0.5, -0.13) * half, offset + Vector2(-0.05, -0.13) * half, Color(1, 1, 1, 0.22), maxf(half * 0.05, 1.0), true)
+
+
+## A painted arrow (Ruby, Snowflake): the picture turned to point the
+## arrow's way, with a soft shadow; locked it takes on the lock metal's
+## shade, a wrong move turns it red. Returns its outline.
+func _draw_art_body(offset: Vector2, half: float) -> PackedVector2Array:
+	var art := SKIN_ART[style]
+	var length := half * ART_LENGTH
+	var width := length * art.get_width() / float(art.get_height())
+	# In the picture the arrow points up; turned a quarter it points along +x.
+	var box := Rect2(Vector2(-width * 0.5, -length * 0.5), Vector2(width, length))
+	if not is_exiting:
+		var down := Vector2(0, cell_size * SHADOW_DROP_CELLS).rotated(-rotation)
+		draw_set_transform(offset + down, PI * 0.5)
+		draw_texture_rect(art, box, false, Color(0, 0, 0, SHADOW_ALPHA * 0.8))
+	var rimmed := ART_RIMS.has(style)
+	var locked_tint := Color(lock_metal[0]).darkened(0.25)
+	if rimmed:
+		# Black glass can't be tinted lighter by multiplying: lift it to a
+		# steely grey instead.
+		locked_tint = Color(lock_metal[1]) * 1.7
+	var tint := locked_tint.lerp(Color.WHITE, _warmth).lerp(Color(1.0, 0.45, 0.4), _wrong).lerp(Palette.CORAL, _flash)
+	if rimmed:
+		# The glowing edge: the picture's own outline, a little larger.
+		var edge := Color(rim if rim.a > 0.0 else Palette.GOLD).lerp(Color(lock_metal[0]), 1.0 - _warmth).lerp(Color(1.0, 0.4, 0.35), _wrong)
+		draw_set_transform(offset, PI * 0.5, Vector2.ONE * 1.1)
+		draw_texture_rect(ART_RIMS[style], box, false, Color(edge, 0.95))
+	draw_set_transform(offset, PI * 0.5)
+	draw_texture_rect(art, box, false, tint)
+	draw_set_transform(Vector2.ZERO)
+	var points := PackedVector2Array()
+	for point: Vector2 in _shape():
+		points.append(offset + point * half)
+	return points
+
+
+## This arrow's outline (its theme's design).
+func _shape() -> Array:
+	return STYLE_SHAPES.get(style, STYLE_SHAPES["classic"])
+
+
+## The theme's details over the body. Gold trims fade to the lock metal
+## while the arrow is locked, like the rest of it.
+func _draw_style_details(offset: Vector2, half: float, frost: float) -> void:
+	var warm := _warmth * (1.0 - _wrong)
+	var trim := Palette.GOLD.lerp(_metal_color(0.3), 1.0 - warm)
+	var trim_dark := Palette.GOLD_DARK.lerp(_metal_color(0.9), 1.0 - warm)
+	var width := maxf(half * 0.045, 1.0)
+	var light := Color(1, 1, 1, 0.45 + 0.3 * frost)
+	match style:
+		"classic":
+			# The original gold arrow: a shine along the shaft.
+			draw_line(offset + Vector2(-0.48, -0.1) * half, offset + Vector2(0.0, -0.1) * half, light, maxf(half * 0.06, 1.0), true)
+		"spear":
+			# A bright ridge down the head, a gold guard with an emerald stone,
+			# a gold ring at the butt.
+			draw_line(offset + Vector2(0.6, 0.0) * half, offset + Vector2(0.1, 0.0) * half, light, width, true)
+			_draw_diamond_shape(offset + Vector2(0.02, 0.0) * half, half * 0.13, half * 0.22, trim, trim_dark)
+			_draw_diamond_shape(offset + Vector2(0.02, 0.0) * half, half * 0.06, half * 0.1, Color("7DF0B0").lerp(_metal_color(0.3), 1.0 - warm), Color(0, 0, 0, 0))
+			draw_line(offset + Vector2(-0.5, -0.12) * half, offset + Vector2(-0.5, 0.12) * half, trim, width * 1.6, true)
+		"stained":
+			# Gold leading: a spine and two curved ribs, panes of violet and
+			# teal glass between them, two small violet gems.
+			var panes: Array[PackedVector2Array] = [
+				PackedVector2Array([Vector2(0.6, 0.0), Vector2(0.3, -0.26), Vector2(0.1, -0.12)]),
+				PackedVector2Array([Vector2(0.1, 0.12), Vector2(0.3, 0.26), Vector2(0.6, 0.0)]),
+				PackedVector2Array([Vector2(-0.06, -0.22), Vector2(-0.52, -0.06), Vector2(-0.1, -0.05)]),
+				PackedVector2Array([Vector2(-0.1, 0.05), Vector2(-0.52, 0.06), Vector2(-0.06, 0.22)]),
+			]
+			for index: int in panes.size():
+				var pane := PackedVector2Array()
+				for point: Vector2 in panes[index]:
+					pane.append(offset + point * half)
+				draw_colored_polygon(pane, Color(Color("8B6CFF") if index % 2 == 0 else Color("37D3E8"), 0.35 * warm))
+			draw_line(offset + Vector2(0.62, 0.0) * half, offset + Vector2(-0.56, 0.0) * half, trim, width, true)
+			for side: float in [-1.0, 1.0]:
+				draw_polyline(PackedVector2Array([offset + Vector2(0.4, 0.2 * side) * half, offset + Vector2(0.08, 0.1 * side) * half, offset + Vector2(-0.3, 0.13 * side) * half]), trim, width * 0.8, true)
+			for gem: Vector2 in [Vector2(0.18, 0.0), Vector2(-0.28, 0.0)]:
+				_draw_diamond_shape(offset + gem * half, half * 0.06, half * 0.09, Color("C79BFF").lerp(_metal_color(0.3), 1.0 - warm), trim_dark)
+
+
+## A small diamond (a gem or a guard): [param w] / [param h] half sizes.
+func _draw_diamond_shape(center: Vector2, w: float, h: float, fill: Color, edge: Color) -> void:
+	var points := PackedVector2Array([center + Vector2(w, 0), center + Vector2(0, h), center + Vector2(-w, 0), center + Vector2(0, -h)])
+	draw_colored_polygon(points, fill)
+	if edge.a > 0.0:
+		var closed := points.duplicate()
+		closed.append(points[0])
+		draw_polyline(closed, edge, maxf(w * 0.25, 1.0), true)
+	draw_line(center + Vector2(-w * 0.3, -h * 0.4), center + Vector2(w * 0.2, -h * 0.55), Color(1, 1, 1, 0.6 * fill.a), maxf(w * 0.18, 1.0), true)
 
 
 func _rim_color() -> Color:
@@ -593,16 +716,23 @@ func _draw_trail() -> void:
 	for index: int in range(1, _trail.size()):
 		var fade := 1.0 - float(index) / _trail.size()
 		var local := (_trail[index] - position).rotated(-rotation)
-		draw_line(previous, local, Color(Palette.GOLD, 0.3 * fade), cell_size * 0.26 * fade + 1.0, true)
-		draw_line(previous, local, Color(Palette.GOLD_LIGHT, 0.75 * fade), cell_size * 0.08 * fade + 1.0, true)
+		draw_line(previous, local, Color(entrance_accent, 0.3 * fade), cell_size * 0.26 * fade + 1.0, true)
+		draw_line(previous, local, Color(entrance_accent.lightened(0.6), 0.75 * fade), cell_size * 0.08 * fade + 1.0, true)
 		previous = local
 
 
-## Landing: a golden ring bursts out and a glow fades.
+## Landing: a ring in the theme's colour bursts out and a glow fades; some
+## themes add points of light (a ruby's gem star, a snowflake).
 func _draw_activation() -> void:
 	var spread := 1.0 - _activation
-	Stamp.draw_disc(self, Vector2.ZERO, cell_size * 0.45, Color(Palette.GOLD, 0.25 * _activation))
-	draw_arc(Vector2.ZERO, cell_size * (0.35 + 0.45 * spread), 0.0, TAU, 40, Color(Palette.GOLD_LIGHT, 0.9 * _activation), maxf(cell_size * 0.05 * _activation, 1.0), true)
+	Stamp.draw_disc(self, Vector2.ZERO, cell_size * 0.45, Color(entrance_accent, 0.25 * _activation))
+	draw_arc(Vector2.ZERO, cell_size * (0.35 + 0.45 * spread), 0.0, TAU, 40, Color(entrance_accent.lightened(0.45), 0.9 * _activation), maxf(cell_size * 0.05 * _activation, 1.0), true)
+	if entrance_burst > 0:
+		draw_set_transform(Vector2.ZERO, -rotation)
+		for index: int in entrance_burst:
+			var direction := Vector2.from_angle(TAU * index / entrance_burst - PI * 0.5)
+			draw_line(direction * cell_size * (0.2 + 0.3 * spread), direction * cell_size * (0.45 + 0.4 * spread), Color(entrance_accent.lightened(0.6), _activation), maxf(cell_size * 0.04 * _activation, 1.0), true)
+		draw_set_transform(Vector2.ZERO)
 
 
 ## A lime ring with an arrowhead around a spinner; it turns with the arrow.
@@ -692,15 +822,43 @@ func _draw_ice() -> void:
 
 
 ## Level start: the arrow flies in from [param start] to its cell and fades in.
-func play_arrival(start: Vector2, delay: float, duration: float) -> void:
+## [param kind] is the theme's entrance: "fly" / "slide" (glide in from
+## [param start]), "drop" (fall from [param start] and bounce), "snowfall"
+## (drift down swaying), "sprout" (grow in place with a small twist),
+## "crystallize" (a bright flash shrinking into place).
+func play_arrival(start: Vector2, delay: float, duration: float, kind: String = "fly") -> void:
 	_kill(_motion_tween)
 	_arrival_target = position
+	var target := position
 	position = start
 	modulate.a = 0.0
 	_motion_tween = create_tween().set_parallel()
-	_motion_tween.tween_property(self, "position", _arrival_target, duration).set_delay(delay) \
-		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	_motion_tween.tween_property(self, "modulate:a", 1.0, duration * 0.4).set_delay(delay)
+	match kind:
+		"drop":
+			_motion_tween.tween_property(self, "position", target, duration * 1.3).set_delay(delay) \
+				.set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+			_motion_tween.tween_property(self, "modulate:a", 1.0, duration * 0.3).set_delay(delay)
+		"snowfall":
+			var sway := cell_size * 0.3
+			_motion_tween.tween_method(func(t: float) -> void:
+				var eased := 1.0 - pow(1.0 - t, 2.0)
+				position = start.lerp(target, eased) + Vector2(sin(t * 9.0 + target.x * 0.05) * sway * (1.0 - t), 0.0), 0.0, 1.0, duration * 1.5).set_delay(delay)
+			_motion_tween.tween_property(self, "modulate:a", 1.0, duration * 0.8).set_delay(delay)
+		"sprout":
+			scale = Vector2.ONE * 0.05
+			rotation = _target_rotation - 0.7
+			_motion_tween.tween_property(self, "scale", Vector2.ONE, duration).set_delay(delay).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			_motion_tween.tween_property(self, "rotation", _target_rotation, duration).set_delay(delay).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			_motion_tween.tween_property(self, "modulate:a", 1.0, duration * 0.3).set_delay(delay)
+		"crystallize":
+			scale = Vector2.ONE * 1.7
+			modulate = Color(2.2, 1.5, 1.5, 0.0)
+			_motion_tween.tween_property(self, "scale", Vector2.ONE, duration * 0.8).set_delay(delay).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			_motion_tween.tween_property(self, "modulate", Color.WHITE, duration * 0.8).set_delay(delay)
+		_:
+			_motion_tween.tween_property(self, "position", target, duration).set_delay(delay) \
+				.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			_motion_tween.tween_property(self, "modulate:a", 1.0, duration * 0.4).set_delay(delay)
 
 
 ## Level start for a twist arrow (spinner, frozen, twin, master): it
@@ -810,6 +968,8 @@ func finish_arrival() -> void:
 		position = _arrival_target
 		modulate = Color.WHITE
 		scale = Vector2.ONE
+		if not is_spinner:
+			rotation = _target_rotation
 		_trail.clear()
 		_activation = 0.0
 

@@ -42,3 +42,9 @@ still in git history) to make the app smaller. Same track, same CC0 licence.
 Credits are not required for CC0 but are shown anyway at the bottom of Settings.
 Keep screenshots of the two OpenGameArt pages showing CC0, as proof of the
 licence at the time of download.
+
+## Country flags
+
+| What | Source | Licence |
+|---|---|---|
+| 249 country flags (`assets/flags/`, rasterised to 96 px) | [flag-icons](https://github.com/lipis/flag-icons) 7.2.3 by Panayiotis Lipiridis | MIT (licence in `assets/flags/LICENSE_flag-icons.txt`; credited in Settings) |

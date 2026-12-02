@@ -26,6 +26,7 @@ var _time: float = 0.0
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	set_process(false)
 
 
@@ -43,5 +44,6 @@ func _draw() -> void:
 	if has_news:
 		var pulse := 0.5 + 0.5 * sin(_time * 4.0) if animate else 1.0
 		var dot := center + Vector2(radius * 0.72, -radius * 0.72)
-		draw_circle(dot, radius * (0.2 + 0.1 * pulse), Color(Palette.GOLD, 0.3 * pulse), true, -1.0, true)
-		draw_circle(dot, radius * 0.17, Palette.GOLD if Palette.is_light else Palette.GOLD_LIGHT, true, -1.0, true)
+		# Stamps: this redraws every frame while the dot pulses.
+		Stamp.draw_disc(self, dot, radius * (0.2 + 0.1 * pulse), Color(Palette.GOLD, 0.3 * pulse))
+		Stamp.draw_disc(self, dot, radius * 0.17, Palette.GOLD if Palette.is_light else Palette.GOLD_LIGHT)

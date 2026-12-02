@@ -21,10 +21,17 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
-func start() -> void:
+## [param first_delay]: seconds before the first sweep (later ones wait
+## [constant PAUSE_SECONDS]).
+func start(first_delay: float = 1.2) -> void:
 	stop()
+	_tween = create_tween()
+	_tween.tween_interval(first_delay)
+	_tween.tween_callback(_loop)
+
+
+func _loop() -> void:
 	_tween = create_tween().set_loops()
-	_tween.tween_interval(1.2)
 	_tween.tween_callback(func() -> void: _x = -BAND_WIDTH - SLANT)
 	_tween.tween_property(self, "_x", size.x + BAND_WIDTH, SWEEP_SECONDS).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	_tween.tween_interval(PAUSE_SECONDS)

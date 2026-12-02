@@ -453,12 +453,12 @@ func test_board_draws_stamps_with_mipmap_filtering() -> void:
 func test_one_free_arrow_at_a_time_plays_its_theme_animation() -> void:
 	await _setup()
 	_view.finish_intro()
-	_view.arrow_idle = "heartbeat"
+	_view.arrow_idle = "facets"
 	_view._play_idle_arrow()
 	var idling := _view.get_children().filter(func(n: Node) -> bool: return n is ArrowView and (n as ArrowView).is_idling())
 	check_eq(idling.size(), 1, "one arrow comes alive")
 	check(not (idling[0] as ArrowView).is_locked, "a free one")
-	check_eq((idling[0] as ArrowView).idle_effect, "heartbeat", "with the theme's own animation")
+	check_eq((idling[0] as ArrowView).idle_effect, "facets", "with the theme's own animation")
 	_view._play_idle_arrow()
 	check_eq(_view.get_children().filter(func(n: Node) -> bool: return n is ArrowView and (n as ArrowView).is_idling()).size(), 1, "never two at once")
 	await wait_seconds(ArrowView.IDLE_SECONDS + 0.4)
@@ -481,7 +481,21 @@ func test_rock_arrows_are_carved_stone_and_locks_wear_the_theme() -> void:
 	var rock_view := _view.get_arrow_view(rock)
 	var locked_view := _view.get_arrow_view(waiting)
 	check_eq(rock_view._stops(), ArrowView.ROCK_STONE, "a rock arrow is stone, not the theme's metal")
-	check(rock_view._rock_shape().size() > ArrowView.ARROW_SHAPE.size(), "with chiselled edges")
+	check(rock_view._rock_shape().size() > rock_view._shape().size(), "with chiselled edges")
 	check_eq(locked_view.lock_metal, ArrowTheme.lock_of(theme), "locked arrows wear the theme's lock metal")
 	check(locked_view._metal_color(0.45).is_equal_approx(ArrowTheme.lock_of(theme)[1]), "and are drawn in it")
 	await _teardown()
+
+
+func test_every_theme_entrance_ends_exactly_in_place() -> void:
+	for entrance: String in ["fly", "sprout", "drop", "crystallize", "slide", "snowfall"]:
+		await _setup()
+		_view.arrow_entrance = entrance
+		var view := _view.get_arrow_view(_free_id)
+		var home := view.position
+		var turned := view.rotation
+		_view.play_intro()
+		await wait_frames(2)
+		_view.finish_intro()
+		check(view.position.is_equal_approx(home) and view.scale.is_equal_approx(Vector2.ONE) and is_equal_approx(view.rotation, turned) and view.modulate.is_equal_approx(Color.WHITE), "%s: a tap snaps every arrow home" % entrance)
+		await _teardown()

@@ -113,6 +113,25 @@ var arrow_lock: PackedColorArray = ArrowTheme.lock_of(ArrowTheme.THEMES[0]):
 		arrow_lock = value
 		for view: ArrowView in _arrow_views.values():
 			view.lock_metal = value
+## The theme's level-start entrance (see ArrowTheme.entrance_of / accent_of
+## / burst_of).
+var arrow_entrance: String = "fly"
+var arrow_entrance_accent: Color = Palette.GOLD:
+	set(value):
+		arrow_entrance_accent = value
+		for view: ArrowView in _arrow_views.values():
+			view.entrance_accent = value
+var arrow_entrance_burst: int = 0:
+	set(value):
+		arrow_entrance_burst = value
+		for view: ArrowView in _arrow_views.values():
+			view.entrance_burst = value
+## The theme's arrow design (see ArrowTheme.style_of).
+var arrow_style: String = "classic":
+	set(value):
+		arrow_style = value
+		for view: ArrowView in _arrow_views.values():
+			view.style = value
 ## The theme's living animation (see ArrowTheme.idle_of).
 var arrow_idle: String = "shine":
 	set(value):
@@ -188,6 +207,9 @@ func set_board(board: BoardState) -> void:
 			view.rim = arrow_rim
 			view.idle_effect = arrow_idle
 			view.lock_metal = arrow_lock
+			view.style = arrow_style
+			view.entrance_accent = arrow_entrance_accent
+			view.entrance_burst = arrow_entrance_burst
 			add_child(view)
 			_arrow_views[arrow.id] = view
 	_revealed_locks.clear()
@@ -264,8 +286,7 @@ func play_intro() -> void:
 			continue
 		var target := view.position
 		var delay := arrivals_start + INTRO_STAGGER_SECONDS * clampf(target.distance_to(center) / max_distance, 0.0, 1.0)
-		var start := target + Vector2(Arrow.direction_to_vector(view.direction)) * travel
-		view.play_arrival(start, delay, INTRO_FLIGHT_SECONDS)
+		view.play_arrival(_arrival_start(target, view, travel, center), delay, INTRO_FLIGHT_SECONDS, arrow_entrance)
 	var arrivals_end := arrivals_start + INTRO_STAGGER_SECONDS + INTRO_FLIGHT_SECONDS
 	var featured_end := _play_featured_arrivals(featured, arrivals_end - 0.15)
 	# Once the arrows have landed, the chains forge link by link from their
@@ -281,6 +302,20 @@ func play_intro() -> void:
 	_intro_tween.chain().tween_callback(_on_intro_done)
 
 
+## Where an arrow starts its level-start entrance (see ArrowView.play_arrival).
+func _arrival_start(target: Vector2, view: ArrowView, travel: float, center: Vector2) -> Vector2:
+	match arrow_entrance:
+		"drop":
+			return target + Vector2(0, -travel * 0.8)
+		"snowfall":
+			return target + Vector2(0, -travel * 0.55)
+		"slide":
+			return Vector2(target.x + (-travel if target.x < center.x else travel), target.y)
+		"sprout", "crystallize":
+			return target
+	return target + Vector2(Arrow.direction_to_vector(view.direction)) * travel
+
+
 ## Sends each twist arrow onto the board from above along a curve, one
 ## after another, starting at [param from]. Returns when the last has come
 ## alive.
@@ -293,8 +328,14 @@ func _play_featured_arrivals(featured: Array[ArrowView], from: float) -> float:
 	for index: int in featured.size():
 		var view := featured[index]
 		var target := view.position
-		var start := Vector2(lerpf(target.x, middle, 0.5), _origin.y - _cell_size * 3.0)
 		var side := -1.0 if target.x < middle else 1.0
+		# Each theme's twist arrows come in their own way: from above, from
+		# below (emerald grows up), from the side (onyx).
+		var start := Vector2(lerpf(target.x, middle, 0.5), _origin.y - _cell_size * 3.0)
+		if arrow_entrance == "sprout":
+			start.y = _origin.y + _board.size.y * _cell_size + _cell_size * 3.0
+		elif arrow_entrance == "slide":
+			start = Vector2(middle + side * (size.x * 0.5 + _cell_size * 2.0), target.y - _cell_size)
 		var bend := Vector2(target.x + side * _cell_size * 1.6, lerpf(start.y, target.y, 0.45))
 		view.play_featured_arrival(start, bend, from + index * step, FEATURED_FLIGHT, SPECIALS_SECONDS)
 	return from + (featured.size() - 1) * step + FEATURED_FLIGHT + SPECIALS_SECONDS

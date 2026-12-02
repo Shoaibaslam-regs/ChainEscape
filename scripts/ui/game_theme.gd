@@ -37,12 +37,33 @@ static func get_theme() -> Theme:
 ## Re-applies the current Palette (light or dark mode) to the shared theme in
 ## place, so every screen already showing recolours at once.
 static func refresh() -> void:
-	if _cached != null:
-		_fill(_cached)
+	if _cached == null:
+		return
+	# Hundreds of updates: let the screens restyle once, at the end (each
+	# update on its own made every control restyle: ~0.4 s on desktop).
+	_cached.set_block_signals(true)
+	_fill(_cached)
+	_cached.set_block_signals(false)
+	_cached.emit_changed()
+
+
+## Fonts made so far, by weight and spacing: re-using them keeps their
+## glyph caches warm (switching light / dark made new fonts, and re-shaping
+## every label took most of a second).
+static var _fonts: Dictionary[Vector2i, Font] = {}
 
 
 ## A Cairo face at [param weight] (100–900) with optional extra letter spacing.
 static func font(weight: int, letter_spacing: int = 0) -> Font:
+	var key := Vector2i(weight, letter_spacing)
+	if _fonts.has(key):
+		return _fonts[key]
+	var made := _make_font(weight, letter_spacing)
+	_fonts[key] = made
+	return made
+
+
+static func _make_font(weight: int, letter_spacing: int) -> Font:
 	var base: FontFile = load(FONT_PATH)
 	if base == null:
 		push_error("GameTheme: missing font %s" % FONT_PATH)

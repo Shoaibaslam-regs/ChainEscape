@@ -79,3 +79,15 @@ func test_animated_frame_comes_alive_on_screen_only() -> void:
 	AnimatedFrame.animate = true
 	holder.queue_free()
 	await wait_frames(1)
+
+
+func test_only_the_three_special_frames_shimmer_each_their_own_way() -> void:
+	check_eq(AnimatedFrame.SHIMMERS.keys().size(), 3, "three frames shimmer")
+	for id: String in ["dragon", "deer", "owl"]:
+		check(AnimatedFrame.SHIMMERS.has(id), "%s shimmers" % id)
+	for id: String in ["royal_gold", "neon_glow", "galaxy", "laurel", "fire_ring"]:
+		check(not AnimatedFrame.SHIMMERS.has(id), "%s does not" % id)
+	var looks := {}
+	for id: String in AnimatedFrame.SHIMMERS:
+		looks[str(AnimatedFrame.SHIMMERS[id])] = true
+	check_eq(looks.size(), 3, "each special frame's shimmer is different")

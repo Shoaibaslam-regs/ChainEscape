@@ -1,7 +1,7 @@
 class_name AvatarCatalog
 extends RefCounted
 ## The player's picture: the rank badge (default) or one of 12 avatars,
-## shown in a circle on a soft disc with a thin gold rim. Avatars (and the
+## trimmed to a circle with nothing behind it. Avatars (and the
 ## 5 level frames) open once the player has cleared level 20.
 
 const BADGE := ""
@@ -51,8 +51,6 @@ static func apply_to(rect: TextureRect, id: String) -> void:
 			rect.texture = load(avatar["texture"])
 			var circle := ShaderMaterial.new()
 			circle.shader = CIRCLE
-			circle.set_shader_parameter("disc_color", Palette.CARD)
-			circle.set_shader_parameter("rim_color", Palette.GOLD)
 			rect.material = circle
 			return
 	rect.texture = BADGE_TEXTURE

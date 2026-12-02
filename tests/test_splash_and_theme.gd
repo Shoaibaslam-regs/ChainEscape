@@ -2,12 +2,14 @@ extends TestSuite
 ## Splash intro, shared theme and brand assets.
 
 const SPLASH_SCENE := "res://scenes/screens/splash_screen.tscn"
+## The logo's layers (splash, Level complete), loaded by UnlockSeal.
 const BRAND_TEXTURES: Array[String] = [
-	"res://assets/brand/link_steel.svg",
-	"res://assets/brand/link_gold.svg",
-	"res://assets/brand/link_weave.svg",
-	"res://assets/brand/arrow.svg",
-	"res://assets/brand/sparks.svg",
+	"res://assets/brand/escape/arrow.svg",
+	"res://assets/brand/escape/chain.svg",
+	"res://assets/brand/escape/chain_link.svg",
+	"res://assets/brand/escape/lock_body.svg",
+	"res://assets/brand/escape/shackle_closed.svg",
+	"res://assets/brand/escape/shackle_open.svg",
 ]
 
 var _splash: SplashScreen

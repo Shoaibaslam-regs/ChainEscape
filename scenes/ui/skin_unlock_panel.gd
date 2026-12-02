@@ -108,6 +108,7 @@ func open(theme: Dictionary) -> void:
 	_arrow.skin = ArrowTheme.skin_of(theme)
 	_arrow.rim = ArrowTheme.rim_of(theme)
 	_arrow.idle_effect = ArrowTheme.idle_of(theme)
+	_arrow.style = ArrowTheme.style_of(theme)
 	_arrow.cell_size = 200.0
 	_arrow.rotation = 0.0
 	_arrow.scale = Vector2.ZERO

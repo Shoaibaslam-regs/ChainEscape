@@ -31,6 +31,10 @@ var _avatar_tab := Button.new()
 var _frame_tab := Button.new()
 var _grid := GridContainer.new()
 var _tiles: Dictionary[String, Button] = {}
+var _scroll := ScrollContainer.new()
+## Where the list was when a tile was touched: a tap that turned into a
+## scroll does not choose the tile.
+var _scroll_at_press: int = 0
 
 
 func _ready() -> void:
@@ -119,9 +123,12 @@ func _build() -> void:
 		tab.pressed.connect(_show_tab.bind(pair[2]))
 		tabs.add_child(tab)
 
-	var scroll := ScrollContainer.new()
+	var scroll := _scroll
+	scroll.name = "TileScroll"
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	# A finger drag scrolls even when it starts on a tile.
+	scroll.scroll_deadzone = 14
 	layout.add_child(scroll)
 	_grid.columns = COLUMNS
 	_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -157,7 +164,12 @@ func _make_tile(id: String, is_avatar: bool) -> Button:
 	tile.custom_minimum_size = Vector2(0, 190)
 	tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tile.clip_contents = true
-	tile.pressed.connect(_on_tile_pressed.bind(id, is_avatar))
+	# Drags pass through the tile to the list, so it scrolls.
+	tile.mouse_filter = Control.MOUSE_FILTER_PASS
+	tile.button_down.connect(func() -> void: _scroll_at_press = _scroll.scroll_vertical)
+	tile.pressed.connect(func() -> void:
+		if absi(_scroll.scroll_vertical - _scroll_at_press) <= 8:
+			_on_tile_pressed(id, is_avatar))
 	var picture := TextureRect.new()
 	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED

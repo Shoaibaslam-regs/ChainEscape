@@ -33,6 +33,10 @@ var _account_note := Label.new()
 var _hero_frame := AnimatedFrame.new()
 var _hero_badge: TextureRect
 var _customize_button := Button.new()
+var _country_button := Button.new()
+var _country_label := Label.new()
+var _hero_flag := FlagBadge.new()
+var _picker := CountryPicker.new()
 
 
 func _ready() -> void:
@@ -49,6 +53,9 @@ func setup(profile: ProfileStore, points: int, tracker: AchievementTracker) -> v
 
 
 func handle_back() -> bool:
+	if _picker.visible:
+		_picker.close()
+		return true
 	if _name_edit.has_focus():
 		_name_edit.release_focus()
 		return true
@@ -95,6 +102,12 @@ func _build() -> void:
 	layout.add_child(_build_hero())
 	layout.add_child(_build_achievements_row())
 	layout.add_child(_build_customize_row())
+	layout.add_child(_build_country_row())
+	add_child(_picker)
+	_picker.chosen.connect(func(code: String) -> void:
+		if _profile != null:
+			_profile.set_country(code)
+		_refresh())
 	layout.add_child(_build_account())
 
 
@@ -148,9 +161,17 @@ func _build_hero() -> Control:
 	field_focus.border_color = Palette.GOLD
 	_name_edit.add_theme_stylebox_override("normal", field)
 	_name_edit.add_theme_stylebox_override("focus", field_focus)
+	# The flag sits before the name.
+	_hero_flag.custom_minimum_size = Vector2(46, 46)
+	_hero_flag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_name_edit.text_submitted.connect(func(_text: String) -> void: _name_edit.release_focus())
 	_name_edit.focus_exited.connect(_commit_name)
-	text.add_child(_name_edit)
+	var name_row := HBoxContainer.new()
+	name_row.add_theme_constant_override("separation", 12)
+	name_row.add_child(_hero_flag)
+	_name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_row.add_child(_name_edit)
+	text.add_child(name_row)
 	_rank_label.theme_type_variation = &"OverlineLabel"
 	text.add_child(_rank_label)
 	_name_note.theme_type_variation = &"CaptionLabel"
@@ -258,6 +279,43 @@ func _build_customize_row() -> Control:
 	return _customize_button
 
 
+## COUNTRY ›: the player's flag, chosen from every country.
+func _build_country_row() -> Control:
+	_country_button.name = "CountryButton"
+	_country_button.custom_minimum_size = Vector2(0, 88)
+	PopupStyle.style_secondary(_country_button)
+	_country_button.pressed.connect(func() -> void: _picker.open(_profile.country if _profile != null else CountryCatalog.NONE))
+	var row := HBoxContainer.new()
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	row.offset_left = 32
+	row.offset_right = -32
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_country_button.add_child(row)
+	var label := Label.new()
+	label.theme_type_variation = &"HeadingLabel"
+	label.add_theme_font_size_override("font_size", 28)
+	label.text = "Country"
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(label)
+	_country_label.theme_type_variation = &"OverlineLabel"
+	_country_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(_country_label)
+	return _country_button
+
+
+func get_country_button() -> Button:
+	return _country_button
+
+
+func get_country_picker() -> CountryPicker:
+	return _picker
+
+
+func get_hero_flag() -> FlagBadge:
+	return _hero_flag
+
+
 func get_customize_button() -> Button:
 	return _customize_button
 
@@ -276,6 +334,9 @@ func _refresh() -> void:
 		_name_edit.text = _profile.player_name
 	var level := _points / ProgressStore.POINTS_PER_LEVEL
 	AvatarCatalog.apply_to(_hero_badge, AvatarCatalog.resolve(_profile.avatar_id, level))
+	_hero_flag.country = _profile.country
+	var country_name := CountryCatalog.name_of(_profile.country)
+	_country_label.text = ("%s  ›" % country_name.to_upper()) if not country_name.is_empty() else "CHOOSE  ›"
 	_hero_frame.frame_id = FrameCatalog.resolve(_profile.frame_id, _tracker, level)
 	_rank_label.text = "%s · %d %s" % [String(Rank.for_points(_points)["name"]).to_upper(), _points, "POINT" if _points == 1 else "POINTS"]
 	var total := AchievementTracker.DEFINITIONS.size()

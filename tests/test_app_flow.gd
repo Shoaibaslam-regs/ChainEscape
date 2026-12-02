@@ -1136,3 +1136,28 @@ func test_daily_and_weekly_cards_have_the_premium_look() -> void:
 	home.set_daily_status("Solved")
 	check(not home.get_daily_medallion().has_news, "no dot once solved")
 	await _shutdown(main)
+
+
+func test_choosing_a_country_flag_shows_on_profile_and_home() -> void:
+	var main: Main = await _boot("flow_country")
+	main.show_profile()
+	await wait_frames(2)
+	var profile := main.get_current_screen() as ProfileScreen
+	profile.get_country_button().pressed.emit()
+	await wait_frames(2)
+	var picker := profile.get_country_picker()
+	check(picker.visible, "Country opens the flag list")
+	check(CountryCatalog.all().size() > 200, "every country is listed")
+	picker.set_search("pakis")
+	await wait_frames(1)
+	check(picker.get_row("pk") != null and picker.get_row("in") == null, "search narrows the list")
+	picker.get_row("pk").pressed.emit()
+	await wait_frames(2)
+	check(not picker.visible, "choosing closes the list")
+	check_eq(main.get_profile().country, "pk", "the country is saved")
+	check(profile.get_hero_flag().visible and profile.get_hero_flag().get_country() == "pk", "the flag sits before the name")
+	main.show_home()
+	await wait_frames(2)
+	var flag := (main.get_current_screen() as HomeScreen).find_child("NameFlag", true, false) as FlagBadge
+	check(flag != null and flag.visible and flag.get_country() == "pk", "and on the Home card")
+	await _shutdown(main)

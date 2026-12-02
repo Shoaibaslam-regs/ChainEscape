@@ -30,6 +30,7 @@ var _rng := RandomNumberGenerator.new()
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
 
 func burst(at: Vector2, count: int = 70, power: float = 900.0) -> void:
@@ -88,7 +89,7 @@ func _draw() -> void:
 			var points := PackedVector2Array([focus, focus + Vector2.from_angle(angle - half) * reach, focus + Vector2.from_angle(angle + half) * reach])
 			var colors := PackedColorArray([Color(Palette.GOLD, 0.16 * rays), Color(Palette.GOLD, 0.0), Color(Palette.GOLD, 0.0)])
 			draw_polygon(points, colors)
-		draw_circle(focus, 150.0, Color(Palette.GOLD, 0.06 * rays))
+		Stamp.draw_disc(self, focus, 150.0, Color(Palette.GOLD, 0.06 * rays))
 	for spark: Dictionary in _sparkles:
 		var t := float(spark["age"]) / SPARKLE_SECONDS
 		var center: Vector2 = spark["pos"]

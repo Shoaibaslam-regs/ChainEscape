@@ -98,6 +98,10 @@ func open(theme: Dictionary, unlocked: bool, current: bool) -> void:
 	_board.arrow_rim = ArrowTheme.rim_of(theme)
 	_board.arrow_lock = ArrowTheme.lock_of(theme)
 	_board.arrow_idle = ArrowTheme.idle_of(theme)
+	_board.arrow_style = ArrowTheme.style_of(theme)
+	_board.arrow_entrance = ArrowTheme.entrance_of(theme)
+	_board.arrow_entrance_accent = ArrowTheme.accent_of(theme)
+	_board.arrow_entrance_burst = ArrowTheme.burst_of(theme)
 	show()
 	_board.set_board(sample_board())
 	_board.input_locked = true

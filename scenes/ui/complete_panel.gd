@@ -135,7 +135,8 @@ func _play_celebration() -> void:
 		_fx_tween.tween_method(func(value: int) -> void: _points_label.text = "+%d\nPOINTS" % value, 0, _points, 0.6).set_delay(STAR_FIRST_DELAY + STAR_STEP * 3.0)
 		_fx_tween.tween_property(_points_chip, "scale", Vector2.ONE * 1.12, 0.12).set_delay(STAR_FIRST_DELAY + STAR_STEP * 3.0 + 0.6)
 		_fx_tween.tween_property(_points_chip, "scale", Vector2.ONE, 0.2).set_delay(STAR_FIRST_DELAY + STAR_STEP * 3.0 + 0.72)
-	_shine.start()
+	# The first sweep right as the screen appears.
+	_shine.start(0.3)
 	_next_button.pivot_offset = _next_button.size * 0.5
 	_pulse_tween = create_tween().set_loops()
 	_pulse_tween.tween_interval(1.6)

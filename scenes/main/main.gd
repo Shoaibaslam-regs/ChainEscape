@@ -123,6 +123,7 @@ func show_home() -> void:
 	screen.set_profile(_profile.player_name)
 	screen.set_frame(FrameCatalog.resolve(_profile.frame_id, _achievements, _progress.get_highest_completed_level()))
 	screen.set_avatar(AvatarCatalog.resolve(_profile.avatar_id, _progress.get_highest_completed_level()))
+	screen.set_country(_profile.country)
 	screen.profile_requested.connect(show_profile)
 	screen.play_requested.connect(show_game)
 	screen.settings_requested.connect(open_settings)
