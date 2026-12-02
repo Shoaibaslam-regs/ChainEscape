@@ -11,7 +11,6 @@ signal home_requested
 @onready var _caption: Label = %Caption
 @onready var _watch_button: Button = %WatchButton
 @onready var _restart_button: Button = %RestartButton
-var _rays: CelebrationFx
 var _shine: ShineSweep
 
 
@@ -19,15 +18,14 @@ func _ready() -> void:
 	hide()
 	_card.add_theme_stylebox_override("panel", PopupStyle.card_box(Palette.GOLD))
 	PopupStyle.soften_buttons(_card)
-	_rays = PopupStyle.add_rays(self, $Dim)
 	_shine = PopupStyle.add_shine(_watch_button)
-	# The padlock that just slammed shut, small, on top of the card.
-	var lock := PadlockIcon.new()
-	lock.name = "Padlock"
-	lock.custom_minimum_size = Vector2(0, 120)
+	# The key that just broke, small, on top of the card.
+	var key := BrokenKeyIcon.new()
+	key.name = "BrokenKey"
+	key.custom_minimum_size = Vector2(0, 110)
 	var content := _card.get_node("Content") as VBoxContainer
-	content.add_child(lock)
-	content.move_child(lock, 0)
+	content.add_child(key)
+	content.move_child(key, 0)
 	_watch_button.pressed.connect(_on_watch)
 	_restart_button.pressed.connect(restart_requested.emit)
 	%HomeButton.pressed.connect(home_requested.emit)
@@ -38,7 +36,7 @@ func open(limit: int, ad_available: bool) -> void:
 	_watch_button.visible = ad_available
 	_watch_button.disabled = false
 	_watch_button.text = "WATCH AD · +1 MOVE"
-	PopupStyle.play_open(self, _card, _card.get_node("Content") as Container, _rays, _shine)
+	PopupStyle.play_open(self, _card, _card.get_node("Content") as Container, null, _shine)
 
 
 ## The ad could not be shown: say so and leave Restart.
@@ -48,7 +46,7 @@ func show_ad_unavailable() -> void:
 
 
 func close() -> void:
-	PopupStyle.stop(_rays, _shine)
+	PopupStyle.stop(null, _shine)
 	hide()
 
 

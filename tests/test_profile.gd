@@ -26,3 +26,49 @@ func test_profile_saves_and_survives_bad_files() -> void:
 	again.load_profile()
 	check_eq(again.player_name, ProfileStore.DEFAULT_NAME, "a bad value falls back to the default name")
 	remove_file(path)
+
+
+func test_premium_frame_is_saved_and_unknown_ids_ignored() -> void:
+	var path := temp_save_path("profile_frame")
+	var profile := ProfileStore.new(path)
+	check_eq(profile.frame_id, FrameCatalog.NONE, "no frame by default")
+	profile.set_frame("dragon")
+	profile.set_frame("unicorn")
+	check_eq(profile.frame_id, "dragon", "the dragon frame is chosen; unknown ids ignored")
+	var again := ProfileStore.new(path)
+	again.load_profile()
+	check_eq(again.frame_id, "dragon", "and saved")
+	remove_file(path)
+	FrameCatalog.unlock_all = false
+	check(not FrameCatalog.is_unlocked("dragon"), "premium frames need premium")
+	check(FrameCatalog.is_unlocked("dragon", true), "open with premium")
+	check_eq(FrameCatalog.resolve("deer"), FrameCatalog.NONE, "a locked choice shows no frame")
+	check(FrameCatalog.is_unlocked(FrameCatalog.NONE), "no frame is always allowed")
+	FrameCatalog.unlock_all = true
+
+
+func test_animated_frame_comes_alive_on_screen_only() -> void:
+	var holder := Control.new()
+	holder.size = Vector2(100, 100)
+	tree.root.add_child(holder)
+	var frame := AnimatedFrame.new()
+	frame.frame_id = "dragon"
+	holder.add_child(frame)
+	frame.fit_around(holder)
+	await wait_frames(2)
+	check(frame.is_animating(), "animates while shown")
+	var hole: Vector3 = FrameCatalog.find("dragon")["hole"]
+	check(is_equal_approx(frame.size.x * hole.z * 2.0, 100.0 * 1.08), "its opening fits around the badge")
+	var opening := frame.position + Vector2(hole.x, hole.y) * frame.size
+	check(opening.is_equal_approx(Vector2(50, 50)), "centred on the badge")
+	holder.hide()
+	await wait_frames(1)
+	check(not frame.is_animating(), "stops when hidden")
+	holder.show()
+	AnimatedFrame.animate = false
+	frame.frame_id = "deer"
+	await wait_frames(1)
+	check(not frame.is_animating(), "still for reduced motion")
+	AnimatedFrame.animate = true
+	holder.queue_free()
+	await wait_frames(1)

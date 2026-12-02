@@ -6,8 +6,9 @@ extends RefCounted
 ## other arrow, so removing every free arrow each round can never lead into
 ## a dead end. If this greedy approach gets stuck, no order would work.
 ## Frozen arrows and twins keep that property. Spinners do not (their path
-## changes with every release), so boards with special arrows are solved
-## one release at a time with a small search (see solve_sequence).
+## changes with every release), and nor do rocks (a stone can seal arrows
+## in), so boards with special arrows are solved one release at a time with
+## a small search (see solve_sequence).
 
 ## Search budget for boards with special arrows.
 const MAX_SEARCH_STEPS := 4000
@@ -101,13 +102,21 @@ static func _search(board: BoardState, order: Array[int], budget: Array[int]) ->
 	var spinner := -1
 	var single := -1
 	var pair := -1
+	var safe_rock := -1
+	var risky_rocks: Array[int] = []
 	for arrow: Arrow in board.get_arrows():
 		if not board.can_exit(arrow.id):
 			continue
 		if board.is_master(arrow.id):
 			order.append(arrow.id)
 			return true
-		if arrow.spinner and spinner < 0:
+		if arrow.rock:
+			if _stone_is_harmless(board, arrow):
+				if safe_rock < 0:
+					safe_rock = arrow.id
+			else:
+				risky_rocks.append(arrow.id)
+		elif arrow.spinner and spinner < 0:
 			spinner = arrow.id
 		elif arrow.twin >= 0 and pair < 0:
 			pair = arrow.id
@@ -119,6 +128,10 @@ static func _search(board: BoardState, order: Array[int], budget: Array[int]) ->
 	else:
 		choices.append(single)
 		choices.append(pair)
+		choices.append(safe_rock)
+	# A rock whose stone would seal someone in is tried last (backtracking
+	# shows whether it was a trap).
+	choices.append_array(risky_rocks)
 	for choice: int in choices:
 		if choice < 0:
 			continue
@@ -129,6 +142,18 @@ static func _search(board: BoardState, order: Array[int], budget: Array[int]) ->
 			return true
 		order.pop_back()
 	return false
+
+
+## True if [param rock]'s stone would land where no other arrow still needs
+## to fly (so releasing it now can't seal anyone in).
+static func _stone_is_harmless(board: BoardState, rock: Arrow) -> bool:
+	var stone := board.rock_stone_cell(rock.id)
+	if stone == LevelData.NO_CELL:
+		return true
+	for other: Arrow in board.get_arrows():
+		if other.id != rock.id and other.id != rock.twin and board.get_exit_path(other.id).has(stone):
+			return false
+	return true
 
 
 ## An independent copy of [param board] in its current state.

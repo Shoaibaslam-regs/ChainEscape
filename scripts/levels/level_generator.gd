@@ -107,6 +107,8 @@ const HARDNESS_FREE_RATIO_WEIGHT := 30.0
 const TIGHT_FREE_RATIO_EASY := 0.26
 const TIGHT_FREE_RATIO_HARD := 0.08
 const MIN_FREE_ARROWS := 3
+## INSANE levels: how many times tighten goes over the free arrows.
+const NARROW_PASSES := 4
 ## Master arrow: it should become free between these fractions of the solve.
 const MASTER_ROUND_MIN := 0.4
 const MASTER_ROUND_MAX := 0.75
@@ -118,13 +120,14 @@ const MASTER_KEY_REACH := 3
 ## 0.0 (gentlest generated level) to 1.0 (hardest settings). Returns null
 ## only if every candidate failed verification, which indicates a bug.
 ## [param shape]: the board's shape (see BoardShapes), or {} for a rectangle.
-static func generate(level_number: int, difficulty: float, twists: PackedStringArray = PackedStringArray(), with_master: bool = false, hardness: float = 0.0, size: float = 0.0, shape: Dictionary = {}) -> LevelData:
-	return generate_from_seed("%s:%d" % [SEED_SALT, level_number], difficulty, twists, with_master, hardness, size, shape)
+## [param narrow]: INSANE levels aim for a single free arrow at the start.
+static func generate(level_number: int, difficulty: float, twists: PackedStringArray = PackedStringArray(), with_master: bool = false, hardness: float = 0.0, size: float = 0.0, shape: Dictionary = {}, narrow: bool = false) -> LevelData:
+	return generate_from_seed("%s:%d" % [SEED_SALT, level_number], difficulty, twists, with_master, hardness, size, shape, narrow)
 
 
 ## Same as generate(), seeded by any text (used for daily puzzles, which
 ## must never repeat a numbered level).
-static func generate_from_seed(seed_text: String, difficulty: float, twists: PackedStringArray = PackedStringArray(), with_master: bool = false, hardness: float = 0.0, size: float = 0.0, shape: Dictionary = {}) -> LevelData:
+static func generate_from_seed(seed_text: String, difficulty: float, twists: PackedStringArray = PackedStringArray(), with_master: bool = false, hardness: float = 0.0, size: float = 0.0, shape: Dictionary = {}, narrow: bool = false) -> LevelData:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_text.hash()
 	difficulty = clampf(difficulty, 0.0, 1.0)
@@ -161,7 +164,7 @@ static func generate_from_seed(seed_text: String, difficulty: float, twists: Pac
 		if with_master and not _add_master(best_level):
 			push_warning("LevelGenerator: %s has no suitable master arrow." % seed_text)
 		if hardness > 0.0:
-			tighten(best_level, hardness, rng)
+			tighten(best_level, hardness, rng, narrow)
 		if not with_master:
 			add_special_arrows(best_level, twists, rng)
 	return best_level
@@ -174,7 +177,7 @@ static func _build_candidate(difficulty: float, rng: RandomNumberGenerator, twis
 	var extra_rows := 2 if size <= 0.0 else (3 if size < 0.5 else 5)
 	var rows := mini(columns + rng.randi_range(1, extra_rows), max_rows)
 	var board_size := Vector2i(columns, rows)
-	# A shaped board: cells outside the shape are void (flying into one escapes).
+	# A shaped board: cells outside the shape are void (nothing is placed there).
 	var voids := BoardShapes.voids(shape, board_size)
 	var target_arrow_count := roundi((columns * rows - voids.size()) * lerpf(MIN_FILL_RATIO, MAX_FILL_RATIO, difficulty))
 	var dependency_chance := lerpf(MIN_DEPENDENCY_CHANCE, MAX_DEPENDENCY_CHANCE, difficulty) + HARDNESS_EXTRA_DEPENDENCY_CHANCE * hardness
@@ -220,7 +223,7 @@ static func _build_candidate(difficulty: float, rng: RandomNumberGenerator, twis
 					open_cells.erase(candidate)
 					break
 	# Plain boards keep the fast straight-line paths.
-	var tiles := {"mirrors": mirrors, "portals": portals, "voids": voids} if not (mirrors.is_empty() and portals.is_empty() and voids.is_empty()) else {}
+	var tiles := {"mirrors": mirrors, "portals": portals} if not (mirrors.is_empty() and portals.is_empty()) else {}
 	while placed.size() < target_arrow_count and not open_cells.is_empty():
 		var cell_index := _pick_most_covered_cell(open_cells, path_coverage, rng)
 		var cell := open_cells[cell_index]
@@ -264,7 +267,7 @@ static func _is_exit_path_clear(cell: Vector2i, direction: Arrow.Direction, boar
 
 
 static func _trace(cell: Vector2i, direction: Arrow.Direction, board_size: Vector2i, tiles: Dictionary) -> Dictionary:
-	return PathTracer.trace(cell, direction, board_size, tiles.get("mirrors", {}), tiles.get("portals", {}), tiles.get("voids", {}))
+	return PathTracer.trace(cell, direction, board_size, tiles.get("mirrors", {}), tiles.get("portals", {}))
 
 
 static func _exit_path(cell: Vector2i, direction: Arrow.Direction, board_size: Vector2i, tiles: Dictionary = {}) -> Array[Vector2i]:
@@ -307,7 +310,7 @@ static func _pick_direction(cell: Vector2i, options: Array[Arrow.Direction], boa
 ## Makes [param level] harder in place: arrows that are free at the start
 ## wait for a neighbour that leaves later, verified solvable after every
 ## link. Fewer obvious first moves and longer chains of steps.
-static func tighten(level: LevelData, hardness: float, rng: RandomNumberGenerator) -> void:
+static func tighten(level: LevelData, hardness: float, rng: RandomNumberGenerator, narrow: bool = false) -> void:
 	var board := level.build_board()
 	if board == null:
 		return
@@ -317,7 +320,7 @@ static func tighten(level: LevelData, hardness: float, rng: RandomNumberGenerato
 		cells_by_id[arrow.id] = arrow.cell
 		ids_by_cell[arrow.cell] = arrow.id
 	var reach := chain_reach(hardness)
-	var target_free := maxi(MIN_FREE_ARROWS, roundi(board.arrow_count() * lerpf(TIGHT_FREE_RATIO_EASY, TIGHT_FREE_RATIO_HARD, hardness)))
+	var target_free := 1 if narrow else maxi(MIN_FREE_ARROWS, roundi(board.arrow_count() * lerpf(TIGHT_FREE_RATIO_EASY, TIGHT_FREE_RATIO_HARD, hardness)))
 	var rounds := BoardSolver.exit_rounds(level.build_board())
 	if rounds.has(-1):
 		return
@@ -331,6 +334,19 @@ static func tighten(level: LevelData, hardness: float, rng: RandomNumberGenerato
 		var temporary := free_ids[index]
 		free_ids[index] = free_ids[swap]
 		free_ids[swap] = temporary
+	var free_count := free_ids.size()
+	# INSANE (narrow) levels keep going over the free arrows until one is
+	# left or nothing more can be chained; ordinary levels do one pass.
+	for pass_number: int in (NARROW_PASSES if narrow else 1):
+		var before := free_count
+		free_count = _tighten_pass(level, board, free_ids, rounds, cells_by_id, ids_by_cell, reach, hardness, rng, target_free, narrow)
+		rounds = BoardSolver.exit_rounds(level.build_board())
+		free_ids = free_ids.filter(func(id: int) -> bool: return rounds.get(id, 0) == 1)
+		if free_count <= target_free or free_count >= before:
+			break
+
+
+static func _tighten_pass(level: LevelData, board: BoardState, free_ids: Array[int], rounds: Dictionary[int, int], cells_by_id: Dictionary[int, Vector2i], ids_by_cell: Dictionary[Vector2i, int], reach: int, hardness: float, rng: RandomNumberGenerator, target_free: int, narrow: bool) -> int:
 	var free_count := free_ids.size()
 	for id: int in free_ids:
 		if free_count <= target_free:
@@ -355,18 +371,22 @@ static func tighten(level: LevelData, hardness: float, rng: RandomNumberGenerato
 			var kind := options.filter(func(o: int) -> bool: return (_cell_distance(cells_by_id[o], cell) >= 2) == want_far)
 			if not kind.is_empty():
 				options.assign(kind)
-		for other: int in options.slice(0, 3):
+		for other: int in (options if narrow else options.slice(0, 3)):
 			var key_cell := cells_by_id[other]
-			var link := Vector4i(cell.x, cell.y, key_cell.x, key_cell.y)
-			level.dependencies.append(link)
-			var check_board := level.build_board()
-			var new_rounds := BoardSolver.exit_rounds(check_board) if check_board != null else ({-1: 0} as Dictionary[int, int])
-			if new_rounds.has(-1):
-				level.dependencies.pop_back()
+			# Try the new chain on a copy of the board kept in memory (much
+			# faster than rebuilding it from the layout text every time).
+			var check_board := board.duplicate_state()
+			if not check_board.add_dependency(id, other):
 				continue
+			var new_rounds := BoardSolver.exit_rounds(check_board)
+			if new_rounds.has(-1):
+				continue
+			board.add_dependency(id, other)
+			level.dependencies.append(Vector4i(cell.x, cell.y, key_cell.x, key_cell.y))
 			rounds = new_rounds
 			free_count = rounds.values().filter(func(r: int) -> bool: return r == 1).size()
 			break
+	return free_count
 
 
 static func _count_free_arrows(board: BoardState) -> int:
@@ -445,10 +465,13 @@ static func is_clear_link(a: Vector2i, b: Vector2i, arrows: Dictionary, links: A
 ## stuck arrow's path (dropping a chain only ever frees arrows). Returns
 ## whether the level is solvable afterwards.
 static func repair_chain_blocks(level: LevelData) -> bool:
+	# One board kept in memory; each attempt solves a quick copy of it (no
+	# rebuilding from the layout text, and flight paths are reused).
+	var full := level.build_board()
+	if full == null:
+		return false
 	for attempt: int in 64:
-		var board := level.build_board()
-		if board == null:
-			return false
+		var board := full.duplicate_state()
 		var rounds := BoardSolver.exit_rounds(board)
 		if not rounds.has(-1):
 			return true
@@ -460,6 +483,9 @@ static func repair_chain_blocks(level: LevelData) -> bool:
 			var link := board.find_blocking_link(arrow.id)
 			if link != BoardState.NO_LINK and level.dependencies.has(link):
 				level.dependencies.erase(link)
+				var lock := full.get_arrow_at(Vector2i(link.x, link.y))
+				var key := full.get_arrow_at(Vector2i(link.z, link.w))
+				full.remove_dependency(lock.id, key.id)
 				removed = true
 				break
 		if not removed:
@@ -559,15 +585,17 @@ static func _directions_by_cell(level: LevelData) -> Dictionary[Vector2i, Arrow.
 const SPINNER_COUNT := Vector2i(2, 3)
 const FROZEN_COUNT := Vector2i(2, 3)
 const TWIN_PAIRS := Vector2i(1, 2)
-## A frozen arrow thaws after this many arrows have left (range).
-const THAW_RANGE := Vector2i(3, 9)
+## Layers of ice on a frozen arrow (fly-pasts needed to crack it).
+const ICE_LAYERS := Vector2i(1, 2)
+const TWO_LAYER_CHANCE := 0.65
 
 
 ## Adds the special arrows asked for by [param twists] (spinners, frozen,
 ## twins) to a finished level, keeping it solvable by construction:
 ##   1. take a release order that clears the board (solver rounds, in order);
-##   2. frozen: an arrow free at the start is moved later in that order, to
-##      position N, and freezes until N arrows have left;
+##   2. frozen: an arrow free at the start is frozen in 1-2 layers of ice
+##      and moved later in that order, to just after that many arrows have
+##      flown right past it (fly-pasts crack the ice);
 ##   3. twins: two arrows next to each other in the order are paired;
 ##   4. spinners: an arrow's starting direction is turned back by its place
 ##      in the order, so it points its own way exactly when its turn comes.
@@ -590,11 +618,14 @@ static func add_special_arrows(level: LevelData, twists: PackedStringArray, rng:
 		_add_twins(level, order, used, rng)
 	if wanted.has(LevelData.TWIST_SPINNERS):
 		_add_spinners(level, order, used, rng)
+	if wanted.has(LevelData.TWIST_ROCKS):
+		_add_rocks(level, order, used, rng)
 	if not _replay(level, order) or not BoardSolver.is_solvable(level.build_board()):
 		push_warning("LevelGenerator: special arrows dropped (replay failed).")
 		level.spinners.clear()
 		level.frozen.clear()
 		level.twins.clear()
+		level.rocks.clear()
 
 
 ## Cells in a valid release order: solver rounds, shuffled within a round
@@ -646,6 +677,10 @@ static func _replay(level: LevelData, order: Array[Vector2i]) -> bool:
 	return board.is_cleared()
 
 
+## Frozen arrows crack when other arrows fly right past them. A tempting
+## arrow (free at the start) is frozen with 1-2 layers; in the release order
+## it moves to just after enough arrows have flown past it, so the order
+## (replayed under the full rules) proves the ice can always be cracked.
 static func _add_frozen(level: LevelData, order: Array[Vector2i], used: Dictionary, rng: RandomNumberGenerator) -> void:
 	var board := level.build_board()
 	var count := rng.randi_range(FROZEN_COUNT.x, FROZEN_COUNT.y)
@@ -654,17 +689,19 @@ static func _add_frozen(level: LevelData, order: Array[Vector2i], used: Dictiona
 		if board.can_exit(arrow.id):
 			candidates.append(arrow.cell)
 	candidates.sort()
-	for attempt: int in candidates.size():
-		if count <= 0 or order.size() < THAW_RANGE.x + 2:
-			return
+	while count > 0 and not candidates.is_empty():
 		var cell: Vector2i = candidates.pop_at(rng.randi_range(0, candidates.size() - 1))
 		if used.has(cell):
 			continue
-		var target := rng.randi_range(THAW_RANGE.x, mini(THAW_RANGE.y, order.size() - 1))
+		var layers := ICE_LAYERS.y if rng.randf() < TWO_LAYER_CHANCE else ICE_LAYERS.x
 		var old_index := order.find(cell)
 		order.remove_at(old_index)
+		var target := _index_after_fly_pasts(level, order, cell, layers)
+		if target < 0:
+			order.insert(old_index, cell)
+			continue
 		order.insert(target, cell)
-		level.frozen.append(Vector3i(cell.x, cell.y, target))
+		level.frozen.append(Vector3i(cell.x, cell.y, layers))
 		if _replay(level, order):
 			used[cell] = true
 			count -= 1
@@ -672,6 +709,159 @@ static func _add_frozen(level: LevelData, order: Array[Vector2i], used: Dictiona
 			level.frozen.pop_back()
 			order.remove_at(target)
 			order.insert(old_index, cell)
+	if count > 0:
+		_add_frozen_in_place(level, order, used, rng, count)
+
+
+## Fallback: freeze arrows that, in [param order], already have other arrows
+## fly right past them before their own turn. Nothing moves, so the order
+## stays valid; the ice gets as many layers (1-2) as fly-pasts there are.
+static func _add_frozen_in_place(level: LevelData, order: Array[Vector2i], used: Dictionary, rng: RandomNumberGenerator, count: int) -> void:
+	var positions: Array[int] = []
+	for index: int in range(ICE_LAYERS.x, order.size()):
+		positions.append(index)
+	while count > 0 and not positions.is_empty():
+		var index: int = positions.pop_at(rng.randi_range(0, positions.size() - 1))
+		var cell := order[index]
+		if used.has(cell) or _is_frozen_cell(level, cell):
+			continue
+		var before := order.slice(0, index)
+		var passes := _fly_pasts(level, before, cell)
+		if passes < ICE_LAYERS.x:
+			continue
+		# Two layers whenever the order has two fly-pasts (most of the time).
+		var layers := ICE_LAYERS.y if passes >= ICE_LAYERS.y and rng.randf() < TWO_LAYER_CHANCE else ICE_LAYERS.x
+		level.frozen.append(Vector3i(cell.x, cell.y, layers))
+		if _replay(level, order):
+			used[cell] = true
+			count -= 1
+		else:
+			level.frozen.pop_back()
+
+
+## How many releases in [param order] fly right past [param cell].
+static func _fly_pasts(level: LevelData, order: Array[Vector2i], cell: Vector2i) -> int:
+	var board := level.build_board()
+	if board == null:
+		return 0
+	var passes := 0
+	for step: Vector2i in order:
+		var arrow := board.get_arrow_at(step)
+		if arrow == null or not board.can_exit(arrow.id):
+			continue
+		var twin := board.get_twin(arrow.id)
+		if board.passes_beside(arrow.id, cell):
+			passes += 1
+		if twin != null and board.passes_beside(twin.id, cell):
+			passes += 1
+		board.try_exit(arrow.id)
+	return passes
+
+
+## Where in [param order] (which does not contain [param cell]) the arrow at
+## [param cell] can go once [param layers] releases have flown right past
+## it, or -1 if that never happens.
+static func _index_after_fly_pasts(level: LevelData, order: Array[Vector2i], cell: Vector2i, layers: int) -> int:
+	var board := level.build_board()
+	if board == null:
+		return -1
+	var passes := 0
+	for index: int in order.size():
+		var arrow := board.get_arrow_at(order[index])
+		if arrow == null:
+			continue
+		if not board.can_exit(arrow.id):
+			return -1
+		var twin := board.get_twin(arrow.id)
+		if board.passes_beside(arrow.id, cell):
+			passes += 1
+		if twin != null and board.passes_beside(twin.id, cell):
+			passes += 1
+		board.try_exit(arrow.id)
+		if passes >= layers:
+			return index + 1
+	return -1
+
+
+## Rock traps: a tempting arrow (free early) becomes a rock whose
+## stone would land on a square other arrows still need. In the release
+## order it moves to just after the last of them, so the order (replayed
+## under the full rules) proves the level can be solved, while releasing
+## the rock early seals those arrows in.
+const ROCK_COUNT := Vector2i(2, 3)
+
+
+static func _add_rocks(level: LevelData, order: Array[Vector2i], used: Dictionary, rng: RandomNumberGenerator) -> void:
+	var board := level.build_board()
+	var count := rng.randi_range(ROCK_COUNT.x, ROCK_COUNT.y)
+	# Arrows with a square in front of them, the ones free earliest first
+	# (the most tempting to release too soon), with a little shuffle.
+	var candidates: Array[Vector2i] = []
+	for cell: Vector2i in order:
+		var arrow := board.get_arrow_at(cell)
+		if arrow != null and not arrow.spinner and arrow.twin < 0 and arrow.thaw <= 0 and not board.get_exit_path(arrow.id).is_empty():
+			candidates.append(cell)
+	for index: int in range(candidates.size() - 1, 0, -1):
+		if rng.randf() < 0.3:
+			var held := candidates[index]
+			candidates[index] = candidates[index - 1]
+			candidates[index - 1] = held
+	var prefer_traps := true
+	while count > 0 and not candidates.is_empty():
+		var cell: Vector2i = candidates.pop_front()
+		if used.has(cell):
+			continue
+		var rock_id := board.get_arrow_at(cell).id
+		var stone := board.get_exit_path(rock_id)[0]
+		if board.is_void(stone):
+			continue
+		# The arrows that need the stone's square: the rock must go after them.
+		var last_needing := -1
+		for index: int in order.size():
+			var other := board.get_arrow_at(order[index])
+			if other != null and other.id != rock_id and board.get_exit_path(other.id).has(stone):
+				last_needing = maxi(last_needing, index)
+		if last_needing < 0:
+			continue  # nobody needs that square: the rock would be no trap
+		var old_index := order.find(cell)
+		order.remove_at(old_index)
+		var target := mini(order.size(), last_needing + (0 if old_index < last_needing else 1))
+		order.insert(target, cell)
+		level.rocks.append(cell)
+		# Real traps first: the rock must become free while its square is
+		# still needed (otherwise it can never be released too early).
+		if _replay(level, order) and (_is_live_trap(level, order, cell) or not prefer_traps):
+			used[cell] = true
+			count -= 1
+		else:
+			level.rocks.pop_back()
+			order.remove_at(target)
+			order.insert(old_index, cell)
+		if candidates.is_empty() and count > 0 and prefer_traps:
+			# Not enough real traps: allow harmless rocks for the rest.
+			prefer_traps = false
+			for retry: Vector2i in order:
+				var again := board.get_arrow_at(retry)
+				if again != null and not used.has(retry) and not again.spinner and again.twin < 0 and again.thaw <= 0 and not board.get_exit_path(again.id).is_empty():
+					candidates.append(retry)
+
+
+## True if, following [param order], the rock at [param cell] can be
+## released at some point while another arrow still needs its stone's square.
+static func _is_live_trap(level: LevelData, order: Array[Vector2i], cell: Vector2i) -> bool:
+	var board := level.build_board()
+	var rock := board.get_arrow_at(cell)
+	if rock == null:
+		return false
+	for step: Vector2i in order:
+		if step == cell:
+			return false
+		if board.can_exit(rock.id) and not BoardSolver._stone_is_harmless(board, rock):
+			return true
+		var arrow := board.get_arrow_at(step)
+		if arrow != null and board.can_exit(arrow.id):
+			board.try_exit(arrow.id)
+	return false
 
 
 static func _add_twins(level: LevelData, order: Array[Vector2i], used: Dictionary, rng: RandomNumberGenerator) -> void:

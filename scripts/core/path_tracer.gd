@@ -6,8 +6,8 @@ extends RefCounted
 ##   black hole         swallows it; it comes out of the paired white hole
 ##                      and keeps going the same way (white holes are
 ##                      ordinary cells for anything flying across them).
-## On a shaped board, flying into a void cell (outside the shape) is
-## escaping, just like crossing the board's edge.
+## On a shaped board the gaps are empty air: arrows fly across them (an
+## arrow beyond a gap still blocks) and only escape at the board's edge.
 ## Shared by the rules (BoardState), the generator and the exit animation,
 ## so all three always agree on the path.
 
@@ -25,7 +25,7 @@ const EDGE := "edge"
 ## Returns {"cells": Array[Vector2i] (every cell passed, in order, both
 ## holes included), "waypoints": Array[Dictionary] ({"cell", "kind", "dir"}),
 ## "escaped": bool (false if mirrors or holes trap it in a loop)}.
-static func trace(start: Vector2i, direction: Arrow.Direction, board_size: Vector2i, mirrors: Dictionary, portals: Dictionary, voids: Dictionary = {}) -> Dictionary:
+static func trace(start: Vector2i, direction: Arrow.Direction, board_size: Vector2i, mirrors: Dictionary, portals: Dictionary) -> Dictionary:
 	var cells: Array[Vector2i] = []
 	var waypoints: Array[Dictionary] = [{"cell": start, "kind": START, "dir": direction}]
 	var cell := start
@@ -34,7 +34,7 @@ static func trace(start: Vector2i, direction: Arrow.Direction, board_size: Vecto
 	var escaped := false
 	for step: int in limit:
 		cell += Arrow.direction_to_vector(heading)
-		if cell.x < 0 or cell.y < 0 or cell.x >= board_size.x or cell.y >= board_size.y or voids.has(cell):
+		if cell.x < 0 or cell.y < 0 or cell.x >= board_size.x or cell.y >= board_size.y:
 			waypoints.append({"cell": cell, "kind": EDGE, "dir": heading})
 			escaped = true
 			break

@@ -1,7 +1,7 @@
 class_name BoardShapes
 extends RefCounted
 ## Board shapes: which cells of the board's rectangle belong to the board.
-## The rest are "void": empty space, where an arrow has escaped.
+## The rest are "void": empty air that arrows fly across (nothing sits there).
 ##
 ## A shape is {"kind": "named" | "generated", "name": String, "seed": int}.
 ## Named shapes (diamond, heart, ring...) come back now and then in varied

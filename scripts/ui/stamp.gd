@@ -1,0 +1,225 @@
+class_name Stamp
+extends RefCounted
+## Small pictures painted once (on the CPU, with smooth edges) and then drawn
+## as a single textured square each: round dots, chain links, the key ring and
+## the padlock badge.
+##
+## Why: the engine draws a smooth circle or ring as 60 to 190 triangles. A
+## board holds hundreds of them (dots, links, badges), which made every
+## animation frame heavy on phones. A stamp is 2 triangles and looks the same.
+## Draw stamps on a node whose texture filter uses mipmaps (BoardView sets it)
+## so they stay smooth when shrunk.
+
+## Chain links are painted for a cell this many pixels wide, then scaled.
+const LINK_CELL := 200.0
+## Badges are painted with this many pixels per badge unit (1% of a cell).
+const BADGE_UNIT := 3.0
+## The disc's radius in its picture.
+const DISC_RADIUS := 32.0
+
+static var _cache: Dictionary[String, ImageTexture] = {}
+
+
+## Paints every stamp now (call while a screen is still loading).
+static func warm_up() -> void:
+	disc()
+	for side_on: bool in [false, true]:
+		link(side_on)
+		link_shadow(side_on)
+	key_badge()
+	padlock_badge()
+
+
+## A white disc; tint it with the draw colour.
+static func disc() -> ImageTexture:
+	if not _cache.has("disc"):
+		var canvas := _Canvas.new(Vector2i.ONE * int(DISC_RADIUS * 2.0 + 4.0))
+		canvas.disc(canvas.middle(), DISC_RADIUS, Color.WHITE)
+		_cache["disc"] = canvas.texture()
+	return _cache["disc"]
+
+
+## Draws a round dot as a stamp (2 triangles instead of 64 or more).
+static func draw_disc(item: CanvasItem, center: Vector2, radius: float, color: Color) -> void:
+	if radius <= 0.0 or color.a <= 0.0:
+		return
+	var texture := disc()
+	var scale := radius / DISC_RADIUS
+	var half := texture.get_size() * 0.5 * scale
+	item.draw_texture_rect(texture, Rect2(center - half, half * 2.0), false, color)
+
+
+## One polished steel chain link (dark rim, steel, lit top edge, shaded
+## bottom edge), lying along +x. [param side_on] links are flatter.
+static func link(side_on: bool) -> ImageTexture:
+	var key := "link_side" if side_on else "link_face"
+	if not _cache.has(key):
+		var shape := _link_shape(side_on)
+		var canvas := _link_canvas(shape)
+		var middle := canvas.middle()
+		canvas.ring(middle, shape.x, shape.w + shape.rim, Color(Palette.OBSIDIAN, 0.85), 0.0, TAU, shape.squash)
+		canvas.ring(middle, shape.x, shape.w, Palette.CHAIN, 0.0, TAU, shape.squash)
+		canvas.ring(middle, shape.x, shape.w * 0.45, Color(Palette.STEEL_LIGHT, 0.85), PI * 1.1, PI * 1.9, shape.squash)
+		canvas.ring(middle, shape.x, shape.w * 0.4, Color(Palette.STEEL_DARK, 0.6), PI * 0.15, PI * 0.85, shape.squash)
+		_cache[key] = canvas.texture()
+	return _cache[key]
+
+
+## The link's outline in white, for its soft shadow (tint it dark).
+static func link_shadow(side_on: bool) -> ImageTexture:
+	var key := "shadow_side" if side_on else "shadow_face"
+	if not _cache.has(key):
+		var shape := _link_shape(side_on)
+		var canvas := _link_canvas(shape)
+		canvas.ring(canvas.middle(), shape.x, shape.w + shape.rim, Color.WHITE, 0.0, TAU, shape.squash)
+		_cache[key] = canvas.texture()
+	return _cache[key]
+
+
+## The key badge: a teal metal ring on a dark disc with a soft shadow.
+static func key_badge() -> ImageTexture:
+	if not _cache.has("key"):
+		var cell := BADGE_UNIT * 100.0
+		var canvas := _Canvas.new(Vector2i.ONE * int(cell * 0.105 * 2.0 + cell * 0.02 * 2.0 + 6.0))
+		var center := canvas.middle()
+		var ring := cell * 0.068
+		var width := cell * 0.038
+		canvas.disc(center + Vector2(0, cell * 0.02), cell * 0.105, Color(0, 0, 0, 0.3))
+		canvas.disc(center, cell * 0.105, Palette.OBSIDIAN)
+		canvas.ring(center, ring, width, Palette.KEY)
+		canvas.ring(center, ring, width * 0.4, Color(Palette.KEY.lightened(0.5), 0.9), PI * 1.1, PI * 1.9)
+		_cache["key"] = canvas.texture()
+	return _cache["key"]
+
+
+## The padlock badge, closed: a small gold padlock on a dark disc.
+static func padlock_badge() -> ImageTexture:
+	if not _cache.has("padlock"):
+		var unit := BADGE_UNIT
+		var canvas := _Canvas.new(Vector2i.ONE * int(unit * 17.0 * 2.0 + unit * 2.0 * 2.0 + 6.0))
+		var center := canvas.middle()
+		canvas.disc(center + Vector2(0, unit * 2.0), unit * 17.0, Color(0, 0, 0, 0.3))
+		canvas.disc(center, unit * 17.0, Palette.OBSIDIAN)
+		canvas.ring(center, unit * 17.0, maxf(unit * 1.2, 1.0), Color(Palette.GOLD, 0.35))
+		var shackle := center + Vector2(0, -unit * 2.5)
+		canvas.ring(shackle, unit * 5.0, unit * 3.4, Palette.STEEL_DARK, PI, TAU)
+		canvas.ring(shackle, unit * 5.0, unit * 2.2, Palette.STEEL_LIGHT, PI, TAU)
+		var body := Rect2(center + Vector2(-unit * 7.5, -unit * 2.0), Vector2(unit * 15.0, unit * 11.0))
+		canvas.rect(body.grow(unit * 1.0), Palette.GOLD_INK)
+		canvas.rect(body, Palette.GOLD)
+		canvas.rect(Rect2(body.position, Vector2(body.size.x, unit * 3.5)), Color(Palette.GOLD_LIGHT, 0.85))
+		canvas.rect(Rect2(body.position + Vector2(0, body.size.y - unit * 2.5), Vector2(body.size.x, unit * 2.5)), Color(Palette.GOLD_DARK, 0.8))
+		canvas.disc(center + Vector2(0, unit * 3.0), unit * 1.8, Palette.GOLD_INK)
+		canvas.rect(Rect2(center + Vector2(-unit * 0.8, unit * 3.5), Vector2(unit * 1.6, unit * 3.5)), Palette.GOLD_INK)
+		_cache["padlock"] = canvas.texture()
+	return _cache["padlock"]
+
+
+## Draws a badge stamp centred on [param center]; [param unit] is 1% of the
+## cell (times any pop or grow).
+static func draw_badge(item: CanvasItem, texture: ImageTexture, center: Vector2, unit: float, alpha: float) -> void:
+	if alpha <= 0.0:
+		return
+	var half := texture.get_size() * 0.5 * (unit / BADGE_UNIT)
+	item.draw_texture_rect(texture, Rect2(center - half, half * 2.0), false, Color(1, 1, 1, alpha))
+
+
+## The link's size for a [constant LINK_CELL] cell: ring radius (x), stroke
+## (w), the dark rim around it (rim) and the vertical squash.
+static func _link_shape(side_on: bool) -> Dictionary:
+	var radius_x := LINK_CELL * 0.1
+	var radius_y := LINK_CELL * (0.03 if side_on else 0.066)
+	return {
+		"x": radius_x,
+		"w": LINK_CELL * (0.042 if side_on else 0.036),
+		# A dark rim about 2 px wide on a phone-sized cell.
+		"rim": LINK_CELL * 0.025,
+		"squash": radius_y / radius_x,
+	}
+
+
+static func _link_canvas(shape: Dictionary) -> _Canvas:
+	var reach: float = shape.x + (shape.w + shape.rim) * 0.5 + 3.0
+	return _Canvas.new(Vector2i(int(reach * 2.0), int(reach * 2.0 * shape.squash + 6.0)))
+
+
+## A tiny painter: smooth discs, rings (or arcs of rings, optionally squashed
+## into ellipses) and boxes, layered with normal alpha blending.
+class _Canvas:
+	var size: Vector2i
+	var _pixels: PackedColorArray
+
+	func _init(p_size: Vector2i) -> void:
+		size = p_size
+		_pixels = PackedColorArray()
+		_pixels.resize(size.x * size.y)
+		_pixels.fill(Color(0, 0, 0, 0))
+
+	func middle() -> Vector2:
+		return Vector2(size) * 0.5
+
+	func disc(center: Vector2, radius: float, color: Color) -> void:
+		_each(Rect2(center - Vector2.ONE * radius, Vector2.ONE * radius * 2.0), color, func(point: Vector2) -> float:
+			return clampf(radius - point.distance_to(center) + 0.5, 0.0, 1.0))
+
+	## A ring of [param radius] and stroke [param width], from [param from] to
+	## [param to] (radians, clockwise on screen), squashed vertically by
+	## [param squash] (ellipse links).
+	func ring(center: Vector2, radius: float, width: float, color: Color, from: float = 0.0, to: float = TAU, squash: float = 1.0) -> void:
+		var reach := radius + width * 0.5 + 1.0
+		var full := to - from >= TAU - 0.001
+		_each(Rect2(center - Vector2(reach, reach * squash), Vector2(reach, reach * squash) * 2.0), color, func(point: Vector2) -> float:
+			var q := point - center
+			q.y /= squash
+			var length := maxf(q.length(), 0.0001)
+			# How fast the distance changes per screen pixel (squash stretches it).
+			var gradient := Vector2(q.x / length, q.y / length / squash).length()
+			var coverage := clampf(0.5 - (absf(length - radius) - width * 0.5) / gradient, 0.0, 1.0)
+			if coverage <= 0.0 or full:
+				return coverage
+			var angle := atan2(q.y, q.x)
+			while angle < from:
+				angle += TAU
+			while angle > from + TAU:
+				angle -= TAU
+			# Soft ends: distance past either end of the arc, in pixels.
+			var past := 0.0
+			if angle > to:
+				past = minf(angle - to, from + TAU - angle) * length
+			return coverage * clampf(0.5 - past, 0.0, 1.0))
+
+	func rect(box: Rect2, color: Color) -> void:
+		_each(box.grow(1.0), color, func(point: Vector2) -> float:
+			var x := clampf(minf(point.x - box.position.x, box.end.x - point.x) + 0.5, 0.0, 1.0)
+			var y := clampf(minf(point.y - box.position.y, box.end.y - point.y) + 0.5, 0.0, 1.0)
+			return x * y)
+
+	## Blends [param color] over every pixel in [param area] by the coverage
+	## [param cover] gives for the pixel's centre.
+	func _each(area: Rect2, color: Color, cover: Callable) -> void:
+		var x0 := maxi(int(floorf(area.position.x)), 0)
+		var y0 := maxi(int(floorf(area.position.y)), 0)
+		var x1 := mini(int(ceilf(area.end.x)), size.x)
+		var y1 := mini(int(ceilf(area.end.y)), size.y)
+		for y: int in range(y0, y1):
+			for x: int in range(x0, x1):
+				var amount: float = cover.call(Vector2(x + 0.5, y + 0.5))
+				if amount <= 0.0:
+					continue
+				var index := y * size.x + x
+				var under := _pixels[index]
+				var alpha := color.a * amount
+				var out_alpha := alpha + under.a * (1.0 - alpha)
+				var mixed := (color * alpha + under * under.a * (1.0 - alpha)) / out_alpha
+				_pixels[index] = Color(mixed.r, mixed.g, mixed.b, out_alpha)
+
+	func texture() -> ImageTexture:
+		var image := Image.create_empty(size.x, size.y, false, Image.FORMAT_RGBA8)
+		for y: int in size.y:
+			for x: int in size.x:
+				image.set_pixel(x, y, _pixels[y * size.x + x])
+		# Transparent pixels take their neighbours' colour, so the edges of
+		# smaller copies don't darken.
+		image.fix_alpha_edges()
+		image.generate_mipmaps()
+		return ImageTexture.create_from_image(image)

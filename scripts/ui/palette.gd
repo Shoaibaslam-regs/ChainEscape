@@ -4,13 +4,20 @@ extends RefCounted
 ## design (docs/phase2_design.md); everything that draws or styles UI reads
 ## them from here.
 
-# Backgrounds, darkest first.
+# Dark ink: rims and discs behind badges, the same in both modes.
 const OBSIDIAN := Color("0B0C10")
-const SPOTLIGHT := Color("1B1710")
-const SURFACE := Color("14161C")
-const WORKBENCH := Color("1A1E27")
-const CELL := Color("222835")
-const TILE := Color("2E3546")
+
+# Backgrounds, darkest first (dark mode). Light mode swaps them (set_light).
+static var BACKGROUND := Color("0B0C10")
+static var SPOTLIGHT := Color("1B1710")
+static var SURFACE := Color("14161C")
+static var WORKBENCH := Color("1A1E27")
+static var CELL := Color("222835")
+static var TILE := Color("2E3546")
+## Pop-up cards and their soft buttons.
+static var CARD := Color("161A22")
+static var SOFT_BUTTON := Color("1F2430")
+static var SOFT_BUTTON_PRESSED := Color("2A3140")
 
 # Metals.
 const GOLD := Color("E8B04A")
@@ -27,9 +34,108 @@ const KEY := Color("45C2B1")
 const CORAL := Color("E8695C")
 
 # Text.
-const TEXT := Color("EEF1F6")
-const TEXT_SECONDARY := Color("A3ACBD")
-const TEXT_TERTIARY := Color("7D879A")
+static var TEXT := Color("EEF1F6")
+static var TEXT_SECONDARY := Color("A3ACBD")
+static var TEXT_TERTIARY := Color("7D879A")
 
 # Thin gold outline used on secondary buttons and cards.
 const GOLD_OUTLINE := Color(0.91, 0.69, 0.29, 0.3)
+
+
+## Light mode is on (a warm off-white #FFFEFA background).
+static var is_light: bool = false
+
+## Every colour that changes between the modes: [dark, light]. Scene files
+## keep their dark colours; apply_to_tree() swaps them through this table,
+## matching by colour (alpha is kept), so the same table goes both ways.
+const PAIRS: Array[Array] = [
+	# Backgrounds and the screen spotlight's warm centre.
+	[Color("0B0C10"), Color("FFFEFA")],
+	[Color("1B1710"), Color("FFF2D9")],
+	[Color("14161C"), Color("F3EFE4")],
+	[Color("1A1E27"), Color("F6F2E8")],
+	[Color("222835"), Color("E9E3D5")],
+	[Color("2E3546"), Color("DCD5C4")],
+	[Color("161A22"), Color("FFFFFC")],
+	[Color("1F2430"), Color("F1ECE0")],
+	[Color("2A3140"), Color("E4DDCD")],
+	# Text: light greys become dark inks.
+	[Color("EEF1F6"), Color("1E2230")],
+	[Color("C9D0DC"), Color("394052")],
+	[Color("A3ACBD"), Color("5A6274")],
+	[Color("7D879A"), Color("757C8D")],
+	# Pale gold and teal text deepen so they read on off-white.
+	[Color("F5D79A"), Color("9C6B1C")],
+	[Color("6FD6C8"), Color("1E8C7E")],
+	[Color("45C2B1"), Color("1F9A8A")],
+	[Color("E8B04A"), Color("B07A1E")],
+	# Dim veils behind pop-ups and thin dividers.
+	[Color("080A0E"), Color("EFE9DC")],
+	[Color("333B4A"), Color("E2DCCF")],
+]
+
+
+## Switches every changeable colour to light or dark mode. Call
+## GameTheme.refresh() and apply_to_tree() after it.
+static func set_light(light: bool) -> void:
+	is_light = light
+	var index := 1 if light else 0
+	BACKGROUND = PAIRS[0][index]
+	SPOTLIGHT = PAIRS[1][index]
+	SURFACE = PAIRS[2][index]
+	WORKBENCH = PAIRS[3][index]
+	CELL = PAIRS[4][index]
+	TILE = PAIRS[5][index]
+	CARD = PAIRS[6][index]
+	SOFT_BUTTON = PAIRS[7][index]
+	SOFT_BUTTON_PRESSED = PAIRS[8][index]
+	TEXT = PAIRS[9][index]
+	TEXT_SECONDARY = PAIRS[11][index]
+	TEXT_TERTIARY = PAIRS[12][index]
+
+
+## [param color] in the current mode: if it is one side of a pair, the
+## current mode's side (keeping its alpha); otherwise unchanged.
+static func for_mode(color: Color) -> Color:
+	var index := 1 if is_light else 0
+	for pair: Array in PAIRS:
+		for side: int in 2:
+			var other: Color = pair[side]
+			if absf(other.r - color.r) < 0.006 and absf(other.g - color.g) < 0.006 and absf(other.b - color.b) < 0.006:
+				return Color(pair[index], color.a)
+	return color
+
+
+const FONT_COLORS: Array[StringName] = [&"font_color", &"font_outline_color", &"font_hover_color", &"font_pressed_color", &"font_focus_color", &"font_placeholder_color"]
+const BOX_NAMES: Array[StringName] = [&"panel", &"normal", &"hover", &"pressed", &"focus", &"disabled", &"hover_pressed", &"background", &"fill"]
+
+
+## Recolours [param node]'s own colour overrides, backgrounds, gradient
+## spotlights and drawn content for the current mode (and its children when
+## [param deep]).
+static func apply_to_node(node: Node, deep: bool = true) -> void:
+	if node is Control:
+		var control := node as Control
+		for name: StringName in FONT_COLORS:
+			if control.has_theme_color_override(name):
+				control.add_theme_color_override(name, for_mode(control.get_theme_color(name)))
+		for name: StringName in BOX_NAMES:
+			if control.has_theme_stylebox_override(name):
+				var box := control.get_theme_stylebox(name) as StyleBoxFlat
+				if box != null:
+					box.bg_color = for_mode(box.bg_color)
+					box.border_color = for_mode(box.border_color)
+	if node is ColorRect:
+		(node as ColorRect).color = for_mode((node as ColorRect).color)
+	if node is TextureRect and (node as TextureRect).texture is GradientTexture2D:
+		var gradient := ((node as TextureRect).texture as GradientTexture2D).gradient
+		if gradient != null:
+			var colors := gradient.colors
+			for index: int in colors.size():
+				colors[index] = for_mode(colors[index])
+			gradient.colors = colors
+	if node is CanvasItem:
+		(node as CanvasItem).queue_redraw()
+	if deep:
+		for child: Node in node.get_children():
+			apply_to_node(child, true)

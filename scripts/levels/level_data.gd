@@ -39,12 +39,15 @@ const TWIST_MIRRORS := "mirrors"
 const TWIST_SPINNERS := "spinners"
 const TWIST_FROZEN := "frozen"
 const TWIST_TWINS := "twins"
+## INSANE levels only: rock arrows.
+const TWIST_ROCKS := "rocks"
 ## Twists that add special arrows (placed after the board is built).
-const SPECIAL_ARROW_TWISTS: Array[String] = [TWIST_SPINNERS, TWIST_FROZEN, TWIST_TWINS]
+const SPECIAL_ARROW_TWISTS: Array[String] = [TWIST_SPINNERS, TWIST_FROZEN, TWIST_TWINS, TWIST_ROCKS]
 const TWIST_NAMES: Dictionary[String, String] = {
 	TWIST_SPINNERS: "Spinning arrows",
 	TWIST_FROZEN: "Frozen arrows",
 	TWIST_TWINS: "Twin arrows",
+	TWIST_ROCKS: "Rock arrows",
 	TWIST_BLACK_HOLES: "Black holes",
 	TWIST_MIRRORS: "Mirrors",
 	TWIST_DOUBLE_LOCKS: "Double locks",
@@ -54,14 +57,15 @@ const TWIST_NAMES: Dictionary[String, String] = {
 }
 const TWIST_DESCRIPTIONS: Dictionary[String, String] = {
 	TWIST_SPINNERS: "Spinning arrows turn a quarter every time another arrow leaves. Release them when they point the way out.",
-	TWIST_FROZEN: "Frozen arrows can't move until the number on their ice reaches zero. Each arrow that leaves melts one.",
+	TWIST_FROZEN: "Frozen arrows are stuck in ice. Fly another arrow right past one to crack a layer; when its number reaches zero it can go.",
 	TWIST_TWINS: "Twin arrows leave together. Both of their paths must be clear at the same moment.",
+	TWIST_ROCKS: "A rock arrow crashes out and knocks a stone into the square in front of it. Arrows that need that square must go first.",
 	TWIST_BLACK_HOLES: "An arrow that flies into a black hole shoots out of its white twin and keeps going.",
 	TWIST_MIRRORS: "Mirrors turn a passing arrow sideways. Follow the bounce to see where it goes.",
 	TWIST_DOUBLE_LOCKS: "Some locks hang from two chains. Clear both keys to open them.",
 	TWIST_WALLS: "Solid walls block every path, for good. Find the way around them.",
 	TWIST_LONG_CHAINS: "Chains of four or more arrows that must open in order.",
-	TWIST_HIDDEN_LINKS: "Chains stay hidden. Tap a lock to glimpse what it waits for.",
+	TWIST_HIDDEN_LINKS: "Chains stay hidden. Tapping a lock shows what it waits for, but costs a move.",
 }
 
 ## Optional display name; generated levels leave it empty.
@@ -77,10 +81,12 @@ const TWIST_DESCRIPTIONS: Dictionary[String, String] = {
 @export var portals: Array[Vector4i] = []
 ## Cells of spinning arrows.
 @export var spinners: Array[Vector2i] = []
-## Frozen arrows: (x, y, arrows that must leave before it thaws).
+## Frozen arrows: (x, y, layers of ice: fly-pasts needed to crack it).
 @export var frozen: Array[Vector3i] = []
 ## Twin pairs: (x, y) and (z, w) leave together.
 @export var twins: Array[Vector4i] = []
+## Cells of rock arrows.
+@export var rocks: Array[Vector2i] = []
 ## Cell of the master arrow (releasing it clears the level), or NO_CELL.
 @export var master_cell: Vector2i = NO_CELL
 ## Vault challenge level (harder, with twists).
@@ -156,6 +162,11 @@ func build_board(errors: PackedStringArray = PackedStringArray()) -> BoardState:
 		var second := board.get_arrow_at(Vector2i(pair.z, pair.w))
 		if first == null or second == null or not board.set_twins(first.id, second.id):
 			errors.append("%s: twins %s are invalid" % [_describe(), pair])
+
+	for cell: Vector2i in rocks:
+		var heavy := board.get_arrow_at(cell)
+		if heavy == null or not board.set_rock(heavy.id):
+			errors.append("%s: rock arrow at %s is invalid" % [_describe(), cell])
 
 	board.chains_block = not has_twist(TWIST_HIDDEN_LINKS)
 	if master_cell != NO_CELL:

@@ -27,6 +27,9 @@ var _achievements_button := Button.new()
 var _achievements_count := Label.new()
 var _facebook_button := Button.new()
 var _account_note := Label.new()
+## The animated premium frame around the hero badge, and the picker tiles.
+var _hero_frame := AnimatedFrame.new()
+var _frame_tiles: Dictionary[String, Button] = {}
 
 
 func _ready() -> void:
@@ -88,6 +91,7 @@ func _build() -> void:
 
 	layout.add_child(_build_hero())
 	layout.add_child(_build_achievements_row())
+	layout.add_child(_build_frames())
 	layout.add_child(_build_account())
 
 
@@ -97,13 +101,25 @@ func _build_hero() -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 26)
 	card.add_child(row)
+	# The badge sits in a stage big enough for its animated frame.
+	var stage := Control.new()
+	stage.custom_minimum_size = Vector2(170, 170)
+	stage.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(stage)
 	var badge := TextureRect.new()
+	badge.name = "HeroBadge"
 	badge.texture = RANK_BADGE
-	badge.custom_minimum_size = Vector2(120, 120)
 	badge.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	badge.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(badge)
+	badge.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	badge.custom_minimum_size = Vector2(86, 86)
+	badge.offset_left = -43
+	badge.offset_top = -43
+	badge.offset_right = 43
+	badge.offset_bottom = 43
+	stage.add_child(badge)
+	badge.add_child(_hero_frame)
+	_hero_frame.fit_around(badge)
 	var text := VBoxContainer.new()
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	text.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -211,6 +227,99 @@ func _build_account() -> Control:
 	return box
 
 
+## "PREMIUM FRAMES": No frame, Frost Dragon, Crystal Deer, each a live
+## preview. The chosen one animates around the badge here and on Home.
+func _build_frames() -> Control:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	var heading := Label.new()
+	heading.theme_type_variation = &"OverlineLabel"
+	heading.text = "PREMIUM FRAMES"
+	box.add_child(heading)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	box.add_child(row)
+	for frame: Dictionary in FrameCatalog.FRAMES:
+		row.add_child(_make_frame_tile(frame))
+	return box
+
+
+func _make_frame_tile(frame: Dictionary) -> Button:
+	var id := String(frame["id"])
+	var tile := Button.new()
+	tile.name = "Frame_" + id
+	tile.custom_minimum_size = Vector2(0, 196)
+	tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tile.clip_contents = true
+	tile.pressed.connect(_on_frame_chosen.bind(id))
+	var column := VBoxContainer.new()
+	column.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	column.offset_top = 10
+	column.offset_bottom = -8
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_theme_constant_override("separation", 2)
+	tile.add_child(column)
+	var stage := Control.new()
+	stage.custom_minimum_size = Vector2(0, 136)
+	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(stage)
+	var badge := TextureRect.new()
+	badge.texture = RANK_BADGE
+	badge.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	badge.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	badge.offset_left = -32
+	badge.offset_top = -32
+	badge.offset_right = 32
+	badge.offset_bottom = 32
+	stage.add_child(badge)
+	if frame.has("texture"):
+		var preview := AnimatedFrame.new()
+		preview.frame_id = id
+		badge.add_child(preview)
+		preview.fit_around(badge)
+	var name_label := Label.new()
+	name_label.theme_type_variation = &"CaptionLabel"
+	name_label.add_theme_font_size_override("font_size", 22)
+	name_label.text = String(frame["name"])
+	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(name_label)
+	_frame_tiles[id] = tile
+	return tile
+
+
+func _on_frame_chosen(id: String) -> void:
+	if _profile == null or not FrameCatalog.is_unlocked(id):
+		return
+	_profile.set_frame(id)
+	_refresh()
+
+
+func _style_frame_tiles() -> void:
+	var chosen := _profile.frame_id if _profile != null else FrameCatalog.NONE
+	for id: String in _frame_tiles:
+		var box := StyleBoxFlat.new()
+		box.bg_color = Palette.WORKBENCH
+		box.set_corner_radius_all(24)
+		if id == chosen:
+			box.set_border_width_all(4)
+			box.border_color = Palette.GOLD
+		var tile := _frame_tiles[id]
+		for state: String in ["normal", "hover", "pressed", "focus"]:
+			tile.add_theme_stylebox_override(state, box)
+		tile.modulate.a = 1.0 if FrameCatalog.is_unlocked(id) else 0.5
+
+
+func get_hero_frame() -> AnimatedFrame:
+	return _hero_frame
+
+
+func get_frame_tile(id: String) -> Button:
+	return _frame_tiles.get(id)
+
+
 # --- State ----------------------------------------------------------------
 
 func _refresh() -> void:
@@ -218,6 +327,8 @@ func _refresh() -> void:
 		return
 	if not _name_edit.has_focus():
 		_name_edit.text = _profile.player_name
+	_hero_frame.frame_id = FrameCatalog.resolve(_profile.frame_id)
+	_style_frame_tiles()
 	_rank_label.text = "%s · %d %s" % [String(Rank.for_points(_points)["name"]).to_upper(), _points, "POINT" if _points == 1 else "POINTS"]
 	var total := AchievementTracker.DEFINITIONS.size()
 	var unlocked := _tracker.unlocked_count() if _tracker != null else 0

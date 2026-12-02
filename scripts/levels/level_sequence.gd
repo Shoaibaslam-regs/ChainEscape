@@ -67,6 +67,9 @@ const MOVES_SEED_SALT := "chain-escape-moves-v1"
 ## ones about a third are named shapes (in turn, varied each time) and the
 ## rest generated shapes (never the same twice).
 const SHAPES_FROM := 10
+## INSANE levels (the EXTREME slots, every 3-4 levels): rock traps, a
+## single free arrow at the start, 1 wrong move, hidden chains this often.
+const INSANE_HIDDEN_CHANCE := 0.5
 const SHAPE_RUN_MIN := 3
 const SHAPE_RUN_MAX := 4
 const SHAPE_PLAIN_CHANCE := 25
@@ -107,8 +110,59 @@ var _prefetch_tasks: Dictionary[int, int] = {}
 const CACHE_SIZE := 4
 
 
-func _init(handmade: LevelCatalog) -> void:
+## Generated levels are also saved to disk (when a folder is given), so a
+## level built once opens instantly afterwards. Saved levels live in a folder
+## per GENERATION_VERSION: raise it whenever level output changes (the
+## fingerprint test in test_level_generator.gd fails until you do), and old
+## folders are removed.
+const GENERATION_VERSION := 2
+var _disk_dir: String = ""
+
+
+func _init(handmade: LevelCatalog, disk_cache_dir: String = "") -> void:
 	_handmade = handmade if handmade != null else LevelCatalog.new()
+	if not disk_cache_dir.is_empty():
+		_disk_dir = disk_cache_dir.path_join("v%d" % GENERATION_VERSION)
+		DirAccess.make_dir_recursive_absolute(_disk_dir)
+		_remove_old_versions(disk_cache_dir)
+
+
+func _remove_old_versions(root: String) -> void:
+	var keep := "v%d" % GENERATION_VERSION
+	for folder: String in DirAccess.get_directories_at(root):
+		if folder == keep:
+			continue
+		var old := root.path_join(folder)
+		for file: String in DirAccess.get_files_at(old):
+			DirAccess.remove_absolute(old.path_join(file))
+		DirAccess.remove_absolute(old)
+
+
+## A generated level from disk if it was built before, otherwise built now
+## (and saved for next time).
+func _load_or_generate(level_number: int) -> LevelData:
+	if not _disk_dir.is_empty():
+		var path := _disk_path(level_number)
+		if FileAccess.file_exists(path):
+			var saved := ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE) as LevelData
+			if saved != null and saved.build_board() != null:
+				if OS.is_debug_build():
+					print("[levels] loaded level %d from disk" % level_number)
+				return saved
+	var level := _generate(level_number)
+	if level != null and not _disk_dir.is_empty():
+		var saved_ok := ResourceSaver.save(level, _disk_path(level_number))
+		if saved_ok != OK:
+			push_warning("LevelSequence: could not save level %d (%s)." % [level_number, error_string(saved_ok)])
+	return level
+
+
+func _disk_path(level_number: int) -> String:
+	return _disk_dir.path_join("level_%d.tres" % level_number)
+
+
+func is_saved_on_disk(level_number: int) -> bool:
+	return not _disk_dir.is_empty() and FileAccess.file_exists(_disk_path(level_number))
 
 
 func handmade_count() -> int:
@@ -132,7 +186,7 @@ func get_level(level_number: int) -> LevelData:
 	_cache_mutex.unlock()
 	if cached != null:
 		return cached
-	var level := _generate(level_number)
+	var level := _load_or_generate(level_number)
 	_store(level_number, level)
 	return level
 
@@ -147,7 +201,7 @@ func prefetch(level_number: int) -> void:
 	if cached:
 		return
 	_prefetch_tasks[level_number] = WorkerThreadPool.add_task(func() -> void:
-		_store(level_number, _generate(level_number)))
+		_store(level_number, _load_or_generate(level_number)))
 
 
 func is_cached(level_number: int) -> bool:
@@ -186,7 +240,7 @@ func _generate(level_number: int) -> LevelData:
 	if challenge >= 0:
 		difficulty = minf(difficulty + CHALLENGE_DIFFICULTY_BONUS, 1.0)
 	var started_usec := Time.get_ticks_usec()
-	var level := LevelGenerator.generate(level_number, difficulty, twists, is_master_level(level_number), hardness_for(level_number), size_for(level_number), shape_for(level_number))
+	var level := LevelGenerator.generate(level_number, difficulty, twists, is_master_level(level_number), hardness_for(level_number), size_for(level_number), shape_for(level_number), is_extreme(level_number))
 	# Debug builds only: lets us read real build times from the phone's log.
 	if OS.is_debug_build():
 		print("[levels] built level %d in %d ms" % [level_number, (Time.get_ticks_usec() - started_usec) / 1000])
@@ -205,6 +259,19 @@ func _generate(level_number: int) -> LevelData:
 func twists_for_level(level_number: int) -> PackedStringArray:
 	if not is_generated(level_number):
 		return PackedStringArray()
+	var twists := base_twists_for_level(level_number)
+	if is_extreme(level_number):
+		# INSANE levels: rock traps, and hidden chains about half the time.
+		twists.append(LevelData.TWIST_ROCKS)
+		var dice := RandomNumberGenerator.new()
+		dice.seed = ("%s:insane:%d" % [TWIST_SEED_SALT, level_number]).hash()
+		if dice.randf() < INSANE_HIDDEN_CHANCE and not twists.has(LevelData.TWIST_HIDDEN_LINKS):
+			twists.append(LevelData.TWIST_HIDDEN_LINKS)
+	return twists
+
+
+## The regular twist schedule, without what INSANE levels add on top.
+func base_twists_for_level(level_number: int) -> PackedStringArray:
 	var scheduled: Variant = _scheduled_twists(level_number)
 	if scheduled != null:
 		return scheduled
@@ -337,7 +404,10 @@ func shape_for(level_number: int) -> Dictionary:
 
 ## Wrong moves allowed on numbered level [param level_number] (1 to 3).
 func moves_for(level_number: int) -> int:
-	if not is_generated(level_number) or is_extreme(level_number) or is_master_level(level_number):
+	if is_extreme(level_number):
+		# INSANE: guessing is punished (2 on the biggest boards, easy to mis-tap).
+		return 1 if size_for(level_number) < MOVES_NO_ONE_FROM_SIZE else 2
+	if not is_generated(level_number) or is_master_level(level_number):
 		return WrongMoveBudget.DEFAULT_LIMIT
 	if size_for(level_number) >= MOVES_ALWAYS_THREE_FROM_SIZE:
 		return WrongMoveBudget.DEFAULT_LIMIT

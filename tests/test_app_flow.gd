@@ -19,6 +19,7 @@ func _boot(name: String) -> Main:
 	main.weekly_path = _paths[4]
 	main.hints_path = _paths[5]
 	main.profile_path = _paths[6]
+	main.level_cache_dir = ""
 	main.daily_date_override = "2026-11-24"
 	tree.root.add_child(main)
 	await wait_frames(1)
@@ -35,6 +36,7 @@ func _relaunch() -> Main:
 	main.weekly_path = _paths[4]
 	main.hints_path = _paths[5]
 	main.profile_path = _paths[6]
+	main.level_cache_dir = ""
 	main.daily_date_override = "2026-11-24"
 	tree.root.add_child(main)
 	await wait_frames(1)
@@ -266,8 +268,12 @@ func test_twist_debut_popup_over_board() -> void:
 	check(await _clear_level(game), "challenge cleared")
 	check_eq(game.get_complete_panel().get_seal_text(), "VAULT SEAL", "vault seal")
 	check_eq(main.get_achievements().get_stat(AchievementTracker.STAT_VAULT_CHALLENGES), 1, "challenge counted")
-	# Practice level: same twist, but the player is never told again.
-	game.play_level(LevelSequence.FIRST_CHALLENGE_LEVEL + 1)
+	# Practice level: same twist, but the player is never told again. (Not an
+	# INSANE one: that would explain rock arrows the first time.)
+	var practice := LevelSequence.FIRST_CHALLENGE_LEVEL + 1
+	while main.get_levels().is_extreme(practice):
+		practice += 1
+	game.play_level(practice)
 	game.get_board_view().finish_intro()
 	check_eq(game.get_state(), GameScreen.State.PLAYING, "no pop-up on practice levels")
 	check(game.get_current_level().has_twist(LevelData.TWIST_DOUBLE_LOCKS), "practice uses the new twist")
@@ -343,6 +349,8 @@ func test_home_rewards_card_and_achievements_screen() -> void:
 	check_eq(home.get_stars_text(), "5", "total stars on Home")
 	check_eq(home.get_rewards_text(), "2/%d" % AchievementTracker.DEFINITIONS.size(), "achievements unlocked (First Key, Chain Reaction)")
 	check_eq(home.get_rank_text(), "KEYHOLDER", "135 points = Keyholder rank")
+	check_eq(home.get_stats_line_text(), "135 POINTS ★ 5", "the card shows the name, then points and stars")
+	check(not home.get_stats_line_text().contains("ACHIEVEMENTS"), "no achievements tracker on Home")
 	check(home.is_breathing(), "hero art breathes gently")
 	check(home.is_shining(), "Play button shine runs")
 	# Measure at real phone proportions (the test window is square).
@@ -354,7 +362,7 @@ func test_home_rewards_card_and_achievements_screen() -> void:
 	check(top >= 24.0, "Home top on screen with margin (%d)" % top)
 	check(bottom <= 1280.0 - 24.0, "Home fits a 16:9 phone (cards end at %d)" % bottom)
 	check(home.find_child("Dock", true, false) == null and home.find_child("ThemesButton", true, false) == null, "no duplicate Achievements / Themes buttons")
-	check(home.get_node("%PointsLabel").text.contains("2/%d ACHIEVEMENTS" % AchievementTracker.DEFINITIONS.size()), "the rank line shows achievements and opens them")
+	check(not home.get_node("%PointsLabel").text.contains("ACHIEVEMENTS"), "Home keeps only points and stars (achievements live on Profile)")
 	tree.root.size = old_size
 	await wait_frames(2)
 	home.get_view_all_button().pressed.emit()
@@ -526,7 +534,7 @@ func test_three_wrong_moves_end_the_attempt() -> void:
 	check_eq(game.get_state(), GameScreen.State.PLAYING, "still playing")
 	check(_tap_wrong(game), "third wrong tap")
 	check_eq(game.get_state(), GameScreen.State.OUT_OF_MOVES, "attempt over")
-	await wait_seconds(LockedOutFx.duration() + 0.8)
+	await wait_seconds(BrokenKeyFx.duration() + 0.8)
 	check(game.get_out_of_moves_panel().visible, "out of moves panel")
 	check(game.get_out_of_moves_panel().get_watch_button().visible, "ad offered in development builds")
 	var arrows := game.get_board_view().get_board().arrow_count()
@@ -560,7 +568,7 @@ func test_one_move_level() -> void:
 			view.release_at(at)
 			break
 	check_eq(board.arrow_count(), before, "no arrow is released behind the sad face")
-	await wait_seconds(LockedOutFx.duration() + 0.8)
+	await wait_seconds(BrokenKeyFx.duration() + 0.8)
 	game.get_out_of_moves_panel().get_restart_button().pressed.emit()
 	await wait_frames(2)
 	check(not game.get_board_view().input_locked, "a restart gives the board back")
@@ -574,7 +582,7 @@ func test_watching_ad_grants_one_move() -> void:
 	for tap: int in 3:
 		_tap_wrong(game)
 	check_eq(game.get_state(), GameScreen.State.OUT_OF_MOVES, "out of moves")
-	await wait_seconds(LockedOutFx.duration() + 0.8)
+	await wait_seconds(BrokenKeyFx.duration() + 0.8)
 	game.get_out_of_moves_panel().get_watch_button().pressed.emit()
 	check(game.get_out_of_moves_panel().get_watch_button().disabled, "button waits while the ad plays")
 	await wait_seconds(RewardedAds.DEBUG_AD_SECONDS + 0.2)
@@ -604,7 +612,7 @@ func test_no_move_limit_on_tutorial_and_daily() -> void:
 	await _shutdown(main)
 
 
-func test_hidden_links_lock_tap_is_free() -> void:
+func test_hidden_links_lock_tap_is_a_wrong_move() -> void:
 	var main: Main = await _boot("flow_hidden")
 	var game: GameScreen = await _open_game(main)
 	await _start_generated_level(game, main.get_levels().debut_level(LevelSequence.TWIST_ORDER.find(LevelData.TWIST_HIDDEN_LINKS)))
@@ -616,11 +624,16 @@ func test_hidden_links_lock_tap_is_free() -> void:
 		if board.is_locked(arrow.id):
 			view.tap_at(view.cell_to_local(arrow.cell))
 			break
-	check_eq(game.get_move_budget().remaining(), before, "revealing a chain costs nothing")
+	check_eq(game.get_move_budget().remaining(), before - 1, "tapping a hidden lock costs a move")
+	var tapped: Arrow = null
 	for arrow: Arrow in board.get_arrows():
 		if board.is_locked(arrow.id):
-			check(not view.is_marked_wrong(arrow.id), "and the peeked lock is not marked red")
+			tapped = arrow
+			check(view.is_marked_wrong(arrow.id), "and the lock is marked red")
+			check(view.is_links_revealed(arrow.id), "its chains are revealed")
 			break
+	view.tap_at(view.cell_to_local(tapped.cell))
+	check_eq(game.get_move_budget().remaining(), before - 1, "tapping the red lock again is free, as on every level")
 	await _shutdown(main)
 
 
@@ -931,3 +944,160 @@ func _continue_past_overlays(game: GameScreen) -> void:
 	game.get_complete_panel().get_next_button().pressed.emit()
 	while game.get_state() == GameScreen.State.ACHIEVEMENT:
 		game.get_achievement_panel().get_continue_button().pressed.emit()
+
+
+func test_earning_an_arrow_skin_shows_the_new_skin_popup() -> void:
+	var main: Main = await _boot("flow_skin")
+	main.get_progress().mark_twists_seen(PackedStringArray(LevelSequence.TWIST_ORDER))
+	main.get_progress().mark_twists_seen(PackedStringArray(["rocks", "hidden_links"]))
+	# 99 levels = 495 points; clearing level 100 reaches 500: Emerald.
+	main.get_progress().record_level_completed(99)
+	var game := await _open_game(main)
+	game.play_level(100)
+	await wait_frames(2)
+	check(await _clear_level(game), "level 100 cleared")
+	var skins := game.get_skin_panel()
+	check(not skins.visible, "not over the Level complete panel")
+	game.get_complete_panel().get_next_button().pressed.emit()
+	await wait_frames(2)
+	check(skins.visible, "the new skin pop-up follows Level complete")
+	check_eq(skins.get_theme_id(), "emerald", "it shows Emerald")
+	await wait_seconds(SkinUnlockReveal.SNAP_AT + SkinUnlockReveal.FALL_SECONDS + 0.3)
+	check(skins.get_reveal().is_revealed(), "the padlock fell away and the gem is in colour")
+	skins.get_use_button().pressed.emit()
+	await wait_frames(2)
+	check(not skins.visible, "closed after USE IT")
+	check_eq(main.get_settings().arrow_theme, "emerald", "the skin is chosen and saved")
+	check_eq(game.get_arrow_metal(), ArrowTheme.colors_of(ArrowTheme.find("emerald")), "the board wears it")
+	await _shutdown(main)
+
+
+func test_a_replay_earns_no_skin_popup() -> void:
+	var main: Main = await _boot("flow_skin_replay")
+	main.get_progress().record_level_completed(100)
+	var game := await _open_game(main)
+	game.play_level(1)
+	await wait_frames(2)
+	check(await _clear_level(game), "level 1 replayed")
+	game.get_complete_panel().get_next_button().pressed.emit()
+	await wait_frames(2)
+	check(not game.get_skin_panel().visible, "no points, no new skin")
+	await _shutdown(main)
+
+
+func test_debug_button_previews_the_skin_popup() -> void:
+	var main: Main = await _boot("flow_skin_test")
+	main.open_settings()
+	await wait_frames(2)
+	var button := main.get_settings_panel().get_test_skin_button()
+	check(button != null, "debug builds have the test button")
+	button.pressed.emit()
+	await wait_frames(2)
+	check(main.get_test_skin_panel().visible, "it opens the new skin pop-up")
+	check_eq(main.get_test_skin_panel().get_theme_id(), "emerald", "starting with Emerald")
+	main.handle_back()
+	check(not main.get_test_skin_panel().visible, "back closes it")
+	button.pressed.emit()
+	await wait_frames(2)
+	check_eq(main.get_test_skin_panel().get_theme_id(), "sapphire", "the next tap shows the next skin")
+	main.get_test_skin_panel().get_use_button().pressed.emit()
+	await wait_frames(2)
+	check_eq(main.get_settings().arrow_theme, "sapphire", "USE IT picks it")
+	check(main.is_settings_open(), "back on Settings")
+	await _shutdown(main)
+
+
+func test_light_mode_recolours_the_game_and_is_saved() -> void:
+	var main: Main = await _boot("flow_light")
+	main.open_settings()
+	await wait_frames(2)
+	var panel := main.get_settings_panel()
+	var background := panel.find_child("ScreenBackground", true, false) as ColorRect
+	check(not Palette.is_light, "dark by default")
+	panel.get_light_mode_toggle().button_pressed = true
+	await wait_frames(2)
+	check(Palette.is_light, "the toggle switches to light mode")
+	check(main.get_settings().light_mode, "and saves it")
+	check(background.color.is_equal_approx(Color("FFFEFA")), "screens use the #FFFEFA background")
+	check(GameTheme.get_theme().get_color("font_color", "Label").is_equal_approx(Palette.TEXT) and Palette.TEXT.get_luminance() < 0.3, "text turns dark to read on it")
+	main.handle_back()
+	await wait_frames(2)
+	var home := main.get_current_screen() as Control
+	var home_background := home.find_child("ScreenBackground", true, false) as ColorRect
+	check(home_background == null or home_background.color.is_equal_approx(Color("FFFEFA")), "the screen behind is light too")
+	await _shutdown(main, false)
+	var again: Main = await _relaunch()
+	check(Palette.is_light, "still light after a relaunch")
+	again.open_settings()
+	await wait_frames(2)
+	again.get_settings_panel().get_light_mode_toggle().button_pressed = false
+	await wait_frames(2)
+	check(not Palette.is_light, "and back to dark")
+	check((again.get_settings_panel().find_child("ScreenBackground", true, false) as ColorRect).color.is_equal_approx(Color("0B0C10")), "dark background again")
+	await _shutdown(again)
+
+
+func test_choosing_a_premium_frame_shows_it_on_profile_and_home() -> void:
+	var main: Main = await _boot("flow_frame")
+	main.show_profile()
+	await wait_frames(2)
+	var profile := main.get_current_screen() as ProfileScreen
+	profile.get_frame_tile("dragon").pressed.emit()
+	await wait_frames(1)
+	check_eq(main.get_profile().frame_id, "dragon", "chosen and saved")
+	check_eq(profile.get_hero_frame().frame_id, "dragon", "it frames the profile badge")
+	main.show_home()
+	await wait_frames(2)
+	var home := main.get_current_screen() as HomeScreen
+	check(home.get_frame() != null and home.get_frame().visible and home.get_frame().frame_id == "dragon", "and the home badge")
+	await _shutdown(main)
+
+
+func test_previewing_an_arrow_theme_shows_it_on_a_board() -> void:
+	var main: Main = await _boot("flow_theme_preview")
+	main.open_settings()
+	await wait_frames(2)
+	var panel := main.get_settings_panel()
+	panel.choose_theme("ruby")
+	panel.preview_theme()
+	await wait_frames(2)
+	var preview := panel.get_preview_panel()
+	check(preview.visible, "PREVIEW opens the theme on a board")
+	check_eq(preview.get_theme_id(), "ruby", "the gem last tapped")
+	check(preview.get_status_text().begins_with("Locked"), "a locked theme says so")
+	check(not preview.get_use_button().visible, "and can't be used yet")
+	var board := preview.get_board_view()
+	check_eq(board.arrow_metal, ArrowTheme.colors_of(ArrowTheme.find("ruby")), "free arrows in its colours")
+	check_eq(board.arrow_lock, ArrowTheme.lock_of(ArrowTheme.find("ruby")), "locked arrows in its lock metal")
+	check(board.input_locked, "the sample board takes no taps")
+	main.handle_back()
+	check(not preview.visible and main.is_settings_open(), "back closes the preview, Settings stays")
+	main.get_progress().record_level_completed(100)
+	main.open_settings()
+	await wait_frames(2)
+	panel.choose_theme("emerald")
+	panel.choose_theme("gold")
+	panel._focused_theme = "emerald"
+	panel.preview_theme()
+	await wait_frames(2)
+	check(preview.get_use_button().visible, "an unlocked theme can be used from the preview")
+	preview.get_use_button().pressed.emit()
+	await wait_frames(2)
+	check(not preview.visible, "closes")
+	check_eq(main.get_settings().arrow_theme, "emerald", "and the theme is chosen")
+	await _shutdown(main)
+
+
+func test_daily_and_weekly_cards_have_the_premium_look() -> void:
+	var main: Main = await _boot("flow_mode_cards")
+	main.show_home()
+	await wait_frames(3)
+	var home := main.get_current_screen() as HomeScreen
+	check(home.get_daily_medallion().has_news, "a new daily puzzle shows the gold dot")
+	check_eq(home.get_mode_shines().size(), 2, "both cards get the light sweep")
+	for button: Button in [home.get_daily_button(), home.get_weekly_button()]:
+		check(button.find_child("Chevron", true, false) != null, "%s has a gold chevron" % button.name)
+		check((button.get_theme_stylebox("normal") as StyleBoxFlat) != null, "%s has its soft card" % button.name)
+	home.set_daily_status("Solved")
+	check(not home.get_daily_medallion().has_news, "no dot once solved")
+	await _shutdown(main)

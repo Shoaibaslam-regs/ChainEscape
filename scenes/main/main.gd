@@ -20,6 +20,8 @@ extends Control
 @export var weekly_path: String = WeeklyStore.DEFAULT_PATH
 @export var hints_path: String = HintStore.DEFAULT_PATH
 @export var profile_path: String = ProfileStore.DEFAULT_PATH
+## Where generated levels are saved after their first build ("" = don't).
+@export var level_cache_dir: String = "user://level_cache"
 @export var profile_screen_scene: PackedScene
 @export var weekly_screen_scene: PackedScene
 ## Pins "today" for tests (e.g. "2026-11-24"); empty means the device date.
@@ -49,10 +51,17 @@ var _ads: RewardedAds
 
 func _ready() -> void:
 	theme = GameTheme.get_theme()
+	# Paint the board's stamps (dots, chain links, badges) before any level.
+	Stamp.warm_up()
 	_progress = ProgressStore.new(save_path)
 	_progress.load_progress()
 	_settings = SettingsStore.new(settings_path)
 	_settings.load_settings()
+	_apply_light_mode()
+	AnimatedFrame.animate = not _settings.reduced_motion
+	# Scenes are saved in dark colours: each node that appears is recoloured
+	# for light mode.
+	get_tree().node_added.connect(_on_node_added)
 	_achievements = AchievementTracker.new(achievements_path)
 	_achievements.load_achievements()
 	_weekly = WeeklyStore.new(weekly_path)
@@ -74,7 +83,7 @@ func _ready() -> void:
 	if level_catalog == null:
 		push_error("Main: level_catalog is not assigned.")
 		level_catalog = LevelCatalog.new()
-	_levels = LevelSequence.new(level_catalog)
+	_levels = LevelSequence.new(level_catalog, level_cache_dir)
 	# Start preparing the next level now, so it is ready by the time the
 	# splash ends and Play is pressed.
 	_levels.prefetch(_progress.get_next_level_number())
@@ -109,6 +118,7 @@ func show_home() -> void:
 	screen.weekly_requested.connect(show_weekly)
 	screen.set_rewards(_achievements)
 	screen.set_profile(_profile.player_name)
+	screen.set_frame(FrameCatalog.resolve(_profile.frame_id))
 	screen.profile_requested.connect(show_profile)
 	screen.play_requested.connect(show_game)
 	screen.settings_requested.connect(open_settings)
@@ -220,6 +230,7 @@ func show_game() -> void:
 		return
 	screen.home_requested.connect(show_home)
 	screen.settings_requested.connect(open_settings)
+	screen.arrow_theme_chosen.connect(_choose_arrow_theme)
 	screen.setup(_levels, _progress, _achievements, _feedback, _settings.reduced_motion, _ads)
 	screen.set_arrow_theme(get_arrow_theme())
 	screen.set_hint_store(_hints)
@@ -233,13 +244,62 @@ func open_settings() -> void:
 		_settings_panel.settings_changed.connect(_feedback.apply_settings.bind(_settings))
 		_settings_panel.settings_changed.connect(_music.apply_settings.bind(_settings))
 		_settings_panel.settings_changed.connect(_apply_arrow_theme)
+		_settings_panel.settings_changed.connect(_apply_light_mode)
+		_settings_panel.settings_changed.connect(func() -> void: AnimatedFrame.animate = not _settings.reduced_motion)
 		_settings_panel.reset_confirmed.connect(_on_reset_confirmed)
+		_settings_panel.test_skin_popup_requested.connect(_show_test_skin_popup)
 	_settings_panel.open(_settings, _progress.get_points())
 
 
 ## The chosen theme if unlocked, otherwise Gold.
 func get_arrow_theme() -> Dictionary:
 	return ArrowTheme.resolve(_settings.arrow_theme, _progress.get_points())
+
+
+## TEST (debug builds only): the "New arrow skin" pop-up over Settings.
+var _test_skin_panel: SkinUnlockPanel
+
+
+func _show_test_skin_popup(theme_id: String) -> void:
+	if _test_skin_panel == null:
+		_test_skin_panel = SkinUnlockPanel.new()
+		_overlay_container.add_child(_test_skin_panel)
+		_test_skin_panel.set_feedback(_feedback)
+		_test_skin_panel.use_requested.connect(func(id: String) -> void:
+			_test_skin_panel.close()
+			_choose_arrow_theme(id)
+			_settings_panel.open(_settings, _progress.get_points()))
+		_test_skin_panel.later_requested.connect(_test_skin_panel.close)
+	_overlay_container.move_child(_test_skin_panel, -1)
+	_test_skin_panel.open(ArrowTheme.find(theme_id))
+
+
+func get_test_skin_panel() -> SkinUnlockPanel:
+	return _test_skin_panel
+
+
+## Switches the whole game between light and dark mode when the setting
+## changed: palette, shared theme, then every node already on screen.
+func _apply_light_mode() -> void:
+	if _settings.light_mode == Palette.is_light:
+		return
+	Palette.set_light(_settings.light_mode)
+	GameTheme.refresh()
+	RenderingServer.set_default_clear_color(Palette.BACKGROUND)
+	if is_inside_tree():
+		Palette.apply_to_node(self)
+
+
+func _on_node_added(node: Node) -> void:
+	if Palette.is_light and (node is Control or node is CanvasItem) and is_ancestor_of(node):
+		Palette.apply_to_node(node, false)
+
+
+## A newly earned skin was chosen (USE IT): save it and recolour the board.
+func _choose_arrow_theme(theme_id: String) -> void:
+	_settings.arrow_theme = theme_id
+	_settings.save_settings()
+	_apply_arrow_theme()
 
 
 func _apply_arrow_theme() -> void:
@@ -255,8 +315,12 @@ func is_settings_open() -> bool:
 ## Android back: closes Settings, otherwise lets the current screen handle
 ## it; if nothing does (Home), the app exits.
 func handle_back() -> void:
+	if _test_skin_panel != null and _test_skin_panel.visible:
+		_test_skin_panel.close()
+		return
 	if is_settings_open():
-		_settings_panel.close()
+		if not _settings_panel.handle_back():
+			_settings_panel.close()
 		return
 	if _current_screen != null and _current_screen.has_method("handle_back") and _current_screen.handle_back():
 		return

@@ -7,6 +7,8 @@ extends Control
 
 signal home_requested
 signal settings_requested
+## The player chose USE IT on a newly earned arrow skin.
+signal arrow_theme_chosen(theme_id: String)
 ## A Daily or Weekly puzzle was solved and the player is done with it.
 signal challenge_finished
 
@@ -46,8 +48,8 @@ const KEY_DROP_SECONDS := 0.6
 ## Out of moves: the board dims and a sad face shows this long before the
 ## Out of moves card (watch an ad for +1 move, or restart) rises.
 const BOARD_DIMMED := Color(0.4, 0.4, 0.45)
-var _locked_out := LockedOutFx.new()
-var _locked_tween: Tween
+var _broken_key := BrokenKeyFx.new()
+var _out_tween: Tween
 @onready var _pause_panel: PausePanel = %PausePanel
 @onready var _complete_panel: CompletePanel = %CompletePanel
 @onready var _tip_label: Label = %TipLabel
@@ -82,6 +84,10 @@ var _current_level: LevelData
 var _master_released: bool = false
 ## Set while playing a Daily or Weekly puzzle (null for numbered levels).
 var _challenge: ChallengeMode
+## "New arrow skin" pop-up, shown after Level complete when points earn one.
+var _skin_panel := SkinUnlockPanel.new()
+## Arrow themes the last clear earned, still to show.
+var _pending_skins: Array[Dictionary] = []
 ## What to do once all pending achievements have been shown.
 var _after_achievements: Callable
 
@@ -96,13 +102,13 @@ func _ready() -> void:
 	_wrong_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_wrong_flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_wrong_flash)
-	_locked_out.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(_locked_out)
-	# Under the Out of moves card (it stays there, dimmed, behind the card).
-	move_child(_locked_out, _out_of_moves_panel.get_index())
-	_locked_out.chains_arrived.connect(_play_sound.bind(Feedback.Sound.CHAIN_SLIDE, 1.0))
-	_locked_out.slammed.connect(_on_locked_out_slammed)
-	_locked_out.finished.connect(_open_out_of_moves_panel)
+	_broken_key.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_broken_key)
+	# Under the Out of moves card.
+	move_child(_broken_key, _out_of_moves_panel.get_index())
+	_broken_key.arrived.connect(_play_sound.bind(Feedback.Sound.EXIT, 0.7))
+	_broken_key.snapped.connect(_on_key_snapped)
+	_broken_key.finished.connect(_open_out_of_moves_panel)
 	add_child(_hint_offer)
 	_hint_offer.watch_requested.connect(_on_hint_video_requested)
 	_hint_offer.closed.connect(_on_hint_offer_closed)
@@ -111,6 +117,7 @@ func _ready() -> void:
 	_board_view.spinners_turned.connect(_play_sound.bind(Feedback.Sound.SPINNER_TURN, 1.0))
 	_board_view.ice_thawed.connect(func(_arrow: Arrow) -> void: _play_sound(Feedback.Sound.ICE_CRACK))
 	_board_view.twins_released.connect(func(_first: Arrow, _second: Arrow) -> void: _play_sound(Feedback.Sound.TWINS_RELEASE))
+	_board_view.stones_dropped.connect(func(_count: int) -> void: _play_sound(Feedback.Sound.BLOCKED, 0.55))
 	_board_view.arrow_blocked.connect(_on_wrong_tap.unbind(2))
 	_board_view.arrow_locked.connect(_on_locked_tap.unbind(2))
 	_board_view.arrow_retapped.connect(_on_retap.unbind(1))
@@ -135,6 +142,12 @@ func _ready() -> void:
 	_complete_panel.home_requested.connect(_leave_complete.bind(home_requested.emit))
 	_complete_panel.retry_requested.connect(_leave_complete.bind(restart))
 	_achievement_panel.continue_requested.connect(_show_next_achievement_or_continue)
+	# On top of everything, like the achievement pop-up.
+	add_child(_skin_panel)
+	_skin_panel.use_requested.connect(_on_skin_use)
+	_skin_panel.later_requested.connect(func() -> void:
+		_play_sound(Feedback.Sound.BUTTON)
+		_show_next_achievement_or_continue())
 
 
 ## [param achievements] and [param feedback] are optional so the screen can
@@ -145,7 +158,9 @@ func setup(levels: LevelSequence, progress: ProgressStore, achievements: Achieve
 	_progress = progress
 	_achievements = achievements
 	_feedback = feedback
+	_skin_panel.set_feedback(feedback)
 	_reduced_motion = reduced_motion
+	_board_view.idle_animations = not reduced_motion
 
 
 ## Loads and shows level [param level_number] (1-based). Shows an error
@@ -330,7 +345,7 @@ func _overline_for(level: LevelData) -> String:
 	if level.is_challenge:
 		return "VAULT CHALLENGE"
 	if level.is_extreme:
-		return "EXTREME LEVEL"
+		return "INSANE LEVEL"
 	return level.title.to_upper()
 
 
@@ -365,6 +380,10 @@ func resume() -> void:
 
 ## Android back button. Returns true when handled here.
 func handle_back() -> bool:
+	if _skin_panel.visible:
+		# Back on the new-skin pop-up means LATER.
+		_show_next_achievement_or_continue()
+		return true
 	if _hint_offer.visible:
 		_hint_offer.close()
 		return true
@@ -399,6 +418,10 @@ func get_board_view() -> BoardView:
 
 func set_arrow_theme(theme: Dictionary) -> void:
 	_board_view.arrow_metal = ArrowTheme.colors_of(theme)
+	_board_view.arrow_skin = ArrowTheme.skin_of(theme)
+	_board_view.arrow_rim = ArrowTheme.rim_of(theme)
+	_board_view.arrow_idle = ArrowTheme.idle_of(theme)
+	_board_view.arrow_lock = ArrowTheme.lock_of(theme)
 
 
 func get_arrow_metal() -> PackedColorArray:
@@ -621,10 +644,9 @@ func _on_wrong_tap() -> void:
 
 ## On hidden-links levels, tapping a padlock is how its chain is revealed,
 ## so it doesn't cost a move there.
+## Tapping a locked arrow is a wrong move (on hidden-links levels too; there
+## it also reveals the hidden chains).
 func _on_locked_tap() -> void:
-	if _current_level != null and _current_level.has_twist(LevelData.TWIST_HIDDEN_LINKS):
-		_play_sound(Feedback.Sound.BLOCKED)
-		return
 	_on_wrong_tap()
 
 
@@ -646,15 +668,16 @@ func _out_of_moves() -> void:
 	_board_view.input_locked = true
 	_release_streak.reset()
 	_hint_glow.stop()
-	_end_locked_out()
-	_locked_tween = create_tween()
-	_locked_tween.tween_property(_board_view, "modulate", BOARD_DIMMED, 0.4)
+	_end_out_of_moves_moment()
+	_out_tween = create_tween()
+	_out_tween.tween_property(_board_view, "modulate", BOARD_DIMMED, 0.4)
 	if _reduced_motion:
-		_locked_tween.tween_callback(_open_out_of_moves_panel)
+		_out_tween.tween_callback(_open_out_of_moves_panel)
 		return
-	# The last key falls, then the vault takes the board back (chains cross,
-	# the padlock drops and slams shut); the card rises after.
-	_locked_tween.parallel().tween_callback(_locked_out.play).set_delay(0.15)
+	# The last key (moves are keys) flies from the key row to the middle and
+	# snaps in two; the card rises after.
+	var slot := (_pips.get_child(0) as Control).get_global_rect().get_center() - _broken_key.get_global_rect().position
+	_broken_key.play(slot)
 
 
 func _open_out_of_moves_panel() -> void:
@@ -662,8 +685,9 @@ func _open_out_of_moves_panel() -> void:
 		_out_of_moves_panel.open(_move_budget.limit, _ads != null and _ads.is_available())
 
 
-func _on_locked_out_slammed() -> void:
-	_play_sound(Feedback.Sound.LOCK_SNAP, 0.8)
+func _on_key_snapped() -> void:
+	_play_sound(Feedback.Sound.CHAIN_BREAK, 0.7)
+	_play_sound(Feedback.Sound.LOCK_SNAP, 0.6)
 	if _feedback != null:
 		_feedback.vibrate(BLOCKED_VIBRATION_MS * 2)
 	# A short, sharp shake.
@@ -673,16 +697,16 @@ func _on_locked_out_slammed() -> void:
 
 
 ## Stops the out-of-moves moment and brings the board back to full colour.
-func _end_locked_out() -> void:
-	if _locked_tween != null and _locked_tween.is_valid():
-		_locked_tween.kill()
-	_locked_out.stop()
+func _end_out_of_moves_moment() -> void:
+	if _out_tween != null and _out_tween.is_valid():
+		_out_tween.kill()
+	_broken_key.stop()
 	position = Vector2.ZERO
 	_board_view.modulate = Color.WHITE
 
 
-func get_locked_out() -> LockedOutFx:
-	return _locked_out
+func get_broken_key() -> BrokenKeyFx:
+	return _broken_key
 
 
 func _on_extra_move_requested() -> void:
@@ -701,7 +725,7 @@ func _on_ad_finished(rewarded: bool) -> void:
 		return
 	_move_budget.grant_extra(1)
 	_out_of_moves_panel.close()
-	_end_locked_out()
+	_end_out_of_moves_moment()
 	_board_view.input_locked = false
 	_state = State.PLAYING
 	_update_moves()
@@ -725,7 +749,7 @@ func _update_moves() -> void:
 			key.texture = KEY_SPENT
 			key.modulate.a = 0.0
 			key.create_tween().tween_property(key, "modulate:a", 1.0, 0.3).set_delay(KEY_DROP_SECONDS * 0.6)
-			if not _reduced_motion:
+			if not _reduced_motion and _state != State.OUT_OF_MOVES:
 				_drop_key(key)
 		elif not spent:
 			key.texture = KEY_FULL
@@ -845,7 +869,9 @@ func _on_board_cleared() -> void:
 		_challenge.record_solve(_wrong_taps)
 	elif _progress != null:
 		_points_earned = ProgressStore.POINTS_PER_LEVEL if _level_number > _progress.get_highest_completed_level() else 0
+		var points_before := _progress.get_points()
 		_progress.record_level_completed(_level_number)
+		_pending_skins = ArrowTheme.newly_earned(points_before, _progress.get_points())
 		_progress.record_stars(_level_number, ProgressStore.stars_for(_wrong_taps))
 		if _hints != null:
 			_hints.on_level_cleared(_level_number)
@@ -899,6 +925,13 @@ func _show_next_achievement_or_continue() -> void:
 	# A stray tap after the follow-up already ran (e.g. a double tap) is ignored.
 	if not _after_achievements.is_valid():
 		return
+	# A newly earned arrow skin comes first, then any achievements.
+	if not _pending_skins.is_empty():
+		_state = State.ACHIEVEMENT
+		_achievement_panel.close()
+		_skin_panel.open(_pending_skins.pop_front())
+		return
+	_skin_panel.close()
 	if _pending_unlocks.is_empty():
 		_achievement_panel.close()
 		_state = State.COMPLETE
@@ -936,7 +969,7 @@ func _count_locked(board: BoardState) -> int:
 
 
 func _close_overlays() -> void:
-	_end_locked_out()
+	_end_out_of_moves_moment()
 	# A new attempt (load or restart): the board takes touches again.
 	_board_view.input_locked = false
 	_hint_offer.hide()
@@ -946,6 +979,7 @@ func _close_overlays() -> void:
 	_pause_panel.close()
 	_complete_panel.close()
 	_achievement_panel.close()
+	_skin_panel.close()
 
 
 func _show_error(message: String) -> void:
@@ -967,3 +1001,14 @@ func _show_error(message: String) -> void:
 func _play_sound(sound: Feedback.Sound, pitch: float = 1.0) -> void:
 	if _feedback != null:
 		_feedback.play(sound, pitch)
+
+
+## USE IT: the new skin goes on right away (main saves the choice).
+func _on_skin_use(theme_id: String) -> void:
+	_play_sound(Feedback.Sound.BUTTON)
+	arrow_theme_chosen.emit(theme_id)
+	_show_next_achievement_or_continue()
+
+
+func get_skin_panel() -> SkinUnlockPanel:
+	return _skin_panel

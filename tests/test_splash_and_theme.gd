@@ -66,6 +66,7 @@ func test_main_opens_on_splash_then_title() -> void:
 	main.weekly_path = temp_save_path("splash_flow_weekly")
 	main.hints_path = temp_save_path("splash_flow_hints")
 	main.profile_path = temp_save_path("splash_flow_profile")
+	main.level_cache_dir = ""
 	tree.root.add_child(main)
 	await wait_frames(1)
 	check(main.get_current_screen() is SplashScreen, "cold start shows the splash")

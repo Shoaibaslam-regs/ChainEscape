@@ -13,9 +13,14 @@ extends RefCounted
 ## Special arrows:
 ##   spinner  turns a quarter clockwise each time an arrow leaves (and when
 ##            tapped while blocked), so its path changes as the board empties.
-##   frozen   cannot leave until [member Arrow.thaw] arrows have left.
+##   frozen   stuck in ice: each time another arrow flies right past it
+##            (its path goes through a cell beside it) one layer cracks; it
+##            can leave once all [member Arrow.thaw] layers are gone.
 ##   twins    leave together: both must be free at once (each ignores the
 ##            other as an obstacle); releasing one releases both.
+##   rock     as it leaves it knocks a stone (a wall, for good) into the
+##            first square of its way out: arrows that need that square
+##            must leave before it, or they are sealed in.
 
 var size: Vector2i:
 	get:
@@ -31,12 +36,14 @@ var _mirrors: Dictionary = {}
 ## black hole cell -> white hole cell.
 var _portals: Dictionary = {}
 var _white_holes: Dictionary[Vector2i, bool] = {}
-## Cells outside the board's shape (empty space: flying into one escapes).
+## Cells outside the board's shape: empty air (no arrow or piece can sit
+## there; arrows fly straight across them).
 var _voids: Dictionary[Vector2i, bool] = {}
 var _master_id: int = -1
 ## Arrows that have left so far (frozen arrows thaw by this count).
 var _left_count: int = 0
 var _spinner_ids: Array[int] = []
+var _last_stones: Array[Vector2i] = []
 ## Chains are barriers: an arrow cannot fly through a chain that is still on
 ## the board (it breaks when its key arrow leaves). Off on hidden-links
 ## levels, where the chains cannot be seen.
@@ -52,6 +59,11 @@ var _walled_cache: Dictionary[int, bool] = {}
 ## Active chains, rebuilt only when arrows or links change.
 var _chains_cache: Array[Vector4i] = []
 var _chains_dirty: bool = true
+var _chains_set: Dictionary[Vector4i, bool] = {}
+## The chain blocking each arrow's flight (or NO_LINK), remembered: while
+## no chain is added, chains only disappear, so "nothing blocks" stays true
+## and a remembered chain only needs checking again once it has gone.
+var _block_cache: Dictionary[int, Vector4i] = {}
 
 
 func _init(p_size: Vector2i) -> void:
@@ -138,7 +150,7 @@ func get_exit_waypoints(id: int) -> Array[Dictionary]:
 
 func _trace(arrow: Arrow) -> Dictionary:
 	if not _trace_cache.has(arrow.id):
-		_trace_cache[arrow.id] = PathTracer.trace(arrow.cell, arrow.direction, _size, _mirrors, _portals, _voids)
+		_trace_cache[arrow.id] = PathTracer.trace(arrow.cell, arrow.direction, _size, _mirrors, _portals)
 	return _trace_cache[arrow.id]
 
 
@@ -146,6 +158,7 @@ func _clear_path_caches() -> void:
 	_trace_cache.clear()
 	_path_cache.clear()
 	_walled_cache.clear()
+	_block_cache.clear()
 
 
 ## True if nothing (arrow, wall, mirror or hole) occupies the cell.
@@ -181,13 +194,36 @@ func set_spinner(id: int) -> bool:
 	return true
 
 
-## Freezes [param id] until [param thaw] arrows have left.
+## Freezes [param id] in [param thaw] layers of ice (fly-pasts to crack it).
 func set_frozen(id: int, thaw: int) -> bool:
 	var arrow := get_arrow(id)
 	if arrow == null or thaw <= 0 or is_master(id):
 		return false
 	arrow.thaw = thaw
 	return true
+
+
+## Makes [param id] a rock arrow (it must have a square in front of it).
+func set_rock(id: int) -> bool:
+	var arrow := get_arrow(id)
+	if arrow == null or arrow.rock or is_master(id) or get_exit_path(id).is_empty():
+		return false
+	arrow.rock = true
+	return true
+
+
+## Where [param id]'s stone would land if it left now (or NO_CELL).
+func rock_stone_cell(id: int) -> Vector2i:
+	var arrow := get_arrow(id)
+	if arrow == null or not arrow.rock:
+		return LevelData.NO_CELL
+	var path := get_exit_path(id)
+	return path[0] if not path.is_empty() and not _voids.has(path[0]) else LevelData.NO_CELL
+
+
+## Stones that fell in the last release (for the board's animation).
+func last_stones() -> Array[Vector2i]:
+	return _last_stones
 
 
 ## Pairs two arrows as twins. They must not wait on each other.
@@ -213,13 +249,22 @@ func is_spinner(id: int) -> bool:
 ## True while the arrow is still frozen.
 func is_frozen(id: int) -> bool:
 	var arrow := get_arrow(id)
-	return arrow != null and arrow.thaw > _left_count
+	return arrow != null and arrow.thaw > 0
 
 
-## Arrows that still have to leave before [param id] thaws (0 when free of ice).
+## Layers of ice left on [param id] (0 when free of ice).
 func thaw_remaining(id: int) -> int:
 	var arrow := get_arrow(id)
-	return maxi(arrow.thaw - _left_count, 0) if arrow != null else 0
+	return arrow.thaw if arrow != null else 0
+
+
+## True if [param id]'s way out passes right beside [param cell] (through
+## one of its four neighbouring cells): flying past it cracks its ice.
+func passes_beside(id: int, cell: Vector2i) -> bool:
+	for path_cell: Vector2i in get_exit_path(id):
+		if absi(path_cell.x - cell.x) + absi(path_cell.y - cell.y) == 1:
+			return true
+	return false
 
 
 ## The twin still on the board, or null.
@@ -234,7 +279,7 @@ func left_count() -> int:
 
 func has_specials() -> bool:
 	for arrow: Arrow in _arrows_by_id.values():
-		if arrow.spinner or arrow.thaw > 0 or arrow.twin >= 0:
+		if arrow.spinner or arrow.thaw > 0 or arrow.twin >= 0 or arrow.rock:
 			return true
 	return false
 
@@ -252,6 +297,7 @@ func _rotate(arrow: Arrow, steps: int) -> void:
 	_trace_cache.erase(arrow.id)
 	_path_cache.erase(arrow.id)
 	_walled_cache.erase(arrow.id)
+	_block_cache.erase(arrow.id)
 
 
 func get_master_id() -> int:
@@ -274,6 +320,18 @@ func add_dependency(dependent_id: int, required_id: int) -> bool:
 	if _depends_on(required_id, dependent_id):
 		return false
 	dependent.requires.append(required_id)
+	_chains_dirty = true
+	# A new chain can block arrows that were free of chains before.
+	_block_cache.clear()
+	return true
+
+
+## Removes the chain making [param dependent_id] wait for [param required_id].
+func remove_dependency(dependent_id: int, required_id: int) -> bool:
+	var dependent := get_arrow(dependent_id)
+	if dependent == null or not dependent.requires.has(required_id):
+		return false
+	dependent.requires.erase(required_id)
 	_chains_dirty = true
 	return true
 
@@ -387,11 +445,14 @@ func _can_leave_alone(id: int) -> bool:
 func get_active_chains() -> Array[Vector4i]:
 	if _chains_dirty:
 		_chains_cache.clear()
+		_chains_set.clear()
 		for arrow: Arrow in _arrows_by_id.values():
 			for required_id: int in arrow.requires:
 				var key := get_arrow(required_id)
 				if key != null:
-					_chains_cache.append(Vector4i(arrow.cell.x, arrow.cell.y, key.cell.x, key.cell.y))
+					var chain := Vector4i(arrow.cell.x, arrow.cell.y, key.cell.x, key.cell.y)
+					_chains_cache.append(chain)
+					_chains_set[chain] = true
 		_chains_dirty = false
 	return _chains_cache
 
@@ -411,6 +472,17 @@ const NO_LINK := Vector4i(-1, -1, -1, -1)
 func find_blocking_link(id: int) -> Vector4i:
 	if not chains_block:
 		return NO_LINK
+	get_active_chains()
+	if _block_cache.has(id):
+		var known := _block_cache[id]
+		if known == NO_LINK or _chains_set.has(known):
+			return known
+	var found := _find_blocking_link_now(id)
+	_block_cache[id] = found
+	return found
+
+
+func _find_blocking_link_now(id: int) -> Vector4i:
 	var arrow := get_arrow(id)
 	if arrow == null:
 		return NO_LINK
@@ -466,10 +538,29 @@ func try_exit(id: int) -> bool:
 	var twin := get_twin(id)
 	if twin != null:
 		leaving.append(twin)
+	# Rock arrows knock a stone into the first square in front of them
+	# (worked out before anything leaves; placed after).
+	var stones: Array[Vector2i] = []
+	for leaver: Arrow in leaving:
+		var stone := rock_stone_cell(leaver.id)
+		if stone != LevelData.NO_CELL:
+			stones.append(stone)
+	# Each leaving arrow cracks one layer of ice on every frozen arrow it flies
+	# right past (paths are read before anything leaves).
+	for arrow: Arrow in _arrows_by_id.values():
+		if arrow.thaw <= 0 or leaving.has(arrow):
+			continue
+		for leaver: Arrow in leaving:
+			if arrow.thaw > 0 and passes_beside(leaver.id, arrow.cell):
+				arrow.thaw -= 1
 	for arrow: Arrow in leaving:
 		_arrows_by_id.erase(arrow.id)
 		_arrow_id_by_cell.erase(arrow.cell)
 	_left_count += leaving.size()
+	_last_stones.clear()
+	for stone: Vector2i in stones:
+		if add_wall(stone):
+			_last_stones.append(stone)
 	for spinner_id: int in _spinner_ids:
 		var spinner := get_arrow(spinner_id)
 		if spinner != null:
@@ -486,8 +577,15 @@ func duplicate_state() -> BoardState:
 	copy._portals = _portals.duplicate()
 	copy._white_holes = _white_holes.duplicate()
 	copy._voids = _voids.duplicate()
+	# Flight paths depend only on arrows' cells, directions and tiles, so the
+	# copy can reuse the ones already worked out.
+	copy._trace_cache = _trace_cache.duplicate()
+	copy._path_cache = _path_cache.duplicate()
+	copy._walled_cache = _walled_cache.duplicate()
+	copy._block_cache = _block_cache.duplicate()
 	copy._master_id = _master_id
 	copy._left_count = _left_count
+	copy._last_stones = _last_stones.duplicate()
 	copy.chains_block = chains_block
 	for arrow: Arrow in _arrows_by_id.values():
 		var twin := Arrow.new(arrow.id, arrow.cell, arrow.direction)
@@ -495,6 +593,7 @@ func duplicate_state() -> BoardState:
 		twin.spinner = arrow.spinner
 		twin.thaw = arrow.thaw
 		twin.twin = arrow.twin
+		twin.rock = arrow.rock
 		copy._arrows_by_id[arrow.id] = twin
 		copy._arrow_id_by_cell[arrow.cell] = arrow.id
 	for spinner_id: int in _spinner_ids:

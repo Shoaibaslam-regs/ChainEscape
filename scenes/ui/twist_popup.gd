@@ -18,6 +18,7 @@ const ICONS: Dictionary[String, Texture2D] = {
 	LevelData.TWIST_SPINNERS: preload("res://assets/icons/twists/spinners.svg"),
 	LevelData.TWIST_FROZEN: preload("res://assets/icons/twists/frozen.svg"),
 	LevelData.TWIST_TWINS: preload("res://assets/icons/twists/twins.svg"),
+	LevelData.TWIST_ROCKS: preload("res://assets/icons/twists/rocks.svg"),
 }
 const MASTER_ICON := preload("res://assets/icons/twists/master.svg")
 const MASTER_NAME := "Master arrow"

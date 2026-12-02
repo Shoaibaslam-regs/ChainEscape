@@ -69,5 +69,5 @@ func _draw() -> void:
 	# While forging, a golden spark rides the growing tip.
 	if reveal < 1.0:
 		var tip := points[clampi(ceili(shown) - 1, 0, points.size() - 1)]
-		draw_circle(tip, cell_size * 0.13, Color(Palette.GOLD, 0.3))
-		draw_circle(tip, cell_size * 0.05, Color(Palette.GOLD_LIGHT, 0.9))
+		Stamp.draw_disc(self, tip, cell_size * 0.13, Color(Palette.GOLD, 0.3))
+		Stamp.draw_disc(self, tip, cell_size * 0.05, Color(Palette.GOLD_LIGHT, 0.9))

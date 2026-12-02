@@ -105,14 +105,15 @@ static func link_positions(from: Vector2, to: Vector2, cell: float) -> Array[Vec
 	return points
 
 
-## One metal link: a dark underlay for separation, the steel body and a
-## light highlight along its top edge.
+## One polished metal link (a soft shadow on the board, a dark rim, the
+## steel link, a lit top edge and a shaded bottom edge), drawn as two stamps
+## painted once (see Stamp): a few triangles instead of about 200.
 static func draw_link(canvas: CanvasItem, center: Vector2, angle: float, side_on: bool, cell: float, alpha: float = 1.0) -> void:
-	var radius_x := cell * 0.095
-	var radius_y := cell * (0.026 if side_on else 0.06)
-	var width := maxf(cell * (0.034 if side_on else 0.028), 1.0)
-	canvas.draw_set_transform(center, angle, Vector2(1.0, radius_y / radius_x))
-	canvas.draw_arc(Vector2.ZERO, radius_x, 0.0, TAU, 20, Color(Palette.OBSIDIAN, 0.7 * alpha), width + 2.0, true)
-	canvas.draw_arc(Vector2.ZERO, radius_x, 0.0, TAU, 20, Color(Palette.CHAIN, alpha), width, true)
-	canvas.draw_arc(Vector2.ZERO, radius_x, PI * 1.1, PI * 1.9, 10, Color(Palette.STEEL_LIGHT, 0.8 * alpha), width * 0.5, true)
+	var texture := Stamp.link(side_on)
+	var half := texture.get_size() * 0.5 * (cell / Stamp.LINK_CELL)
+	var box := Rect2(-half, half * 2.0)
+	canvas.draw_set_transform(center + Vector2(0, cell * 0.03), angle)
+	canvas.draw_texture_rect(Stamp.link_shadow(side_on), box, false, Color(0, 0, 0, 0.3 * alpha))
+	canvas.draw_set_transform(center, angle)
+	canvas.draw_texture_rect(texture, box, false, Color(1, 1, 1, alpha))
 	canvas.draw_set_transform(Vector2.ZERO)

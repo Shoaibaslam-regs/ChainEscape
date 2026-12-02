@@ -8,7 +8,13 @@ extends RefCounted
 
 
 ## The id of the arrow to show, or -1 if nothing can move.
+## On boards with special arrows (rock traps, spinner timing...) the order
+## matters, so the hint is the next move of a solution that really works.
 static func best_arrow(board: BoardState) -> int:
+	if board.has_specials():
+		var order := BoardSolver.solve_sequence(board)
+		if not order.is_empty():
+			return order[0]
 	var best := -1
 	var best_score := -1
 	for arrow: Arrow in board.get_arrows():

@@ -1,0 +1,297 @@
+class_name AnimatedFrame
+extends Control
+## A premium frame brought to life: one painting (FrameCatalog) plus
+##   frame_warp.gdshader  nudges soft regions (a head, a tail, a body),
+##   an eyelid layer      the dragon blinks,
+##   a glow layer         gems and eyes pulse, sparkles drift (added light).
+## Dragon: blinks (sometimes twice), its eye glows, its head lifts and turns
+## a little, it breathes, its tail curl sways, its gems pulse, frost drifts.
+## Deer: breathes, turns its head now and then, flicks an ear, sparkles rise
+## from its antlers, the heart gem glows and the gems twinkle.
+## Only animates while on screen. Takes no touches.
+
+const WARP := preload("res://assets/shaders/frame_warp.gdshader")
+const SPARKLE_EVERY := 0.32
+const SPARKLE_LIFE := 1.3
+
+## Off (a still picture) for reduced motion.
+static var animate := true
+
+var frame_id: String = FrameCatalog.NONE:
+	set(value):
+		frame_id = value
+		_load()
+
+var _picture := TextureRect.new()
+var _lids := Control.new()
+var _glow := Control.new()
+var _material := ShaderMaterial.new()
+var _time: float = 0.0
+var _rng := RandomNumberGenerator.new()
+## Each: [position (0..1), velocity (0..1 per second), age, size].
+var _sparkles: Array[Array] = []
+var _next_sparkle: float = 0.0
+## Dragon blink: seconds to the next, and 0..1 while closing/opening.
+var _next_blink: float = 2.0
+var _blink: float = 0.0
+var _double_blink: bool = false
+var _lid_color: Color = Color("2F5FB8")
+## Deer: the next head turn / ear flick, and their 0..1 progress.
+var _next_look: float = 2.5
+var _look: float = -1.0
+var _look_side: float = 1.0
+var _next_ear: float = 1.5
+var _ear: float = -1.0
+var _head_offset: Vector2 = Vector2.ZERO
+
+
+func _init() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_rng.randomize()
+	_material.shader = WARP
+	_picture.material = _material
+	_picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_picture.stretch_mode = TextureRect.STRETCH_SCALE
+	_picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_picture)
+	_lids.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_lids.draw.connect(_draw_lids)
+	add_child(_lids)
+	var additive := CanvasItemMaterial.new()
+	additive.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	_glow.material = additive
+	_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_glow.draw.connect(_draw_glow)
+	add_child(_glow)
+	for layer: Control in [_picture, _lids, _glow]:
+		layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	visibility_changed.connect(_update_processing)
+
+
+func _ready() -> void:
+	_update_processing()
+
+
+## Sizes and places this frame so its opening sits over [param content]
+## (this frame should be [param content]'s child): the badge fits the hole.
+func fit_around(content: Control, margin: float = 1.08) -> void:
+	var refit := func() -> void:
+		var frame := FrameCatalog.find(frame_id)
+		if not frame.has("hole"):
+			return
+		var hole: Vector3 = frame["hole"]
+		var side := minf(content.size.x, content.size.y) * margin / (2.0 * hole.z)
+		size = Vector2.ONE * side
+		position = content.size * 0.5 - Vector2(hole.x, hole.y) * side
+	if not content.resized.is_connected(refit):
+		content.resized.connect(refit)
+	refit.call()
+	set_meta("refit", refit)
+
+
+func refit() -> void:
+	if has_meta("refit"):
+		(get_meta("refit") as Callable).call()
+
+
+func is_animating() -> bool:
+	return is_processing()
+
+
+func _load() -> void:
+	var frame := FrameCatalog.find(frame_id)
+	_picture.texture = load(frame["texture"]) if frame.has("texture") else null
+	_sparkles.clear()
+	for index: int in 4:
+		_material.set_shader_parameter("region_%d" % index, Vector3.ZERO)
+		_material.set_shader_parameter("offset_%d" % index, Vector2.ZERO)
+	if frame_id == "dragon":
+		_material.set_shader_parameter("region_0", Vector3(0.31, 0.25, 0.11))
+		_material.set_shader_parameter("region_1", Vector3(0.19, 0.82, 0.14))
+		_material.set_shader_parameter("region_2", Vector3(0.8, 0.55, 0.2))
+		# The scales around the eye, a shade deeper (the eye itself is bright).
+		_lid_color = _sample(Vector2(0.335, 0.27), Color("2F5FB8")).darkened(0.25)
+	elif frame_id == "deer":
+		_material.set_shader_parameter("region_0", Vector3(0.38, 0.6, 0.12))
+		_material.set_shader_parameter("region_1", Vector3(0.355, 0.645, 0.03))
+		_material.set_shader_parameter("region_2", Vector3(0.39, 0.8, 0.08))
+	refit()
+	_update_processing()
+	_lids.queue_redraw()
+	_glow.queue_redraw()
+
+
+## The painting's colour at [param uv] (averaged), for the eyelid.
+func _sample(uv: Vector2, fallback: Color) -> Color:
+	var texture := _picture.texture
+	if texture == null:
+		return fallback
+	var image := texture.get_image()
+	if image == null:
+		return fallback
+	if image.is_compressed():
+		image.decompress()
+	var total := Color(0, 0, 0, 0)
+	var count := 0
+	for dy: int in range(-2, 3):
+		for dx: int in range(-2, 3):
+			var at := Vector2i(uv * Vector2(image.get_size())) + Vector2i(dx, dy)
+			if at.x >= 0 and at.y >= 0 and at.x < image.get_width() and at.y < image.get_height():
+				total += image.get_pixelv(at)
+				count += 1
+	return Color(total / maxf(count, 1), 1.0)
+
+
+func _update_processing() -> void:
+	set_process(animate and is_visible_in_tree() and _picture.texture != null)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_VISIBILITY_CHANGED or what == NOTIFICATION_ENTER_TREE:
+		_update_processing()
+
+
+func _process(delta: float) -> void:
+	_time += delta
+	match frame_id:
+		"dragon":
+			_step_dragon(delta)
+		"deer":
+			_step_deer(delta)
+	_step_sparkles(delta)
+	_lids.queue_redraw()
+	_glow.queue_redraw()
+
+
+func _step_dragon(delta: float) -> void:
+	# The head lifts and turns slowly, as if watching.
+	_head_offset = Vector2(sin(_time * 0.9) * 0.004, sin(_time * 1.6) * 0.005 - 0.002)
+	_material.set_shader_parameter("offset_0", _head_offset)
+	# The tail curl sways; the body breathes.
+	_material.set_shader_parameter("offset_1", Vector2(sin(_time * 2.3) * 0.009, cos(_time * 2.3) * 0.004))
+	_material.set_shader_parameter("offset_2", Vector2(sin(_time * 1.9) * 0.004, 0.0))
+	# Blinks every few seconds, sometimes twice.
+	_next_blink -= delta
+	if _blink > 0.0:
+		_blink += delta / 0.2
+		if _blink >= 1.0:
+			_blink = 0.0
+			if _double_blink:
+				_double_blink = false
+				_next_blink = 0.12
+	elif _next_blink <= 0.0:
+		_blink = 0.001
+		if _next_blink > -1.0 and _rng.randf() < 0.3:
+			_double_blink = true
+		_next_blink = _rng.randf_range(2.4, 4.6)
+	_spawn_sparkles(delta, func() -> Vector2:
+		var angle := _rng.randf_range(0.0, TAU)
+		return Vector2(0.49, 0.53) + Vector2.from_angle(angle) * _rng.randf_range(0.36, 0.46), Vector2(0, -0.03))
+
+
+func _step_deer(delta: float) -> void:
+	# Breathing: the chest rises and falls.
+	_material.set_shader_parameter("offset_2", Vector2(0.0, sin(_time * 2.0) * 0.003))
+	# Now and then it turns its head to one side, holds, and turns back.
+	_next_look -= delta
+	if _look >= 0.0:
+		_look += delta / 2.2
+		if _look >= 1.0:
+			_look = -1.0
+	elif _next_look <= 0.0:
+		_look = 0.0
+		_look_side = -1.0 if _rng.randf() < 0.5 else 1.0
+		_next_look = _rng.randf_range(3.5, 6.0)
+	var turn := 0.0
+	if _look >= 0.0:
+		turn = sin(PI * clampf(_look * 1.25, 0.0, 1.0)) * _look_side
+	_head_offset = Vector2(turn * 0.007 + sin(_time * 1.1) * 0.0015, -absf(turn) * 0.002 + sin(_time * 2.0) * 0.0015)
+	_material.set_shader_parameter("offset_0", _head_offset)
+	# A quick ear flick.
+	_next_ear -= delta
+	if _ear >= 0.0:
+		_ear += delta / 0.28
+		if _ear >= 1.0:
+			_ear = -1.0
+	elif _next_ear <= 0.0:
+		_ear = 0.0
+		_next_ear = _rng.randf_range(2.0, 4.5)
+	var flick := sin(PI * _ear) if _ear >= 0.0 else 0.0
+	_material.set_shader_parameter("offset_1", Vector2(-0.004, -0.006) * flick)
+	# Sparkles rise from the antlers.
+	_spawn_sparkles(delta, func() -> Vector2:
+		var tips: Array[Vector2] = [Vector2(0.365, 0.49), Vector2(0.275, 0.51), Vector2(0.465, 0.555), Vector2(0.25, 0.556), Vector2(0.48, 0.567)]
+		return tips[_rng.randi_range(0, tips.size() - 1)] + _head_offset, Vector2(_rng.randf_range(-0.01, 0.01), -0.05))
+
+
+func _spawn_sparkles(delta: float, where: Callable, drift: Vector2) -> void:
+	_next_sparkle -= delta
+	if _next_sparkle <= 0.0:
+		_next_sparkle = SPARKLE_EVERY * _rng.randf_range(0.6, 1.4)
+		_sparkles.append([where.call(), drift, 0.0, _rng.randf_range(0.012, 0.022)])
+
+
+func _step_sparkles(delta: float) -> void:
+	for sparkle: Array in _sparkles:
+		sparkle[0] = (sparkle[0] as Vector2) + (sparkle[1] as Vector2) * delta
+		sparkle[2] = float(sparkle[2]) + delta / SPARKLE_LIFE
+	_sparkles = _sparkles.filter(func(sparkle: Array) -> bool: return float(sparkle[2]) < 1.0)
+
+
+## The dragon's eyelid sweeping down over the eye and up again: the top
+## of the eye's oval, with a lower edge that bulges further down as it closes.
+func _draw_lids() -> void:
+	if frame_id != "dragon" or _blink <= 0.0:
+		return
+	var close := sin(PI * _blink)
+	var eye := (Vector2(0.317, 0.252) + _head_offset) * size
+	var reach_x := size.x * 0.02
+	var reach_y := size.x * 0.009
+	var lid := PackedVector2Array()
+	for index: int in 13:
+		var t := PI * index / 12.0
+		lid.append(Vector2(-cos(t) * reach_x, -reach_y * 1.2 - sin(t) * reach_y * 0.6))
+	# The lower edge back (its end points are the arc's own, so skip them).
+	for index: int in range(11, 0, -1):
+		var t := PI * index / 12.0
+		lid.append(Vector2(-cos(t) * reach_x, -reach_y * 1.2 + sin(t) * reach_y * 2.4 * close))
+	_lids.draw_set_transform(eye, -0.35)
+	_lids.draw_colored_polygon(lid, _lid_color)
+	var edge := PackedVector2Array()
+	for index: int in 13:
+		var t := PI * index / 12.0
+		edge.append(Vector2(-cos(t) * reach_x, -reach_y * 1.2 + sin(t) * reach_y * 2.4 * close))
+	_lids.draw_polyline(edge, _lid_color.darkened(0.4), maxf(size.x * 0.004, 1.0), true)
+	_lids.draw_set_transform(Vector2.ZERO)
+
+
+## Added light: eye and gem glows, the deer's heart, drifting sparkles.
+func _draw_glow() -> void:
+	match frame_id:
+		"dragon":
+			var eye := (Vector2(0.317, 0.252) + _head_offset) * size
+			var open := 1.0 - (sin(PI * _blink) if _blink > 0.0 else 0.0)
+			Stamp.draw_disc(_glow, eye, size.x * 0.016, Color(0.35, 0.7, 1.0, (0.35 + 0.2 * sin(_time * 3.0)) * open))
+			for gem: Vector2 in [Vector2(0.1, 0.49), Vector2(0.49, 0.865)]:
+				var pulse := 0.5 + 0.5 * sin(_time * 2.2 + gem.x * 9.0)
+				Stamp.draw_disc(_glow, gem * size, size.x * (0.04 + 0.012 * pulse), Color(0.2, 0.55, 1.0, 0.25 + 0.25 * pulse))
+		"deer":
+			var pulse := 0.5 + 0.5 * sin(_time * 2.6)
+			Stamp.draw_disc(_glow, Vector2(0.585, 0.79) * size, size.x * (0.07 + 0.015 * pulse), Color(0.2, 0.45, 1.0, 0.2 + 0.25 * pulse))
+			for gem: Vector2 in [Vector2(0.04, 0.5), Vector2(0.96, 0.5), Vector2(0.5, 0.08)]:
+				var twinkle := maxf(sin(_time * 1.7 + gem.x * 7.0 + gem.y * 3.0), 0.0)
+				_star(gem * size, size.x * 0.035 * twinkle, Color(0.7, 0.85, 1.0, twinkle))
+	for sparkle: Array in _sparkles:
+		var life := float(sparkle[2])
+		var fade := sin(PI * life)
+		_star((sparkle[0] as Vector2) * size, size.x * float(sparkle[3]) * fade, Color(0.75, 0.9, 1.0, fade))
+
+
+func _star(at: Vector2, reach: float, color: Color) -> void:
+	if reach <= 0.5:
+		return
+	var width := maxf(reach * 0.16, 1.0)
+	_glow.draw_line(at - Vector2(reach, 0), at + Vector2(reach, 0), color, width, true)
+	_glow.draw_line(at - Vector2(0, reach), at + Vector2(0, reach), color, width, true)
+	Stamp.draw_disc(_glow, at, width, color)

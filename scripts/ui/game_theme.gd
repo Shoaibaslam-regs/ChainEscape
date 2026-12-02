@@ -29,8 +29,16 @@ static var _cached: Theme
 ## Returns the shared theme, building it on first use.
 static func get_theme() -> Theme:
 	if _cached == null:
-		_cached = _build()
+		_cached = Theme.new()
+		_fill(_cached)
 	return _cached
+
+
+## Re-applies the current Palette (light or dark mode) to the shared theme in
+## place, so every screen already showing recolours at once.
+static func refresh() -> void:
+	if _cached != null:
+		_fill(_cached)
 
 
 ## A Cairo face at [param weight] (100–900) with optional extra letter spacing.
@@ -46,8 +54,7 @@ static func font(weight: int, letter_spacing: int = 0) -> Font:
 	return variation
 
 
-static func _build() -> Theme:
-	var theme := Theme.new()
+static func _fill(theme: Theme) -> void:
 	theme.default_font = font(500)
 	theme.default_font_size = SIZE_BODY
 
@@ -93,8 +100,7 @@ static func _build() -> Theme:
 	for icon_name: String in ["unchecked", "unchecked_disabled", "unchecked_mirrored"]:
 		theme.set_icon(icon_name, "CheckButton", toggle_off)
 	for box_name: String in ["normal", "hover", "pressed", "hover_pressed", "focus", "disabled"]:
-		theme.set_stylebox(box_name, "CheckButton", _box(Color.TRANSPARENT, Color.TRANSPARENT, 0, 0, Vector4(0, 18, 0, 18)))
-	return theme
+		theme.set_stylebox(box_name, "CheckButton", _box(Color.TRANSPARENT, Color.TRANSPARENT, 0, 0, Vector4(0, 10, 0, 10)))
 
 
 static func _add_label_style(theme: Theme, type_name: StringName, weight: int, size: int, color: Color, spacing: int) -> void:

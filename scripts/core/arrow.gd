@@ -14,10 +14,14 @@ var requires: Array[int] = []
 ## Special arrows (set through BoardState):
 ## A spinner turns a quarter clockwise each time another arrow leaves.
 var spinner: bool = false
-## Frozen until this many arrows have left the board (0 = not frozen).
+## Layers of ice left (0 = not frozen). Each time another arrow flies right
+## past it (through a cell beside it), one layer cracks.
 var thaw: int = 0
 ## Id of the twin it leaves together with, or -1.
 var twin: int = -1
+## A rock arrow knocks a stone into the first square in front of it as it
+## leaves; anything that needs that square must go first.
+var rock: bool = false
 
 
 func _init(p_id: int, p_cell: Vector2i, p_direction: Direction) -> void:

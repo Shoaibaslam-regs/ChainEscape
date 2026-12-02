@@ -334,18 +334,22 @@ func test_spinner_path_follows_its_direction() -> void:
 	check(board.can_exit(spinner), "free once it points down")
 
 
-func test_frozen_arrow_thaws_after_enough_releases() -> void:
-	var board := BoardState.new(Vector2i(5, 1))
-	var cold := board.add_arrow(Vector2i(0, 0), Arrow.Direction.UP)
-	var first := board.add_arrow(Vector2i(2, 0), Arrow.Direction.UP)
-	var second := board.add_arrow(Vector2i(4, 0), Arrow.Direction.UP)
-	check(board.set_frozen(cold, 2), "frozen for 2")
+func test_frozen_arrow_cracks_when_arrows_fly_past() -> void:
+	# The frozen arrow at (2,1) needs two fly-pasts.
+	var board := BoardState.new(Vector2i(5, 3))
+	var cold := board.add_arrow(Vector2i(2, 1), Arrow.Direction.UP)
+	var far_away := board.add_arrow(Vector2i(4, 1), Arrow.Direction.RIGHT)
+	var over := board.add_arrow(Vector2i(0, 0), Arrow.Direction.RIGHT)
+	var under := board.add_arrow(Vector2i(0, 2), Arrow.Direction.RIGHT)
+	check(board.set_frozen(cold, 2), "frozen in two layers")
 	check(not board.can_exit(cold), "frozen arrows can't leave")
-	check_eq(board.thaw_remaining(cold), 2, "two to go")
-	board.try_exit(first)
-	check_eq(board.thaw_remaining(cold), 1, "one to go")
-	board.try_exit(second)
-	check(board.can_exit(cold), "thawed")
+	board.try_exit(far_away)
+	check_eq(board.thaw_remaining(cold), 2, "an arrow leaving far away cracks nothing")
+	board.try_exit(over)
+	check_eq(board.thaw_remaining(cold), 1, "an arrow flying right past cracks one layer")
+	board.try_exit(under)
+	check_eq(board.thaw_remaining(cold), 0, "a second fly-past breaks the ice")
+	check(board.can_exit(cold), "and it can go")
 
 
 func test_twins_leave_together_and_need_both_paths() -> void:
@@ -381,12 +385,30 @@ func test_solver_handles_special_arrows() -> void:
 	check_eq(board.arrow_count(), 3, "solving does not change the board")
 
 
-func test_flying_into_a_void_cell_escapes() -> void:
-	# A 4 x 1 board whose last cell is not part of the shape.
+func test_arrows_fly_across_gaps_in_a_shape() -> void:
+	# A 4 x 1 board with a gap: the arrow beyond the gap still blocks.
 	var board := BoardState.new(Vector2i(4, 1))
 	var arrow := board.add_arrow(Vector2i(0, 0), Arrow.Direction.RIGHT)
+	board.add_void(Vector2i(1, 0))
 	board.add_void(Vector2i(2, 0))
-	board.add_arrow(Vector2i(3, 0), Arrow.Direction.UP)
-	check_eq(board.get_exit_path(arrow), [Vector2i(1, 0)] as Array[Vector2i], "the path stops where the shape ends")
-	check(board.can_exit(arrow), "so the arrow beyond the gap does not block it")
-	check_eq(board.add_arrow(Vector2i(2, 0), Arrow.Direction.UP), -1, "nothing can be placed on a void cell")
+	var beyond := board.add_arrow(Vector2i(3, 0), Arrow.Direction.UP)
+	check(not board.can_exit(arrow), "the arrow across the gap is in front of it")
+	board.try_exit(beyond)
+	check(board.can_exit(arrow), "free once that one has left")
+	check_eq(board.add_arrow(Vector2i(1, 0), Arrow.Direction.UP), -1, "nothing can be placed in the gap")
+
+
+func test_rock_drops_a_stone_in_front_of_it() -> void:
+	# The rock at (0,1) flies right; its stone lands on (1,1), which the
+	# arrow at (1,2) needs to fly up through.
+	var board := BoardState.new(Vector2i(4, 3))
+	var rock := board.add_arrow(Vector2i(0, 1), Arrow.Direction.RIGHT)
+	var needs := board.add_arrow(Vector2i(1, 2), Arrow.Direction.UP)
+	check(board.set_rock(rock), "a rock arrow")
+	check_eq(board.rock_stone_cell(rock), Vector2i(1, 1), "its stone would land just in front of it")
+	var early := board.duplicate_state()
+	early.try_exit(rock)
+	check(early.is_wall(Vector2i(1, 1)), "leaving drops the stone there for good")
+	check(not BoardSolver.is_solvable(early), "released too early, it seals the other arrow in")
+	check(BoardSolver.is_solvable(board.duplicate_state()), "but in the right order the board is solvable")
+	check_eq(HintFinder.best_arrow(board), needs, "and the hint points at the arrow that must go first")

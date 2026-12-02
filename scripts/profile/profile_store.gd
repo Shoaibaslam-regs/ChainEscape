@@ -15,6 +15,8 @@ const NAME_MAX := 16
 
 var path: String
 var player_name: String = DEFAULT_NAME
+## The premium animated frame around the badge (FrameCatalog id).
+var frame_id: String = FrameCatalog.NONE
 ## "" until a social login is connected (e.g. "facebook").
 var linked_provider: String = ""
 
@@ -44,6 +46,7 @@ static func clean_name(raw: String) -> String:
 func load_profile() -> void:
 	player_name = DEFAULT_NAME
 	linked_provider = ""
+	frame_id = FrameCatalog.NONE
 	if not FileAccess.file_exists(path):
 		return
 	var file := ConfigFile.new()
@@ -56,6 +59,9 @@ func load_profile() -> void:
 		player_name = clean_name(saved_name)
 	if saved_provider is String:
 		linked_provider = saved_provider
+	var saved_frame: Variant = file.get_value(SECTION, "frame", FrameCatalog.NONE)
+	if saved_frame is String and FrameCatalog.find(saved_frame)["id"] == saved_frame:
+		frame_id = saved_frame
 
 
 func save_profile() -> bool:
@@ -63,6 +69,7 @@ func save_profile() -> bool:
 	file.set_value(SECTION, KEY_VERSION, FORMAT_VERSION)
 	file.set_value(SECTION, "name", player_name)
 	file.set_value(SECTION, "linked_provider", linked_provider)
+	file.set_value(SECTION, "frame", frame_id)
 	var result := file.save(path)
 	if result != OK:
 		push_warning("ProfileStore: could not save %s (%s)." % [path, error_string(result)])
@@ -80,3 +87,12 @@ func set_player_name(raw: String) -> bool:
 		changed.emit()
 	return true
 
+
+
+## Chooses the animated frame (unknown ids are ignored).
+func set_frame(id: String) -> void:
+	if FrameCatalog.find(id)["id"] != id or id == frame_id:
+		return
+	frame_id = id
+	save_profile()
+	changed.emit()

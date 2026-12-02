@@ -32,6 +32,8 @@ var _glint_timer: Timer
 var _reduced_motion: bool = false
 var _points_text: String = "0 POINTS"
 var _achievements_text: String = ""
+## The rank (shown on Profile; Home keeps just name, points and stars).
+var _rank_name: String = ""
 
 
 func _ready() -> void:
@@ -46,12 +48,19 @@ func _ready() -> void:
 	_glint_timer.wait_time = TITLE_GLINT_EVERY
 	_glint_timer.timeout.connect(func() -> void: _title.play_glint(0.8))
 	add_child(_glint_timer)
+	_dress_mode_cards()
 	set_reduced_motion(false)
 
 
 ## Reduce motion: no backdrop drift, breathing, shine or cascade.
 func set_reduced_motion(reduced: bool) -> void:
 	_reduced_motion = reduced
+	_medallion.animate = not reduced
+	for shine: ShineSweep in _mode_shines:
+		if reduced:
+			shine.stop()
+		elif not shine.is_running():
+			shine.start.call_deferred()
 	if _breath != null and _breath.is_valid():
 		_breath.kill()
 	_logo.scale = Vector2.ONE
@@ -92,8 +101,7 @@ func set_next_level(level_number: int, upcoming: String = "") -> void:
 ## Rank title, progress to the next one, and points.
 func set_points(points: int) -> void:
 	var rank := Rank.for_points(points)
-	%RankName.text = String(rank["name"]).to_upper()
-	%RankBar.value = Rank.progress(points) * 100.0
+	_rank_name = String(rank["name"]).to_upper()
 	_points_text = "%d %s" % [points, "POINT" if points == 1 else "POINTS"]
 	_refresh_rank_line()
 	if rank["next_points"] >= 0:
@@ -103,6 +111,104 @@ func set_points(points: int) -> void:
 ## The player card's name.
 func set_profile(player_name: String) -> void:
 	%PlayerName.text = player_name
+
+
+## The premium animated frame around the badge (FrameCatalog id).
+func set_frame(frame_id: String) -> void:
+	var emblem := %RankButton.find_child("Emblem", true, false) as Control
+	var frame := emblem.get_node_or_null("Frame") as AnimatedFrame
+	if frame == null:
+		frame = AnimatedFrame.new()
+		frame.name = "Frame"
+		emblem.add_child(frame)
+	frame.frame_id = frame_id
+	frame.visible = frame_id != FrameCatalog.NONE
+	# A framed badge gets a wider slot, so the frame clears the name.
+	emblem.custom_minimum_size = Vector2(136 if frame.visible else 84, 84)
+	# Slightly snug, so the frame stays inside the top bar.
+	frame.fit_around(emblem, 0.92)
+
+
+func get_frame() -> AnimatedFrame:
+	return %RankButton.find_child("Frame", true, false) as AnimatedFrame
+
+
+# --- Daily and Weekly cards ------------------------------------------------
+
+## The Daily icon's gold medallion (with the "new puzzle" dot).
+var _medallion := ModeMedallion.new()
+var _mode_shines: Array[ShineSweep] = []
+
+
+## A simple premium look for the Daily and Weekly cards: a faint warm card,
+## the Daily icon set in a gold-rimmed medallion like the Weekly ring, a gold
+## chevron, and a soft band of light sweeping across now and then.
+func _dress_mode_cards() -> void:
+	for button: Button in [%DailyButton as Button, %WeeklyButton as Button]:
+		var card := StyleBoxFlat.new()
+		card.bg_color = Color(Palette.GOLD, 0.07)
+		card.set_corner_radius_all(26)
+		card.anti_aliasing = true
+		var pressed := card.duplicate() as StyleBoxFlat
+		pressed.bg_color = Color(Palette.GOLD, 0.14)
+		for state: String in ["normal", "hover"]:
+			button.add_theme_stylebox_override(state, card)
+		button.add_theme_stylebox_override("pressed", pressed)
+		button.clip_contents = true
+		button.custom_minimum_size.y = 88
+		var chevron := Label.new()
+		chevron.name = "Chevron"
+		chevron.text = "›"
+		chevron.add_theme_font_override("font", GameTheme.font(700))
+		chevron.add_theme_font_size_override("font_size", 40)
+		chevron.add_theme_color_override("font_color", Color(Palette.GOLD, 0.8))
+		chevron.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		chevron.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
+		chevron.offset_left = -30
+		chevron.offset_right = -12
+		chevron.offset_top = -30
+		chevron.offset_bottom = 24
+		button.add_child(chevron)
+		var shine := ShineSweep.new()
+		shine.modulate.a = 0.45
+		button.add_child(shine)
+		_mode_shines.append(shine)
+	# Daily takes Weekly's shape: the medallion on the left, the title and
+	# status stacked beside it.
+	var icon := %DailyButton.find_child("Icon", true, false) as TextureRect
+	var head := icon.get_parent() as HBoxContainer
+	var kind := head.find_child("Kind", false, false) as Label
+	var card_box := head.get_parent() as BoxContainer
+	head.add_theme_constant_override("separation", 14)
+	head.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_medallion.custom_minimum_size = Vector2(56, 56)
+	_medallion.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(_medallion)
+	head.move_child(_medallion, 0)
+	icon.reparent(_medallion)
+	var text := VBoxContainer.new()
+	text.alignment = BoxContainer.ALIGNMENT_CENTER
+	text.add_theme_constant_override("separation", 2)
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	head.add_child(text)
+	kind.reparent(text)
+	(%DailyStatus as Label).reparent(text)
+	card_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	icon.custom_minimum_size = Vector2.ZERO
+	icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	icon.offset_left = 14
+	icon.offset_top = 14
+	icon.offset_right = -14
+	icon.offset_bottom = -14
+
+
+func get_daily_medallion() -> ModeMedallion:
+	return _medallion
+
+
+func get_mode_shines() -> Array[ShineSweep]:
+	return _mode_shines
 
 
 func get_player_name_text() -> String:
@@ -116,6 +222,7 @@ func set_stars(stars: int) -> void:
 ## [param status] e.g. "New puzzle", "Solved", "5-day streak".
 func set_daily_status(status: String) -> void:
 	%DailyStatus.text = status
+	_medallion.has_news = status == "New puzzle"
 
 
 func set_weekly_progress(solved: int, total: int) -> void:
@@ -135,15 +242,17 @@ func get_points_text() -> String:
 	return _points_text
 
 
+## Home's player card: the name, and under it points and stars.
 func _refresh_rank_line() -> void:
-	var line := _points_text
-	if not _achievements_text.is_empty():
-		line += "  ·  %s ACHIEVEMENTS ›" % _achievements_text
-	%PointsLabel.text = line
+	%PointsLabel.text = _points_text
 
 
 func get_rank_text() -> String:
-	return %RankName.text
+	return _rank_name
+
+
+func get_stats_line_text() -> String:
+	return "%s ★ %s" % [%PointsLabel.text, %StarsLabel.text]
 
 
 func get_stars_text() -> String:

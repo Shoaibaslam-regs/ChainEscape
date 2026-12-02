@@ -188,15 +188,15 @@ func test_twists_are_introduced_then_mixed() -> void:
 func test_twist_schedule() -> void:
 	var sequence := _get_sequence()
 	for level_number: int in range(1, LevelSequence.FIRST_CHALLENGE_LEVEL):
-		check(sequence.twists_for_level(level_number).is_empty(), "no twists before the first debut (level %d)" % level_number)
+		check(sequence.base_twists_for_level(level_number).is_empty(), "no twists before the first debut (level %d)" % level_number)
 	for index: int in LevelSequence.TWIST_ORDER.size():
 		var debut := sequence.debut_level(index)
 		var twist := LevelSequence.TWIST_ORDER[index]
-		check_eq(sequence.twists_for_level(debut), PackedStringArray([twist]), "%s debuts at %d" % [twist, debut])
+		check_eq(sequence.base_twists_for_level(debut), PackedStringArray([twist]), "%s debuts at %d" % [twist, debut])
 		for practice: int in range(1, LevelSequence.PRACTICE_LEVELS + 1):
-			check_eq(sequence.twists_for_level(debut + practice), PackedStringArray([twist]), "%s practice at %d" % [twist, debut + practice])
+			check_eq(sequence.base_twists_for_level(debut + practice), PackedStringArray([twist]), "%s practice at %d" % [twist, debut + practice])
 	var first_merge := sequence.first_merge_level()
-	check_eq(sequence.twists_for_level(first_merge), PackedStringArray([LevelSequence.TWIST_ORDER[0], LevelSequence.TWIST_ORDER[1]]), "first merge at %d uses the first two twists" % first_merge)
+	check_eq(sequence.base_twists_for_level(first_merge), PackedStringArray([LevelSequence.TWIST_ORDER[0], LevelSequence.TWIST_ORDER[1]]), "first merge at %d uses the first two twists" % first_merge)
 	check(sequence.get_level(first_merge).is_first_merge, "first merge flagged")
 	check(sequence.get_level(50).is_first_master and not sequence.get_level(100).is_first_master, "only level 50 is the first master")
 
@@ -208,7 +208,7 @@ func test_random_twists_follow_the_rules() -> void:
 	var counted := 0
 	var previous := PackedStringArray()
 	for level_number: int in range(LevelSequence.FIRST_CHALLENGE_LEVEL, 600):
-		var twists := sequence.twists_for_level(level_number)
+		var twists := sequence.base_twists_for_level(level_number)
 		var known: Array[String] = []
 		for index: int in LevelSequence.TWIST_ORDER.size():
 			if sequence.debut_level(index) <= level_number:
@@ -415,8 +415,11 @@ func test_moves_vary_between_levels() -> void:
 		counts[moves] += 1
 		check_eq(sequence.moves_for(level_number), moves, "level %d: same moves every time" % level_number)
 		var board_size := sequence.size_for(level_number)
-		if sequence.is_extreme(level_number) or sequence.is_master_level(level_number) or board_size >= LevelSequence.MOVES_ALWAYS_THREE_FROM_SIZE:
-			check_eq(moves, 3, "EXTREME / Master / biggest board level %d keeps 3 moves" % level_number)
+		if sequence.is_extreme(level_number):
+			check_eq(moves, 1 if board_size < LevelSequence.MOVES_NO_ONE_FROM_SIZE else 2, "INSANE level %d: 1 wrong move (2 on big boards)" % level_number)
+			continue
+		if sequence.is_master_level(level_number) or board_size >= LevelSequence.MOVES_ALWAYS_THREE_FROM_SIZE:
+			check_eq(moves, 3, "Master / biggest board level %d keeps 3 moves" % level_number)
 		elif sequence.challenge_index(level_number) >= 0:
 			check_eq(moves, 2, "Vault %d allows 2 moves" % level_number)
 		if board_size >= LevelSequence.MOVES_NO_ONE_FROM_SIZE:
@@ -430,6 +433,8 @@ func test_moves_vary_between_levels() -> void:
 func test_special_arrows_appear_and_stay_solvable() -> void:
 	var sequence := _get_sequence()
 	for twist: String in LevelData.SPECIAL_ARROW_TWISTS:
+		if not LevelSequence.TWIST_ORDER.has(twist):
+			continue  # rocks: INSANE levels only (tested separately)
 		var debut := sequence.debut_level(LevelSequence.TWIST_ORDER.find(twist))
 		for level_number: int in [debut, debut + 1]:
 			var level := sequence.get_level(level_number)
@@ -480,3 +485,75 @@ func test_shaped_levels_are_solvable_and_keep_arrows_on_the_board() -> void:
 			check(not board.is_void(arrow.cell), "level %d: arrows only on the board" % level_number)
 		check(BoardSolver.is_solvable(board), "level %d (%s) is solvable" % [level_number, level.shape_name])
 	check(seen > 30, "plenty of shaped levels checked (%d)" % seen)
+
+
+## Saved levels (LevelSequence's disk cache) are keyed by GENERATION_VERSION.
+## If level output changes, phones would keep serving the old saved puzzles,
+## so this fingerprint of a few generated levels must change together with
+## that version: when this test fails, raise GENERATION_VERSION and put the
+## new fingerprint (printed below) here.
+const LEVEL_FINGERPRINT := {"version": 2, "sha256": "557980b59887d14331b7484f67e5ff848b5aef1bd969da77578ad7d65669f746"}
+
+
+func test_saved_levels_match_the_generator() -> void:
+	var sequence := LevelSequence.new(load(CATALOG_PATH))
+	var parts := PackedStringArray()
+	for level_number: int in [6, 30, 77, 150, 300]:
+		var level := sequence.get_level(level_number)
+		parts.append("%d|%s|%s|%s|%s|%s|%s" % [level_number, level.layout, level.dependencies, level.portals, level.frozen, level.spinners, level.twins])
+	var fingerprint := "\n".join(parts).sha256_text()
+	print("  level fingerprint: %s" % fingerprint)
+	check_eq(LevelSequence.GENERATION_VERSION, LEVEL_FINGERPRINT["version"], "fingerprint recorded for this generation version")
+	check_eq(fingerprint, LEVEL_FINGERPRINT["sha256"], "levels unchanged for this GENERATION_VERSION (if you changed level output on purpose, raise GENERATION_VERSION and update LEVEL_FINGERPRINT)")
+
+
+func test_levels_saved_to_disk_load_back_the_same() -> void:
+	var folder := "user://test_level_cache"
+	_remove_folder(folder)
+	var first := LevelSequence.new(load(CATALOG_PATH), folder)
+	var built := first.get_level(40)
+	check(first.is_saved_on_disk(40), "a built level is saved")
+	var second := LevelSequence.new(load(CATALOG_PATH), folder)
+	var started := Time.get_ticks_usec()
+	var loaded := second.get_level(40)
+	var load_ms := (Time.get_ticks_usec() - started) / 1000.0
+	check(loaded != null and loaded.layout == built.layout and loaded.dependencies == built.dependencies and loaded.twists == built.twists and loaded.shape_name == built.shape_name, "and loads back exactly")
+	check(load_ms < 50.0, "loading it is instant (%.1f ms)" % load_ms)
+	DirAccess.make_dir_recursive_absolute(folder.path_join("v0"))
+	LevelSequence.new(load(CATALOG_PATH), folder)
+	check(not DirAccess.dir_exists_absolute(folder.path_join("v0")), "levels from older versions are removed")
+	_remove_folder(folder)
+
+
+func _remove_folder(folder: String) -> void:
+	if not DirAccess.dir_exists_absolute(folder):
+		return
+	for sub: String in DirAccess.get_directories_at(folder):
+		for file: String in DirAccess.get_files_at(folder.path_join(sub)):
+			DirAccess.remove_absolute(folder.path_join(sub).path_join(file))
+		DirAccess.remove_absolute(folder.path_join(sub))
+	DirAccess.remove_absolute(folder)
+
+
+
+func test_insane_levels_have_rock_traps_and_a_narrow_start() -> void:
+	var sequence := _get_sequence()
+	var insane := 0
+	var with_rocks := 0
+	var narrow := 0
+	for level_number: int in range(LevelSequence.EXTREME_START, 120):
+		if not sequence.is_extreme(level_number):
+			continue
+		insane += 1
+		var level := sequence.get_level(level_number)
+		check(level.has_twist(LevelData.TWIST_ROCKS), "INSANE level %d has rock arrows" % level_number)
+		check(BoardSolver.is_solvable(level.build_board()), "INSANE level %d is solvable" % level_number)
+		if not level.rocks.is_empty():
+			with_rocks += 1
+		var board := level.build_board()
+		var free := board.get_arrows().filter(func(arrow: Arrow) -> bool: return board.can_exit(arrow.id)).size()
+		if free <= 3:
+			narrow += 1
+	check(insane >= 20, "INSANE every 3-4 levels (%d by level 120)" % insane)
+	check(with_rocks >= insane * 0.85, "nearly every INSANE level gets rocks (%d of %d)" % [with_rocks, insane])
+	check(narrow >= insane / 2, "most INSANE levels start with 3 or fewer free arrows (%d of %d)" % [narrow, insane])

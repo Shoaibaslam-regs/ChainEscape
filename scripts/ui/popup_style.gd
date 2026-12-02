@@ -3,23 +3,20 @@ extends RefCounted
 ## The premium look shared by every pop-up (Out of moves, New twist, Out of
 ## hints, Pause, Achievement): a clean deep card with no border, outline,
 ## corner marks or shadow, softly filled secondary buttons so
-## only the gold main button stands out, slow gold rays behind, a shine
+## only the gold main button stands out, slow gold rays behind celebrations (not Out of moves or Out of hints), a shine
 ## across the main button, and an entrance where the card springs up and its
 ## contents cascade in.
 
-const CARD_COLOR := Color("161A22")
 const CORNER_RADIUS := 44
 const OPEN_SECONDS := 0.45
 const CASCADE_START := 0.1
 const CASCADE_STEP := 0.05
-const SOFT_BUTTON := Color("1F2430")
-const SOFT_BUTTON_PRESSED := Color("2A3140")
 
 
 ## The card's panel: deep surface, no border, no shadow.
 static func card_box(accent: Color) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
-	box.bg_color = CARD_COLOR
+	box.bg_color = Palette.CARD
 	box.set_corner_radius_all(CORNER_RADIUS)
 	box.content_margin_left = 44
 	box.content_margin_right = 44
@@ -32,8 +29,8 @@ static func card_box(accent: Color) -> StyleBoxFlat:
 ## An inner box (stat or progress card) without an outline: a soft fill.
 static func soft_box() -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
-	box.bg_color = SOFT_BUTTON
-	box.set_corner_radius_all(28)
+	box.bg_color = Palette.SOFT_BUTTON
+	box.set_corner_radius_all(GameTheme.CARD_RADIUS)
 	box.content_margin_left = 32
 	box.content_margin_right = 32
 	box.content_margin_top = 24
@@ -51,14 +48,14 @@ static func soften_buttons(content: Node) -> void:
 			continue
 		var original := button.get_theme_stylebox("normal")
 		var normal := StyleBoxFlat.new()
-		normal.bg_color = SOFT_BUTTON
-		normal.set_corner_radius_all(30)
+		normal.bg_color = Palette.SOFT_BUTTON
+		normal.set_corner_radius_all(GameTheme.BUTTON_RADIUS)
 		normal.anti_aliasing = true
 		# Keep the button's own inner padding (icons stay off the edge).
 		for side: Side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
 			normal.set_content_margin(side, maxf(original.get_content_margin(side), 28.0 if side == SIDE_LEFT or side == SIDE_RIGHT else 0.0) if original != null else 28.0)
 		var pressed := normal.duplicate() as StyleBoxFlat
-		pressed.bg_color = SOFT_BUTTON_PRESSED
+		pressed.bg_color = Palette.SOFT_BUTTON_PRESSED
 		for state: String in ["normal", "hover", "focus", "disabled"]:
 			button.add_theme_stylebox_override(state, normal)
 		button.add_theme_stylebox_override("pressed", pressed)

@@ -11,19 +11,21 @@ signal exit_finished
 const EXIT_SPEED_CELLS_PER_SECOND := 14.0
 const MIN_EXIT_DURATION := 0.18
 const UNLOCK_DURATION := 0.32
-const GLOW_ALPHA := 0.17
-const GLOW_SIZE_CELLS := 1.0
 ## Arrows are drawn this much smaller than their cell, so the board breathes.
 ## Taps still use the whole cell.
 const ARROW_SCALE := 0.85
 ## The master arrow is drawn this much larger than a normal arrow.
 const MASTER_SCALE := 1.22
-## Arrow pointing right, in units of half a cell.
+## Arrow pointing right, in units of half a cell: a bold shaft and head.
 const ARROW_SHAPE: Array[Vector2] = [
-	Vector2(-0.55, -0.155), Vector2(0.13, -0.155), Vector2(0.13, -0.46),
-	Vector2(0.63, 0.0),
-	Vector2(0.13, 0.46), Vector2(0.13, 0.155), Vector2(-0.55, 0.155),
+	Vector2(-0.6, -0.2), Vector2(0.05, -0.2), Vector2(0.05, -0.5),
+	Vector2(0.66, 0.0),
+	Vector2(0.05, 0.5), Vector2(0.05, 0.2), Vector2(-0.6, 0.2),
 ]
+## The polished-metal look: a soft shadow below (in cells, screen-down),
+## a dark rim and a shine along the top of the shaft.
+const SHADOW_DROP_CELLS := 0.05
+const SHADOW_ALPHA := 0.35
 ## Badges sit where their chain meets the arrow: this far from the cell
 ## centre, in cells, matching ChainLayer.END_INSET_CELLS.
 const BADGE_DISTANCE_CELLS := ChainLayer.END_INSET_CELLS
@@ -31,7 +33,6 @@ const BADGE_DISTANCE_CELLS := ChainLayer.END_INSET_CELLS
 const DEFAULT_LOCK_DIRECTION := Vector2(0.7071, -0.7071)
 const DEFAULT_KEY_DIRECTION := Vector2(-0.7071, 0.7071)
 
-static var _glow_texture: GradientTexture2D
 static var _badge_font: Font
 
 var arrow_id: int = -1
@@ -41,6 +42,42 @@ var metal: PackedColorArray = ArrowTheme.colors_of(ArrowTheme.THEMES[0]):
 		if value.size() == 3 and value != metal:
 			metal = value
 			queue_redraw()
+## The theme's skin: "metal", or "ice" (see-through frosted ice, Snowflake).
+var skin: String = "metal":
+	set(value):
+		if value != skin:
+			skin = value
+			queue_redraw()
+## The theme's edge colour; transparent = the dark stop darkened.
+var rim: Color = Color.TRANSPARENT:
+	set(value):
+		if value != rim:
+			rim = value
+			queue_redraw()
+## The theme's living animation (see ArrowTheme): "shine", "twinkle",
+## "starlight", "heartbeat", "rim_spark" or "frost".
+var idle_effect: String = "shine"
+## 0..1 while the living animation plays (-1 = none).
+var _idle: float = -1.0:
+	set(value):
+		_idle = value
+		queue_redraw()
+var _idle_tween: Tween
+var _beat_tween: Tween
+const IDLE_SECONDS := 0.9
+## Locked arrows' metal (the theme's): light / mid / dark.
+var lock_metal: PackedColorArray = PackedColorArray([Palette.STEEL_LIGHT, Palette.STEEL, Palette.STEEL_DARK]):
+	set(value):
+		if value.size() == 3 and value != lock_metal:
+			lock_metal = value
+			queue_redraw()
+## Rock arrows are carved stone (light / mid / dark), whatever the theme.
+const ROCK_STONE: Array[Color] = [Color("D2CBBC"), Color("8F887B"), Color("4A453D")]
+const ROCK_EDGE := Color("2B2722")
+## The master arrow's own skin: royal violet enamel.
+const MASTER_METAL: Array[Color] = [Color("F1E4FF"), Color("8E5BE8"), Color("3A1772")]
+## The diamond in the master's shaft: top, left, right, bottom facets.
+const DIAMOND: Array[Color] = [Color("FFFFFF"), Color("D9F4FF"), Color("8FD0F5"), Color("5BA8DD")]
 var direction: Arrow.Direction = Arrow.Direction.RIGHT
 var is_exiting: bool = false
 
@@ -78,8 +115,8 @@ var is_key: bool = false:
 		is_key = value
 		queue_redraw()
 
-## The master arrow: larger, with a halo and a compass ring. Releasing it
-## clears the level.
+## The master arrow: larger, in royal violet enamel with a gold rim and a
+## diamond set in its shaft (whatever the theme). Releasing it clears the level.
 var is_master: bool = false:
 	set(value):
 		if value == is_master:
@@ -159,6 +196,7 @@ const ICE_COLOR := Color("A8E2FF")
 ## Twin pairs: each pair's jewel colour (pink, violet, sky, mint...).
 const TWIN_COLORS: Array[Color] = [Color("FF7EB6"), Color("B98CFF"), Color("5FD4FF"), Color("7EE6A8")]
 const TURN_SECONDS := 0.3
+const ROCK_COLOR := Color("8A8F9C")
 ## Crack lines (in half-cell units) that appear one per release on ice.
 static var ICE_CRACKS: Array[PackedVector2Array] = [
 	PackedVector2Array([Vector2(-0.1, -0.85), Vector2(0.05, -0.4), Vector2(-0.12, -0.05), Vector2(0.1, 0.3)]),
@@ -173,6 +211,13 @@ var is_spinner: bool = false:
 		if value == is_spinner:
 			return
 		is_spinner = value
+		queue_redraw()
+## A rock arrow: a stone rides on its tail (it drops a stone as it leaves).
+var is_rock: bool = false:
+	set(value):
+		if value == is_rock:
+			return
+		is_rock = value
 		queue_redraw()
 ## Index of its twin pair (both twins share it: same jewel colour), or -1.
 var twin_pair: int = -1:
@@ -209,7 +254,7 @@ var _ice: float = 0.0:
 	set(value):
 		_ice = value
 		queue_redraw()
-## 0..1 while the special look (spin ring, ice, twin outline, master halo)
+## 0..1 while the special look (spin ring, ice, twin jewel, master diamond)
 ## comes alive at level start.
 var special_reveal: float = 1.0:
 	set(value):
@@ -254,8 +299,6 @@ func setup(arrow: Arrow) -> void:
 	direction = arrow.direction
 	rotation = Vector2(Arrow.direction_to_vector(direction)).angle()
 	_target_rotation = rotation
-	if _glow_texture == null:
-		_glow_texture = _make_glow_texture()
 	if _badge_font == null:
 		_badge_font = GameTheme.font(900)
 
@@ -265,28 +308,20 @@ func _draw() -> void:
 	var offset := Vector2(_bump * cell_size, 0.0)
 	if _trail.size() > 1:
 		_draw_trail()
-	if is_master and special_reveal > 0.0:
-		_draw_master_halo()
-	if _warmth > 0.0:
-		var glow_size := Vector2.ONE * cell_size * GLOW_SIZE_CELLS * ARROW_SCALE * (1.5 if is_master else 1.0)
-		var glow_alpha := GLOW_ALPHA * (2.2 if is_master else 1.0)
-		draw_texture_rect(_glow_texture, Rect2(offset - glow_size * 0.5, glow_size), false, Color(metal[1], glow_alpha * _warmth))
-
-	var points := PackedVector2Array()
-	var colors := PackedColorArray()
-	for point: Vector2 in ARROW_SHAPE:
-		var local := offset + point * half
-		points.append(local)
-		# Light comes from the top of the screen, whatever the rotation.
-		var height := clampf(local.rotated(rotation).y / (half * 1.3) * 0.5 + 0.5, 0.0, 1.0)
-		colors.append(_metal_color(height))
-	draw_polygon(points, colors)
-	var outline := points.duplicate()
-	outline.append(points[0])
-	draw_polyline(outline, Color(metal[0] if _warmth > 0.5 else Palette.STEEL_LIGHT, 0.35), maxf(cell_size * 0.012, 1.0), true)
-
+	if _idle >= 0.0 and idle_effect == "heartbeat" and not is_master:
+		# Ruby's heartbeat: a warm glow behind the arrow.
+		Stamp.draw_disc(self, offset, half * 1.05, Color(_stops()[1], 0.4 * _heartbeat(_idle)))
+	var body := _draw_metal_body(offset, half)
+	if _idle >= 0.0:
+		_draw_idle(body, offset, half)
 	if _shimmer > 0.0:
-		draw_colored_polygon(points, Color(1, 1, 1, 0.32 * sin(PI * _shimmer)))
+		draw_colored_polygon(body, Color(1, 1, 1, 0.32 * sin(PI * _shimmer)))
+	_draw_overlays(offset, half)
+
+
+## Everything drawn over the arrow's body: activation burst, wrong mark,
+## spinner ring, jewel, rock, ice and badges.
+func _draw_overlays(offset: Vector2, half: float) -> void:
 	if _activation > 0.0:
 		_draw_activation()
 	if _wrong > 0.01:
@@ -309,6 +344,249 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO)
 
 
+## The arrow's body: a soft shadow below, the metal lit from the top of the
+## screen, a rim and a shine along the shaft. The Snowflake theme makes free
+## arrows see-through frosted ice; the master arrow gets a double gold rim
+## and a diamond. Returns its outline (the twins' shimmer reuses it).
+func _draw_metal_body(offset: Vector2, half: float) -> PackedVector2Array:
+	# How icy it looks (locked arrows stay steel, so the ice fades with warmth).
+	var stone := is_rock and not is_master
+	var frost := _warmth * (1.0 - _wrong) * (1.0 - _flash) if skin == "ice" and not is_master and not stone else 0.0
+	var points := PackedVector2Array()
+	var colors := PackedColorArray()
+	for point: Vector2 in (_rock_shape() if stone else ARROW_SHAPE):
+		var local := offset + point * half
+		points.append(local)
+		# Light comes from the top of the screen, whatever the rotation.
+		var height := clampf(local.rotated(rotation).y / (half * 1.1) * 0.5 + 0.5, 0.0, 1.0)
+		colors.append(Color(_metal_color(height), 1.0 - 0.3 * frost))
+	if not is_exiting:
+		var down := Vector2(0, cell_size * SHADOW_DROP_CELLS).rotated(-rotation)
+		var shadow := PackedVector2Array()
+		for point: Vector2 in points:
+			shadow.append(point + down)
+		draw_colored_polygon(shadow, Color(0, 0, 0, SHADOW_ALPHA * (1.0 - 0.5 * frost)))
+	var closed := points.duplicate()
+	closed.append(points[0])
+	var rim_width := maxf(cell_size * 0.035, 1.5)
+	if is_master:
+		# A double gold rim: dark gold outside, bright gold inside.
+		draw_polyline(closed, Palette.GOLD_INK, rim_width * 2.6, true)
+		draw_polyline(closed, Palette.GOLD_LIGHT.lerp(Palette.GOLD, 0.4), rim_width * 1.3, true)
+	elif stone:
+		draw_polyline(closed, ROCK_EDGE, rim_width * 1.2, true)
+	else:
+		# Frost edge: white on the dark board, icy blue on the light one.
+		var frost_edge := Color("3F86B0") if Palette.is_light else Color(1, 1, 1, 0.9)
+		draw_polyline(closed, _rim_color().lerp(frost_edge, frost), rim_width, true)
+	draw_polygon(points, colors)
+	if stone:
+		_draw_stone_details(offset, half)
+	else:
+		draw_line(offset + Vector2(-0.48, -0.1) * half, offset + Vector2(0.0, -0.1) * half, Color(1, 1, 1, 0.45 + 0.3 * frost), maxf(half * 0.06, 1.0), true)
+	if frost > 0.0:
+		_draw_frost(offset, half, frost)
+	if is_master:
+		_draw_diamond(offset + Vector2(-0.3, 0.0) * half, half, special_reveal)
+	return points
+
+
+func _stops() -> Array:
+	if is_master:
+		return MASTER_METAL
+	return ROCK_STONE if is_rock else Array(metal)
+
+
+## Can it play its living animation now (free, settled, not leaving)?
+func can_idle() -> bool:
+	return not is_exiting and not is_locked and _wrong <= 0.0 and _idle < 0.0 and is_equal_approx(special_reveal, 1.0) and is_equal_approx(modulate.a, 1.0) and _trail.is_empty()
+
+
+## Plays the theme's living animation once.
+func play_idle() -> void:
+	_kill(_idle_tween)
+	_idle = 0.0
+	_idle_tween = create_tween()
+	_idle_tween.tween_property(self, "_idle", 1.0, IDLE_SECONDS)
+	_idle_tween.tween_callback(func() -> void: _idle = -1.0)
+	if idle_effect == "heartbeat" and not is_master:
+		# Two beats: the arrow swells and settles, twice.
+		_beat_tween = create_tween()
+		var beat := _beat_tween
+		for strength: float in [1.09, 1.05]:
+			beat.tween_property(self, "scale", Vector2.ONE * strength, 0.12).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+			beat.tween_property(self, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+
+## Stops the living animation (the arrow is pressed, leaves or is reset).
+func stop_idle() -> void:
+	if _idle < 0.0 and (_beat_tween == null or not _beat_tween.is_valid()):
+		return
+	_kill(_idle_tween)
+	_kill(_beat_tween)
+	_idle = -1.0
+
+
+func is_idling() -> bool:
+	return _idle >= 0.0
+
+
+## Two beats over the animation: 0..1 strength.
+static func _heartbeat(t: float) -> float:
+	return maxf(sin(clampf(t / 0.35, 0.0, 1.0) * PI), 0.7 * sin(clampf((t - 0.36) / 0.35, 0.0, 1.0) * PI))
+
+
+## The theme's living animation, drawn over the body.
+func _draw_idle(body: PackedVector2Array, offset: Vector2, half: float) -> void:
+	var t := _idle
+	var peak := sin(PI * t)
+	if is_master:
+		_draw_rim_spark(body, t, Palette.GOLD_LIGHT)
+		_draw_glint(offset + Vector2(-0.3, 0.0) * half, half * 0.45 * peak, peak)
+		return
+	match idle_effect:
+		"shine":
+			_draw_shine_band(body, offset, half, t, 0.5)
+		"twinkle":
+			draw_colored_polygon(body, Color(1, 1, 1, 0.16 * peak))
+			_draw_glint(offset + Vector2(0.3, -0.18) * half, half * 0.42 * peak, peak)
+		"starlight":
+			for index: int in 3:
+				var local := clampf((t - index * 0.22) / 0.45, 0.0, 1.0)
+				var star := sin(PI * local)
+				_draw_glint(offset + Vector2(-0.4 + index * 0.4, -0.08 + 0.08 * (index % 2)) * half, half * 0.3 * star, star)
+		"heartbeat":
+			draw_colored_polygon(body, Color(1, 0.85, 0.85, 0.22 * _heartbeat(t)))
+		"rim_spark":
+			_draw_rim_spark(body, t, rim if rim.a > 0.0 else Palette.GOLD_LIGHT)
+		"frost":
+			_draw_shine_band(body, offset, half, t, 0.35)
+			_draw_glint(offset + Vector2(0.2, -0.15) * half, half * 0.36 * peak, peak)
+			var down := Vector2(0, 1).rotated(-rotation)
+			for index: int in 3:
+				var start := offset + Vector2(-0.35 + index * 0.3, 0.1 * index) * half
+				var fall := start + down * half * (0.2 + 0.9 * t) + Vector2(sin(t * 6.0 + index), 0).rotated(-rotation) * half * 0.06
+				Stamp.draw_disc(self, fall, half * (0.05 - 0.01 * index), Color(1, 1, 1, 0.85 * peak))
+
+
+## A slanted band of light sweeping from tail to head, kept inside the body.
+func _draw_shine_band(body: PackedVector2Array, offset: Vector2, half: float, t: float, strength: float) -> void:
+	var x := offset.x + lerpf(-0.95, 0.95, t) * half
+	var band := PackedVector2Array([Vector2(x - 0.04 * half, -half), Vector2(x + 0.16 * half, -half), Vector2(x + 0.04 * half, half), Vector2(x - 0.16 * half, half)])
+	for piece: PackedVector2Array in Geometry2D.intersect_polygons(body, band):
+		draw_colored_polygon(piece, Color(1, 1, 1, strength * sin(PI * t)))
+
+
+## A bright spark racing once around the arrow's edge, with a short tail.
+func _draw_rim_spark(body: PackedVector2Array, t: float, color: Color) -> void:
+	var perimeter := 0.0
+	for index: int in body.size():
+		perimeter += body[index].distance_to(body[(index + 1) % body.size()])
+	var fade := sin(PI * t)
+	for step: int in 5:
+		var at := _point_on_outline(body, fposmod(t - step * 0.025, 1.0) * perimeter)
+		Stamp.draw_disc(self, at, cell_size * (0.05 - step * 0.008), Color(color, fade * (1.0 - step * 0.18)))
+	_draw_glint(_point_on_outline(body, t * perimeter), cell_size * 0.12 * fade, fade, color.lerp(Color.WHITE, 0.5))
+
+
+static func _point_on_outline(points: PackedVector2Array, distance: float) -> Vector2:
+	for index: int in points.size():
+		var a := points[index]
+		var b := points[(index + 1) % points.size()]
+		var length := a.distance_to(b)
+		if distance <= length:
+			return a.lerp(b, distance / maxf(length, 0.001))
+		distance -= length
+	return points[0]
+
+
+## A rock arrow's outline: the arrow's shape with chiselled, uneven edges
+## (each edge broken into chips; the same rock always has the same chips).
+func _rock_shape() -> Array[Vector2]:
+	var chipped: Array[Vector2] = []
+	var chip_seed := float(arrow_id) * 1.7
+	for index: int in ARROW_SHAPE.size():
+		var a := ARROW_SHAPE[index]
+		var b := ARROW_SHAPE[(index + 1) % ARROW_SHAPE.size()]
+		var normal := (b - a).orthogonal().normalized()
+		chipped.append(a)
+		var chips := 3 if a.distance_to(b) > 0.4 else 1
+		for chip: int in range(1, chips + 1):
+			var t := float(chip) / (chips + 1)
+			var dent := sin(chip_seed + index * 3.1 + chip * 1.9) * 0.045
+			chipped.append(a.lerp(b, t) + normal * dent)
+	return chipped
+
+
+## Carved stone: a few dark cracks, pale and dark specks, a dull lit edge.
+func _draw_stone_details(offset: Vector2, half: float) -> void:
+	var crack := Color(ROCK_EDGE, 0.75)
+	var width := maxf(half * 0.04, 1.0)
+	var chip_seed := float(arrow_id)
+	draw_polyline(PackedVector2Array([offset + Vector2(-0.45, -0.17) * half, offset + Vector2(-0.3, -0.04 + 0.04 * sin(chip_seed)) * half, offset + Vector2(-0.18, 0.06) * half]), crack, width, true)
+	draw_polyline(PackedVector2Array([offset + Vector2(0.12, 0.3) * half, offset + Vector2(0.22, 0.12) * half, offset + Vector2(0.36, 0.08 + 0.05 * cos(chip_seed)) * half]), crack, width, true)
+	for speck: Vector3 in [Vector3(-0.5, 0.1, 0.035), Vector3(-0.08, -0.1, 0.03), Vector3(0.05, 0.14, 0.04), Vector3(0.3, -0.12, 0.03), Vector3(0.45, 0.05, 0.025)]:
+		var light := int(speck.x * 10.0 + chip_seed) % 2 == 0
+		Stamp.draw_disc(self, offset + Vector2(speck.x, speck.y) * half, half * speck.z, Color(1, 1, 1, 0.35) if light else Color(0, 0, 0, 0.3))
+	draw_line(offset + Vector2(-0.5, -0.13) * half, offset + Vector2(-0.05, -0.13) * half, Color(1, 1, 1, 0.22), maxf(half * 0.05, 1.0), true)
+
+
+func _rim_color() -> Color:
+	var plain := _metal_color(1.0).darkened(0.55)
+	if rim.a <= 0.0:
+		return plain
+	return plain.lerp(rim, _warmth * (1.0 - _wrong))
+
+
+## Snowflake: facet lines like cut ice, frost specks and a glint.
+func _draw_frost(offset: Vector2, half: float, frost: float) -> void:
+	var line := Color(1, 1, 1, 0.45 * frost)
+	var width := maxf(half * 0.035, 1.0)
+	var facets: Array[Vector2] = [
+		Vector2(-0.55, 0.0), Vector2(0.05, 0.0),
+		Vector2(0.05, -0.45), Vector2(0.28, 0.0),
+		Vector2(0.28, 0.0), Vector2(0.05, 0.45),
+		Vector2(0.28, 0.0), Vector2(0.6, 0.0),
+		Vector2(-0.3, -0.18), Vector2(-0.12, 0.0),
+		Vector2(-0.12, 0.0), Vector2(-0.3, 0.18),
+	]
+	for index: int in range(0, facets.size(), 2):
+		draw_line(offset + facets[index] * half, offset + facets[index + 1] * half, line, width, true)
+	for speck: Vector3 in [Vector3(-0.42, 0.1, 0.05), Vector3(-0.05, -0.12, 0.04), Vector3(0.18, 0.22, 0.045), Vector3(0.38, -0.12, 0.035)]:
+		Stamp.draw_disc(self, offset + Vector2(speck.x, speck.y) * half, half * speck.z, Color(1, 1, 1, 0.8 * frost))
+	_draw_glint(offset + Vector2(0.15, -0.2) * half, half * 0.16, frost)
+
+
+## The diamond set in the master's shaft: a gold setting and lit facets.
+func _draw_diamond(center: Vector2, half: float, reveal: float) -> void:
+	if reveal <= 0.0:
+		return
+	var w := half * 0.15 * (0.6 + 0.4 * reveal)
+	var h := half * 0.17 * (0.6 + 0.4 * reveal)
+	var setting := PackedVector2Array([center + Vector2(0, -h * 1.35), center + Vector2(w * 1.35, 0), center + Vector2(0, h * 1.35), center + Vector2(-w * 1.35, 0)])
+	draw_colored_polygon(setting, Color(Palette.GOLD, reveal))
+	var top := center + Vector2(0, -h)
+	var right := center + Vector2(w, 0)
+	var bottom := center + Vector2(0, h)
+	var left := center + Vector2(-w, 0)
+	# Four facets meeting in the middle, lit from the top-left.
+	draw_colored_polygon(PackedVector2Array([top, center, left]), Color(DIAMOND[0], reveal))
+	draw_colored_polygon(PackedVector2Array([top, right, center]), Color(DIAMOND[1], reveal))
+	draw_colored_polygon(PackedVector2Array([left, center, bottom]), Color(DIAMOND[2], reveal))
+	draw_colored_polygon(PackedVector2Array([center, right, bottom]), Color(DIAMOND[3], reveal))
+	_draw_glint(center + Vector2(-w * 0.3, -h * 0.35), half * 0.2, reveal)
+
+
+## A four-point star of light.
+func _draw_glint(at: Vector2, reach: float, alpha: float, color: Color = Color.WHITE) -> void:
+	if reach <= 0.0 or alpha <= 0.0:
+		return
+	var white := Color(color, 0.9 * alpha)
+	var width := maxf(reach * 0.14, 1.0)
+	draw_line(at - Vector2(reach, 0), at + Vector2(reach, 0), white, width, true)
+	draw_line(at - Vector2(0, reach), at + Vector2(0, reach), white, width, true)
+
+
 ## The golden energy trail behind a twist arrow travelling in.
 func _draw_trail() -> void:
 	var previous := Vector2.ZERO
@@ -323,7 +601,7 @@ func _draw_trail() -> void:
 ## Landing: a golden ring bursts out and a glow fades.
 func _draw_activation() -> void:
 	var spread := 1.0 - _activation
-	draw_circle(Vector2.ZERO, cell_size * 0.45, Color(Palette.GOLD, 0.25 * _activation))
+	Stamp.draw_disc(self, Vector2.ZERO, cell_size * 0.45, Color(Palette.GOLD, 0.25 * _activation))
 	draw_arc(Vector2.ZERO, cell_size * (0.35 + 0.45 * spread), 0.0, TAU, 40, Color(Palette.GOLD_LIGHT, 0.9 * _activation), maxf(cell_size * 0.05 * _activation, 1.0), true)
 
 
@@ -343,6 +621,7 @@ func _draw_spin_ring() -> void:
 	draw_colored_polygon(PackedVector2Array([tip + along * head * 1.3, tip - along * head * 0.3 + out * head, tip - along * head * 0.3 - out * head]), SPINNER_COLOR)
 
 
+## The rock: a rough grey stone riding on the arrow's tail.
 ## The twin jewel: a small faceted gem set into the shaft, in the pair's
 ## colour (both twins of a pair wear the same one). Turns with the arrow.
 func _draw_twin_jewel(offset: Vector2, half: float) -> void:
@@ -365,7 +644,7 @@ func _draw_twin_jewel(offset: Vector2, half: float) -> void:
 	draw_colored_polygon(rim, Palette.OBSIDIAN)
 	draw_colored_polygon(PackedVector2Array([left, top, right, center]), color.lightened(0.35))
 	draw_colored_polygon(PackedVector2Array([left, center, right, bottom]), color.darkened(0.15))
-	draw_circle(center + Vector2(-size * 0.25, -size * 0.45), size * 0.18, Color(1, 1, 1, 0.85))
+	Stamp.draw_disc(self, center + Vector2(-size * 0.25, -size * 0.45), size * 0.18, Color(1, 1, 1, 0.85))
 	# The shared shimmer: a small star flares on the jewel.
 	if _shimmer > 0.0:
 		var flare := sin(PI * _shimmer)
@@ -404,7 +683,7 @@ func _draw_ice() -> void:
 	if _ice >= 1.0 and thaw_left > 0 and special_reveal > 0.85:
 		var badge_center := rect.position + Vector2(half * 2.0, 0.0) + Vector2(-cell_size * 0.06, cell_size * 0.06)
 		var badge_radius := cell_size * 0.17 * (1.0 + 0.5 * _ice_tick)
-		draw_circle(badge_center, badge_radius, Palette.OBSIDIAN)
+		Stamp.draw_disc(self, badge_center, badge_radius, Palette.OBSIDIAN)
 		draw_arc(badge_center, badge_radius, 0.0, TAU, 24, ICE_COLOR, maxf(cell_size * 0.02, 1.0), true)
 		var font_size := int(cell_size * 0.24 * (1.0 + 0.5 * _ice_tick))
 		var text := str(thaw_left)
@@ -412,17 +691,7 @@ func _draw_ice() -> void:
 		draw_string(_badge_font, badge_center + Vector2(-text_size.x * 0.5, text_size.y * 0.32), text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size, ICE_COLOR)
 
 
-## Halo ring with four compass ticks around the master arrow (screen-aligned).
-func _draw_master_halo() -> void:
-	var radius := cell_size * 0.47 * (1.6 - 0.6 * special_reveal)
-	var ring_color := Color(Palette.GOLD, 0.75 * badge_alpha * special_reveal)
-	draw_arc(Vector2.ZERO, radius, 0.0, TAU, 48, ring_color, maxf(cell_size * 0.025, 1.5), true)
-	for index: int in 4:
-		var direction := Vector2.from_angle(index * PI * 0.5)
-		draw_line(direction * radius * 1.06, direction * radius * 1.22, ring_color, maxf(cell_size * 0.03, 1.5), true)
-
-
-## Moves from [param start] to the cell centre (level-start fly-in).
+## Level start: the arrow flies in from [param start] to its cell and fades in.
 func play_arrival(start: Vector2, delay: float, duration: float) -> void:
 	_kill(_motion_tween)
 	_arrival_target = position
@@ -438,7 +707,7 @@ func play_arrival(start: Vector2, delay: float, duration: float) -> void:
 ## travels onto the board along a curve from [param start] through
 ## [param bend], glowing gold with an energy trail; lands in its cell with a
 ## bounce and a golden burst; settles into its real colours; then its twist
-## look comes alive (ring, ice, jewel, halo). Ends exactly where it lives.
+## look comes alive (ring, ice, jewels). Ends exactly where it lives.
 func play_featured_arrival(start: Vector2, bend: Vector2, delay: float, flight: float, special_seconds: float) -> void:
 	_kill(_motion_tween)
 	_arrival_target = position
@@ -472,7 +741,7 @@ func _travel(start: Vector2, bend: Vector2, target: Vector2, t: float) -> void:
 
 
 func has_special_look() -> bool:
-	return is_spinner or twin_pair >= 0 or thaw_left > 0 or is_master
+	return is_spinner or twin_pair >= 0 or thaw_left > 0 or is_master or is_rock
 
 
 ## The twins' shared shimmer: a light flash over the arrow and a star on
@@ -491,8 +760,8 @@ func _pulse(property: String) -> void:
 	create_tween().tween_property(self, property, 0.0, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
-## Level start: the ring draws round, the ice freezes over, the twin outline
-## and master halo pulse in; a spinner also does one full turn.
+## Level start: the ring draws round, the ice freezes over, the twin jewel
+## and the master's diamond shine in; a spinner also does one full turn.
 func play_special_intro(delay: float, duration: float) -> void:
 	special_reveal = 0.0
 	_kill(_special_tween)
@@ -548,6 +817,7 @@ func finish_arrival() -> void:
 ## Slides the arrow [param distance_cells] cells forward while fading out,
 ## then frees itself.
 func play_exit(distance_cells: float, delay: float = 0.0) -> void:
+	stop_idle()
 	is_exiting = true
 	z_index = 2
 	badge_alpha = 0.0
@@ -574,6 +844,7 @@ func play_exit(distance_cells: float, delay: float = 0.0) -> void:
 ## Used both when the path is blocked and when the arrow is locked.
 ## A finger is resting on the arrow: it dips slightly.
 func set_pressed(pressed: bool) -> void:
+	stop_idle()
 	if is_exiting:
 		return
 	var tween := create_tween()
@@ -581,6 +852,7 @@ func set_pressed(pressed: bool) -> void:
 
 
 func play_blocked() -> void:
+	stop_idle()
 	if is_exiting:
 		return
 	_kill(_motion_tween)
@@ -624,8 +896,10 @@ func _badge_position(chain_direction: Vector2, fallback: Vector2) -> Vector2:
 
 
 func _metal_color(height: float) -> Color:
-	var gold := _three_stop(metal[0], metal[1], metal[2], height)
-	var steel := _three_stop(Palette.STEEL_LIGHT, Palette.STEEL, Palette.STEEL_DARK, height)
+	var stops := _stops()
+	var gold := _three_stop(stops[0], stops[1], stops[2], height)
+	# Locked: the theme's lock metal; a locked rock stays stone, just darker.
+	var steel := _three_stop(lock_metal[0], lock_metal[1], lock_metal[2], height) if not (is_rock and not is_master) else _three_stop(ROCK_STONE[0], ROCK_STONE[1], ROCK_STONE[2], height).darkened(0.3)
 	var red := _three_stop(WRONG_METAL[0], WRONG_METAL[1], WRONG_METAL[2], height)
 	return steel.lerp(gold, _warmth).lerp(red, _wrong).lerp(Palette.CORAL, _flash)
 
@@ -635,7 +909,7 @@ func _metal_color(height: float) -> Color:
 func _draw_wrong_mark(center: Vector2) -> void:
 	var radius := cell_size * 0.11
 	var alpha := _wrong
-	draw_circle(center, radius, Color(Palette.OBSIDIAN, 0.92 * alpha), true, -1.0, true)
+	Stamp.draw_disc(self, center, radius, Color(Palette.OBSIDIAN, 0.92 * alpha))
 	draw_arc(center, radius, 0.0, TAU, 24, Color(Color.WHITE, 0.35 * alpha), maxf(cell_size * 0.012, 1.0), true)
 	var arm := radius * 0.48
 	var width := maxf(cell_size * 0.028, 1.5)
@@ -647,10 +921,13 @@ func has_wrong_mark() -> bool:
 	return _wrong > 0.01
 
 
+## The key badge: a teal metal ring with a dark rim and a lit top edge.
 func _draw_key_ring(center: Vector2) -> void:
-	var color := Color(1, 1, 1, badge_alpha)
-	draw_circle(center, cell_size * 0.1, Palette.OBSIDIAN * color)
-	draw_arc(center, cell_size * 0.068, 0.0, TAU, 24, Palette.KEY * color, cell_size * 0.036, true)
+	var alpha := badge_alpha
+	var ring := cell_size * 0.068
+	var width := cell_size * 0.038
+	# Painted once (Stamp): 2 triangles instead of about 300.
+	Stamp.draw_badge(self, Stamp.key_badge(), center, cell_size * 0.01, alpha)
 
 
 func _draw_padlock(center: Vector2) -> void:
@@ -659,13 +936,35 @@ func _draw_padlock(center: Vector2) -> void:
 		return
 	var grow := 1.0 + 0.4 * _unlock_progress + 0.35 * _badge_pop
 	var unit := cell_size * 0.01 * grow
-	draw_circle(center, unit * 17.0, Color(Palette.OBSIDIAN, alpha))
-	draw_arc(center, unit * 17.0, 0.0, TAU, 28, Color(Palette.CHAIN, 0.45 * alpha), maxf(unit * 1.2, 1.0), true)
-	# Shackle lifts and swings open as the lock releases.
+	if _unlock_progress <= 0.0:
+		# Closed: the padlock painted once (Stamp), 2 triangles instead of
+		# about 500. Only the opening animation is drawn shape by shape.
+		Stamp.draw_badge(self, Stamp.padlock_badge(), center, unit, alpha)
+		_draw_double_mark(center, unit, alpha)
+		return
+	# A small gold padlock (like the logo's) on a dark disc, with a shadow.
+	Stamp.draw_disc(self, center + Vector2(0, unit * 2.0), unit * 17.0, Color(0, 0, 0, 0.3 * alpha))
+	Stamp.draw_disc(self, center, unit * 17.0, Color(Palette.OBSIDIAN, alpha))
+	draw_arc(center, unit * 17.0, 0.0, TAU, 28, Color(Palette.GOLD, 0.35 * alpha), maxf(unit * 1.2, 1.0), true)
+	# Steel shackle; it lifts and swings open as the lock releases.
 	var shackle_center := center + Vector2(unit * 1.5 * _unlock_progress, -unit * (2.5 + 5.0 * _unlock_progress))
-	draw_arc(shackle_center, unit * 5.0, PI, TAU, 12, Color(Palette.STEEL_LIGHT, alpha), unit * 2.6, true)
-	draw_rect(Rect2(center + Vector2(-unit * 7.5, -unit * 2.0), Vector2(unit * 15.0, unit * 11.0)), Color(Palette.CHAIN, alpha))
-	draw_rect(Rect2(center + Vector2(-unit * 7.5, -unit * 2.0), Vector2(unit * 15.0, unit * 3.0)), Color(Palette.STEEL_LIGHT, alpha * 0.8))
+	draw_arc(shackle_center, unit * 5.0, PI, TAU, 12, Color(Palette.STEEL_DARK, alpha), unit * 3.4, true)
+	draw_arc(shackle_center, unit * 5.0, PI, TAU, 12, Color(Palette.STEEL_LIGHT, alpha), unit * 2.2, true)
+	# Gold body: dark rim, warm metal, a lit top band, a keyhole.
+	var body := Rect2(center + Vector2(-unit * 7.5, -unit * 2.0), Vector2(unit * 15.0, unit * 11.0))
+	draw_rect(body.grow(unit * 1.0), Color(Palette.GOLD_INK, alpha))
+	draw_rect(body, Color(Palette.GOLD, alpha))
+	draw_rect(Rect2(body.position, Vector2(body.size.x, unit * 3.5)), Color(Palette.GOLD_LIGHT, 0.85 * alpha))
+	draw_rect(Rect2(body.position + Vector2(0, body.size.y - unit * 2.5), Vector2(body.size.x, unit * 2.5)), Color(Palette.GOLD_DARK, 0.8 * alpha))
+	Stamp.draw_disc(self, center + Vector2(0, unit * 3.0), unit * 1.8, Color(Palette.GOLD_INK, alpha))
+	draw_rect(Rect2(center + Vector2(-unit * 0.8, unit * 3.5), Vector2(unit * 1.6, unit * 3.5)), Color(Palette.GOLD_INK, alpha))
+	_draw_double_mark(center, unit, alpha)
+
+
+## "×2" beside a padlock waiting on two keys (it fades when one chain breaks).
+func _draw_double_mark(center: Vector2, unit: float, alpha: float) -> void:
+	if int(unit * 16.0) < 1:
+		return
 	if lock_count >= 2 or _badge_pop > 0.0:
 		var fading := 1.0 if lock_count >= 2 else _badge_pop
 		draw_string(_badge_font, center + Vector2(unit * 13.0, -unit * (9.0 + 8.0 * (1.0 - fading))), "×2", HORIZONTAL_ALIGNMENT_LEFT, -1.0, int(unit * 16.0), Color(Palette.GOLD, alpha * fading))
@@ -675,6 +974,7 @@ func _draw_padlock(center: Vector2) -> void:
 ## board. [param points]: {"pos": local position, "kind", "dir"} from the
 ## arrow's cell to just past the edge (see PathTracer waypoint kinds).
 func play_exit_path(points: Array[Dictionary]) -> void:
+	stop_idle()
 	is_exiting = true
 	z_index = 2
 	badge_alpha = 0.0
@@ -727,21 +1027,6 @@ func _on_exit_done() -> void:
 
 static func _three_stop(top: Color, middle: Color, bottom: Color, t: float) -> Color:
 	return top.lerp(middle, t / 0.45) if t < 0.45 else middle.lerp(bottom, (t - 0.45) / 0.55)
-
-
-static func _make_glow_texture() -> GradientTexture2D:
-	var gradient := Gradient.new()
-	# White, tinted by the theme colour when drawn.
-	gradient.set_color(0, Color(1, 1, 1, 1.0))
-	gradient.set_color(1, Color(1, 1, 1, 0.0))
-	var texture := GradientTexture2D.new()
-	texture.gradient = gradient
-	texture.fill = GradientTexture2D.FILL_RADIAL
-	texture.fill_from = Vector2(0.5, 0.5)
-	texture.fill_to = Vector2(1.0, 0.5)
-	texture.width = 64
-	texture.height = 64
-	return texture
 
 
 static func _kill(tween: Tween) -> void:

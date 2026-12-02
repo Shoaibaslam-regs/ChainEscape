@@ -314,10 +314,10 @@ func test_tap_blocked_by_chain_flashes_its_key() -> void:
 
 func test_special_arrows_signal_for_sounds() -> void:
 	var board := BoardState.new(Vector2i(5, 3))
-	var spinner := board.add_arrow(Vector2i(2, 1), Arrow.Direction.LEFT)
-	var cold := board.add_arrow(Vector2i(0, 2), Arrow.Direction.DOWN)
-	var first := board.add_arrow(Vector2i(4, 0), Arrow.Direction.UP)
-	var twin_a := board.add_arrow(Vector2i(4, 2), Arrow.Direction.DOWN)
+	var spinner := board.add_arrow(Vector2i(4, 1), Arrow.Direction.UP)
+	var cold := board.add_arrow(Vector2i(1, 0), Arrow.Direction.UP)
+	board.add_arrow(Vector2i(0, 1), Arrow.Direction.UP)
+	var twin_a := board.add_arrow(Vector2i(2, 2), Arrow.Direction.DOWN)
 	var twin_b := board.add_arrow(Vector2i(3, 2), Arrow.Direction.DOWN)
 	board.set_spinner(spinner)
 	board.set_frozen(cold, 1)
@@ -329,22 +329,22 @@ func test_special_arrows_signal_for_sounds() -> void:
 	_view.spinners_turned.connect(func() -> void: turns[0] += 1)
 	_view.ice_thawed.connect(func(arrow: Arrow) -> void: thawed.append(arrow))
 	_view.twins_released.connect(func(_a: Arrow, _b: Arrow) -> void: pairs[0] += 1)
-	_view.tap_at(_view.cell_to_local(Vector2i(4, 0)))
+	_view.tap_at(_view.cell_to_local(Vector2i(0, 1)))
 	check_eq(turns[0], 1, "a release turns the spinner (one sound)")
-	check_eq(thawed.size(), 1, "and thaws the arrow frozen for one release")
-	_view.tap_at(_view.cell_to_local(Vector2i(4, 2)))
+	check_eq(thawed.size(), 1, "and flying right past the ice breaks it")
+	_view.tap_at(_view.cell_to_local(Vector2i(2, 2)))
 	check_eq(pairs[0], 1, "twins leave together (one sound)")
 	check_eq(turns[0], 2, "and the spinner turns again")
 	await _teardown()
 
 
 func test_board_changes_animate_into_their_final_state() -> void:
-	# Twins and a frozen arrow (thaws after 2 releases).
-	var board := BoardState.new(Vector2i(5, 3))
-	var twin_a := board.add_arrow(Vector2i(4, 2), Arrow.Direction.DOWN)
-	var twin_b := board.add_arrow(Vector2i(3, 2), Arrow.Direction.DOWN)
-	var cold := board.add_arrow(Vector2i(0, 0), Arrow.Direction.UP)
-	board.add_arrow(Vector2i(2, 0), Arrow.Direction.UP)
+	# Twins that both fly right past a frozen arrow (3 layers of ice).
+	var board := BoardState.new(Vector2i(4, 3))
+	var twin_a := board.add_arrow(Vector2i(0, 0), Arrow.Direction.DOWN)
+	var twin_b := board.add_arrow(Vector2i(2, 2), Arrow.Direction.UP)
+	var cold := board.add_arrow(Vector2i(1, 1), Arrow.Direction.UP)
+	board.add_arrow(Vector2i(3, 0), Arrow.Direction.UP)
 	board.set_twins(twin_a, twin_b)
 	board.set_frozen(cold, 3)
 	await _setup(board)
@@ -352,13 +352,13 @@ func test_board_changes_animate_into_their_final_state() -> void:
 	var view_b := _view.get_arrow_view(twin_b)
 	check(view_a.twin_pair >= 0 and view_a.twin_pair == view_b.twin_pair, "both twins wear the same jewel")
 	check(_view.find_children("*", "TwinBond", true, false).is_empty(), "no line joins them")
-	_view.press_at(_view.cell_to_local(Vector2i(4, 2)))
+	_view.press_at(_view.cell_to_local(Vector2i(0, 0)))
 	await wait_seconds(0.15)
 	check(view_a.scale.x < 0.95 and view_b.scale.x < 0.95, "pressing one twin dips both")
 	_view.cancel_press()
 	var ice := _view.get_arrow_view(cold)
-	_view.tap_at(_view.cell_to_local(Vector2i(4, 2)))
-	check_eq(ice.thaw_left, 1, "two arrows left: the ice counts down to 1")
+	_view.tap_at(_view.cell_to_local(Vector2i(0, 0)))
+	check_eq(ice.thaw_left, 1, "both twins flew past: the ice counts down to 1")
 	check(ice.get("_ice_tick") > 0.5, "and its counter ticks with a pop")
 	await wait_seconds(0.5)
 	check(is_zero_approx(ice.get("_ice_tick")), "the tick settles")
@@ -404,4 +404,84 @@ func test_twist_arrow_travels_in_and_ends_in_its_real_state() -> void:
 	await wait_seconds(BoardView.INTRO_STAGGER_SECONDS + 0.5)
 	_view.finish_intro()
 	check(view.position.distance_to(home) < 0.5 and view.modulate.is_equal_approx(Color.WHITE) and is_equal_approx(view.special_reveal, 1.0), "a tap skips it home, fully active")
+	await _teardown()
+
+
+
+func test_tapping_a_twin_whose_partner_is_blocked_is_a_wrong_move() -> void:
+	var board := BoardState.new(Vector2i(3, 3))
+	var free_twin := board.add_arrow(Vector2i(0, 1), Arrow.Direction.UP)
+	var stuck_twin := board.add_arrow(Vector2i(2, 2), Arrow.Direction.UP)
+	board.add_arrow(Vector2i(2, 0), Arrow.Direction.RIGHT)
+	board.set_twins(free_twin, stuck_twin)
+	await _setup(board)
+	_view.tap_at(_view.cell_to_local(Vector2i(0, 1)))
+	check_eq(_blocked.size(), 1, "counted as a wrong move")
+	check_eq(board.arrow_count(), 3, "neither twin left")
+	check(_view.is_marked_wrong(free_twin), "and it is marked red")
+	await _teardown()
+
+
+## Dots, chain links and badges are painted once as stamps (2 triangles each)
+## instead of being drawn as hundreds of triangles every frame.
+func test_stamps_are_painted_once_with_smooth_edges() -> void:
+	Stamp.warm_up()
+	check(Stamp.link(false) == Stamp.link(false), "each stamp is painted once and reused")
+	var link := Stamp.link(false).get_image()
+	link.decompress()
+	var middle := link.get_size() / 2
+	check_eq(link.get_pixelv(middle).a, 0.0, "the link has a hole in the middle")
+	var on_ring := Vector2i(middle.x + int(Stamp.LINK_CELL * 0.1), middle.y)
+	check(link.get_pixelv(on_ring).a > 0.9, "and solid metal on its ring")
+	check(Stamp.link(true).get_height() < Stamp.link(false).get_height(), "side-on links are flatter")
+	var disc := Stamp.disc().get_image()
+	disc.decompress()
+	var edge_alphas := {}
+	for y: int in disc.get_height():
+		for x: int in disc.get_width():
+			edge_alphas[snappedf(disc.get_pixel(x, y).a, 0.01)] = true
+	check(edge_alphas.keys().any(func(a: float) -> bool: return a > 0.05 and a < 0.95), "the disc's edge is smooth (partly covered pixels)")
+	check(Stamp.padlock_badge().get_image().has_mipmaps(), "badges shrink smoothly (mipmaps)")
+
+
+func test_board_draws_stamps_with_mipmap_filtering() -> void:
+	await _setup()
+	check_eq(_view.texture_filter, CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS, "stamps stay smooth when shrunk to the board")
+	await _teardown()
+
+
+func test_one_free_arrow_at_a_time_plays_its_theme_animation() -> void:
+	await _setup()
+	_view.finish_intro()
+	_view.arrow_idle = "heartbeat"
+	_view._play_idle_arrow()
+	var idling := _view.get_children().filter(func(n: Node) -> bool: return n is ArrowView and (n as ArrowView).is_idling())
+	check_eq(idling.size(), 1, "one arrow comes alive")
+	check(not (idling[0] as ArrowView).is_locked, "a free one")
+	check_eq((idling[0] as ArrowView).idle_effect, "heartbeat", "with the theme's own animation")
+	_view._play_idle_arrow()
+	check_eq(_view.get_children().filter(func(n: Node) -> bool: return n is ArrowView and (n as ArrowView).is_idling()).size(), 1, "never two at once")
+	await wait_seconds(ArrowView.IDLE_SECONDS + 0.4)
+	check_eq((idling[0] as ArrowView).scale, Vector2.ONE, "it settles back to its size")
+	_view.idle_animations = false
+	_view._play_idle_arrow()
+	check(not (idling[0] as ArrowView).is_idling(), "off with reduced motion")
+	await _teardown()
+
+
+func test_rock_arrows_are_carved_stone_and_locks_wear_the_theme() -> void:
+	var board := BoardState.new(Vector2i(3, 3))
+	var rock := board.add_arrow(Vector2i(0, 1), Arrow.Direction.UP)
+	var waiting := board.add_arrow(Vector2i(2, 1), Arrow.Direction.UP)
+	board.set_rock(rock)
+	board.add_dependency(waiting, rock)
+	await _setup(board)
+	var theme := ArrowTheme.find("snowflake")
+	_view.arrow_lock = ArrowTheme.lock_of(theme)
+	var rock_view := _view.get_arrow_view(rock)
+	var locked_view := _view.get_arrow_view(waiting)
+	check_eq(rock_view._stops(), ArrowView.ROCK_STONE, "a rock arrow is stone, not the theme's metal")
+	check(rock_view._rock_shape().size() > ArrowView.ARROW_SHAPE.size(), "with chiselled edges")
+	check_eq(locked_view.lock_metal, ArrowTheme.lock_of(theme), "locked arrows wear the theme's lock metal")
+	check(locked_view._metal_color(0.45).is_equal_approx(ArrowTheme.lock_of(theme)[1]), "and are drawn in it")
 	await _teardown()

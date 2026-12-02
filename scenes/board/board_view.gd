@@ -10,6 +10,9 @@ signal arrow_exited(arrow: Arrow)
 signal spinners_turned
 signal ice_thawed(arrow: Arrow)
 signal twins_released(first: Arrow, second: Arrow)
+signal stones_dropped(count: int)
+## Stones dropping into place (cell -> 0..1), for their landing animation.
+var _stone_drops: Dictionary[Vector2i, float] = {}
 signal arrow_blocked(arrow: Arrow, blocker: Arrow)
 signal arrow_locked(arrow: Arrow, required: Array[Arrow])
 ## A red (already tried, still stuck) arrow was tapped again: no move is spent.
@@ -41,8 +44,10 @@ const FORGE_TOTAL_SECONDS := 0.7
 ## first, rippling out from the middle; arrows wait for them if there are any.
 const TILES_SECONDS := 0.5
 const TILES_SPREAD := 0.6
-## Special arrows (spinners, ice, twins, master halo) come alive last.
+## Special arrows (spinners, ice, twins, master diamond) come alive last.
 const SPECIALS_SECONDS := 0.5
+## A rock's stone falls this long, then its dust settles.
+const STONE_DROP_SECONDS := 0.28
 ## The twist's own arrows travel in after the others, one after another,
 ## from above the board along a curve (squeezed into FEATURED_TOTAL).
 const FEATURED_FLIGHT := 0.55
@@ -91,6 +96,39 @@ var arrow_metal: PackedColorArray = ArrowTheme.colors_of(ArrowTheme.THEMES[0]):
 		arrow_metal = value
 		for view: ArrowView in _arrow_views.values():
 			view.metal = value
+## The theme's skin ("metal" or "ice") and edge colour (transparent = default).
+var arrow_skin: String = "metal":
+	set(value):
+		arrow_skin = value
+		for view: ArrowView in _arrow_views.values():
+			view.skin = value
+var arrow_rim: Color = Color.TRANSPARENT:
+	set(value):
+		arrow_rim = value
+		for view: ArrowView in _arrow_views.values():
+			view.rim = value
+## The theme's locked-arrow metal (see ArrowTheme.lock_of).
+var arrow_lock: PackedColorArray = ArrowTheme.lock_of(ArrowTheme.THEMES[0]):
+	set(value):
+		arrow_lock = value
+		for view: ArrowView in _arrow_views.values():
+			view.lock_metal = value
+## The theme's living animation (see ArrowTheme.idle_of).
+var arrow_idle: String = "shine":
+	set(value):
+		arrow_idle = value
+		for view: ArrowView in _arrow_views.values():
+			view.idle_effect = value
+## Now and then one free arrow comes alive with its theme's animation.
+## Off for reduced motion.
+var idle_animations: bool = true:
+	set(value):
+		idle_animations = value
+		if not value:
+			_idle_timer.stop()
+const IDLE_EVERY := Vector2(1.6, 2.6)
+var _idle_timer := Timer.new()
+var _idle_rng := RandomNumberGenerator.new()
 var _cell_size: float = 0.0
 var _origin: Vector2 = Vector2.ZERO
 ## Added before the arrows, so chains draw underneath them and their badges:
@@ -117,10 +155,16 @@ var _tile_reveal: float = 1.0:
 
 
 func _init() -> void:
+	# Stamps (dots, chain links, badges) shrink smoothly with mipmaps.
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	add_child(_chain_layer)
 	_twin_timer.wait_time = TWIN_SHIMMER_EVERY
 	_twin_timer.timeout.connect(_shimmer_twins)
 	add_child(_twin_timer)
+	_idle_timer.one_shot = true
+	_idle_timer.timeout.connect(_play_idle_arrow)
+	add_child(_idle_timer)
+	_idle_rng.randomize()
 
 
 func set_board(board: BoardState) -> void:
@@ -137,13 +181,22 @@ func set_board(board: BoardState) -> void:
 			view.is_master = _board.is_master(arrow.id)
 			view.is_spinner = arrow.spinner
 			view.twin_pair = _twin_pair_index(arrow)
+			view.is_rock = arrow.rock
 			view.thaw_left = _board.thaw_remaining(arrow.id)
 			view.metal = arrow_metal
+			view.skin = arrow_skin
+			view.rim = arrow_rim
+			view.idle_effect = arrow_idle
+			view.lock_metal = arrow_lock
 			add_child(view)
 			_arrow_views[arrow.id] = view
 	_revealed_locks.clear()
 	_update_layout()
 	_refresh_dependencies(false)
+	if _board != null:
+		_schedule_idle()
+	else:
+		_idle_timer.stop()
 	var has_twins := _board != null and _arrow_views.values().any(func(view: ArrowView) -> bool: return view.twin_pair >= 0)
 	if has_twins:
 		_twin_timer.start()
@@ -284,12 +337,11 @@ func tap_at(local_position: Vector2) -> void:
 	var pending := _board.get_pending_requirements(arrow.id)
 	if not pending.is_empty():
 		_play_rejected(arrow, pending)
-		# On hidden-links levels tapping a lock only peeks at its chains (it
-		# costs nothing), so it is not marked as a wrong move.
+		# A wrong move on every level. With hidden links it also reveals the
+		# chains the lock waits on.
 		if hide_links:
 			_reveal_links(arrow.id)
-		else:
-			_mark_wrong(arrow.id)
+		_mark_wrong(arrow.id)
 		arrow_locked.emit(arrow, pending)
 		return
 	var blocker := _board.find_blocker(arrow.id)
@@ -316,6 +368,24 @@ func tap_at(local_position: Vector2) -> void:
 			spinners_turned.emit()
 			_refresh_dependencies(false)
 		arrow_blocked.emit(arrow, blocker)
+		return
+	# Twins leave together: if the tapped one is free but its twin cannot go
+	# (blocked, locked, frozen or walled in), the tap is a wrong move too.
+	var partner := _board.get_twin(arrow.id)
+	if partner != null and not _board.can_exit(arrow.id):
+		var partner_causes: Array[Arrow] = []
+		var partner_blocker := _board.find_blocker(partner.id)
+		if partner_blocker == null:
+			partner_blocker = _board.find_blocking_chain(partner.id)
+		if partner_blocker != null:
+			partner_causes.append(partner_blocker)
+		partner_causes.append_array(_board.get_pending_requirements(partner.id))
+		_play_rejected(arrow, partner_causes)
+		var partner_view: ArrowView = _arrow_views.get(partner.id)
+		if partner_view != null:
+			partner_view.play_blocked()
+		_mark_wrong(arrow.id)
+		arrow_blocked.emit(arrow, partner_blocker)
 		return
 	if _board.is_master(arrow.id):
 		_release_master(arrow)
@@ -348,6 +418,7 @@ func tap_at(local_position: Vector2) -> void:
 			_spawn_chain_break(waiting_arrow, leaver)
 	if twin != null:
 		twins_released.emit(arrow, twin)
+	_drop_stones(_board.last_stones())
 	_sync_specials()
 	_refresh_dependencies(true)
 	for leaver: Arrow in leaving:
@@ -448,7 +519,9 @@ func _draw() -> void:
 			if amount <= 0.0:
 				continue
 			var center := cell_to_local(cell)
-			if _board.is_wall(cell):
+			if _board.is_wall(cell) and _stone_drops.has(cell):
+				_draw_dropping_stone(cell, _stone_drops[cell])
+			elif _board.is_wall(cell):
 				# Walls drop in from above and land in their cell.
 				_draw_tile_arrival(cell, amount)
 				_set_tile_transform(center, Vector2.ONE, 0.0, _tile_drop(amount))
@@ -461,7 +534,7 @@ func _draw() -> void:
 			elif _hole_tint(cell) != Color.TRANSPARENT:
 				pass
 			else:
-				draw_circle(center, radius * _ease_back(amount), GRID_DOT_COLOR, true, -1.0, true)
+				Stamp.draw_disc(self, center, radius * _ease_back(amount), GRID_DOT_COLOR)
 			draw_set_transform(Vector2.ZERO)
 
 	var pair := 0
@@ -505,6 +578,20 @@ func _tile_drop(amount: float) -> Vector2:
 	return Vector2(0, -(1.0 - eased) * TILE_TRAVEL_CELLS * _cell_size)
 
 
+## A rock's stone: falls into [param cell] (0..1), then dust puffs out (1..2).
+func _draw_dropping_stone(cell: Vector2i, progress: float) -> void:
+	var center := cell_to_local(cell)
+	var fall := minf(progress, 1.0)
+	_set_tile_transform(center, Vector2.ONE * lerpf(1.4, 1.0, fall), 0.0, Vector2(0, -(1.0 - fall) * _cell_size * 1.2))
+	_draw_wall(cell)
+	draw_set_transform(Vector2.ZERO)
+	if progress > 1.0:
+		var dust := progress - 1.0
+		for puff: int in 6:
+			var direction := Vector2.from_angle(TAU * puff / 6.0 + 0.3)
+			Stamp.draw_disc(self, center + direction * _cell_size * (0.35 + 0.35 * dust), _cell_size * 0.1 * (1.0 - dust), Color(ArrowView.ROCK_COLOR, 0.5 * (1.0 - dust)))
+
+
 ## A golden trail above a falling tile, then a gold flash where it lands.
 func _draw_tile_arrival(cell: Vector2i, amount: float) -> void:
 	draw_set_transform(Vector2.ZERO)
@@ -517,7 +604,7 @@ func _draw_tile_arrival(cell: Vector2i, amount: float) -> void:
 		return
 	var flash := 1.0 - (_tile_progress(cell) - 1.0) / TILE_FLASH
 	if flash > 0.0 and flash <= 1.0:
-		draw_circle(center, _cell_size * (0.5 + 0.25 * (1.0 - flash)), Color(Palette.GOLD, 0.3 * flash))
+		Stamp.draw_disc(self, center, _cell_size * (0.5 + 0.25 * (1.0 - flash)), Color(Palette.GOLD, 0.3 * flash))
 		draw_arc(center, _cell_size * (0.35 + 0.35 * (1.0 - flash)), 0.0, TAU, 32, Color(Palette.GOLD_LIGHT, 0.8 * flash), maxf(_cell_size * 0.04 * flash, 1.0), true)
 
 
@@ -550,8 +637,8 @@ func _draw_mirror(cell: Vector2i, kind: int) -> void:
 	var b := center + (Vector2(reach, -reach) if kind == PathTracer.MIRROR_SLASH else Vector2(reach, reach))
 	draw_line(a, b, MIRROR_DARK, maxf(_cell_size * 0.13, 3.0), true)
 	draw_line(a, b, Color(MIRROR_LIGHT, 0.9), maxf(_cell_size * 0.05, 1.5), true)
-	draw_circle(a, _cell_size * 0.065, MIRROR_DARK, true, -1.0, true)
-	draw_circle(b, _cell_size * 0.065, MIRROR_DARK, true, -1.0, true)
+	Stamp.draw_disc(self, a, _cell_size * 0.065, MIRROR_DARK)
+	Stamp.draw_disc(self, b, _cell_size * 0.065, MIRROR_DARK)
 
 
 ## A dark core inside soft glowing rings, with a swirl.
@@ -560,8 +647,8 @@ func _draw_black_hole(cell: Vector2i, tint: Color) -> void:
 	var radius := _cell_size * 0.36
 	for ring: int in 4:
 		var t := float(ring) / 3.0
-		draw_circle(center, radius * (1.25 - 0.12 * ring), Color(tint, 0.06 + 0.06 * t), true, -1.0, true)
-	draw_circle(center, radius * 0.78, HOLE_CORE, true, -1.0, true)
+		Stamp.draw_disc(self, center, radius * (1.25 - 0.12 * ring), Color(tint, 0.06 + 0.06 * t))
+	Stamp.draw_disc(self, center, radius * 0.78, HOLE_CORE)
 	draw_arc(center, radius * 0.8, 0.0, TAU, 40, Color(tint, 0.9), maxf(_cell_size * 0.035, 1.5), true)
 	for arm: int in 3:
 		var start := arm * TAU / 3.0
@@ -572,10 +659,10 @@ func _draw_black_hole(cell: Vector2i, tint: Color) -> void:
 func _draw_white_hole(cell: Vector2i, tint: Color) -> void:
 	var center := cell_to_local(cell)
 	var radius := _cell_size * 0.3
-	draw_circle(center, radius * 1.3, Color(tint, 0.12), true, -1.0, true)
+	Stamp.draw_disc(self, center, radius * 1.3, Color(tint, 0.12))
 	draw_arc(center, radius, 0.0, TAU, 40, Color(Color.WHITE, 0.95), maxf(_cell_size * 0.045, 2.0), true)
 	draw_arc(center, radius * 0.62, 0.0, TAU, 32, Color(tint, 0.85), maxf(_cell_size * 0.03, 1.5), true)
-	draw_circle(center, radius * 0.22, Color(Color.WHITE, 0.9), true, -1.0, true)
+	Stamp.draw_disc(self, center, radius * 0.22, Color(Color.WHITE, 0.9))
 
 
 func _draw_wall(cell: Vector2i) -> void:
@@ -723,6 +810,27 @@ func _shimmer_twins() -> void:
 			_arrow_views[id].play_shimmer()
 
 
+## A rock arrow left: its stone drops into the square in front, lands with
+## a thud and a puff of dust, and stays there as a block.
+func _drop_stones(stones: Array[Vector2i]) -> void:
+	if stones.is_empty():
+		return
+	for stone: Vector2i in stones:
+		_stone_drops[stone] = 0.0
+		var tween := create_tween()
+		tween.tween_method(func(t: float) -> void:
+			_stone_drops[stone] = t
+			queue_redraw(), 0.0, 1.0, STONE_DROP_SECONDS).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tween.tween_method(func(t: float) -> void:
+			_stone_drops[stone] = 1.0 + t
+			queue_redraw(), 0.0, 1.0, 0.3)
+		tween.tween_callback(func() -> void:
+			_stone_drops.erase(stone)
+			queue_redraw())
+	stones_dropped.emit(stones.size())
+	queue_redraw()
+
+
 ## Spinners turn and ice counts down after arrows leave.
 func _sync_specials() -> void:
 	var turned := false
@@ -844,3 +952,26 @@ func _stop_intro() -> void:
 		view.finish_arrival()
 		view.finish_special_intro()
 		view.badge_alpha = 1.0
+
+
+## One settled, free arrow plays its theme's living animation; then the next
+## one is picked a moment later. Only one arrow animates at a time.
+func _play_idle_arrow() -> void:
+	if not idle_animations or _board == null or not is_visible_in_tree():
+		return
+	_schedule_idle()
+	if input_locked:
+		return
+	var ready: Array[ArrowView] = []
+	for view: ArrowView in _arrow_views.values():
+		if view.is_idling():
+			return
+		if view.can_idle():
+			ready.append(view)
+	if not ready.is_empty():
+		ready[_idle_rng.randi_range(0, ready.size() - 1)].play_idle()
+
+
+func _schedule_idle() -> void:
+	if idle_animations and is_inside_tree():
+		_idle_timer.start(_idle_rng.randf_range(IDLE_EVERY.x, IDLE_EVERY.y))

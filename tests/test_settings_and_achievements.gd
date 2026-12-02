@@ -6,8 +6,18 @@ func test_arrow_themes_unlock_by_points() -> void:
 	check(ArrowTheme.is_unlocked("gold", 0), "Gold always unlocked")
 	check(not ArrowTheme.is_unlocked("emerald", 495), "Emerald locked below 500")
 	check(ArrowTheme.is_unlocked("emerald", 500), "Emerald at 500")
-	check(ArrowTheme.is_unlocked("sapphire", 1200) and not ArrowTheme.is_unlocked("amethyst", 4995), "Sapphire at 1200, Amethyst not before 5000")
-	check(ArrowTheme.is_unlocked("rose_gold", 15000) and not ArrowTheme.is_unlocked("rose_gold", 14995), "Rose gold at 15000")
+	check(ArrowTheme.is_unlocked("sapphire", 1200) and not ArrowTheme.is_unlocked("ruby", 4995), "Sapphire at 1200, Ruby not before 5000")
+	check(ArrowTheme.is_unlocked("onyx", 15000) and not ArrowTheme.is_unlocked("onyx", 14995), "Black at 15000")
+	check(ArrowTheme.is_unlocked("snowflake", 30000) and not ArrowTheme.is_unlocked("snowflake", 29995), "Snowflake at 30000")
+	var order: Array[String] = []
+	for theme: Dictionary in ArrowTheme.THEMES:
+		order.append(theme["id"])
+	check_eq(order, ["gold", "emerald", "sapphire", "ruby", "onyx", "snowflake"], "Gold first (default), then the gems, Snowflake last")
+	check_eq(ArrowTheme.skin_of(ArrowTheme.find("snowflake")), "ice", "Snowflake arrows are ice")
+	check_eq(ArrowTheme.skin_of(ArrowTheme.find("gold")), "metal", "the others are metal")
+	for theme: Dictionary in ArrowTheme.THEMES.slice(1):
+		check(load(theme["icon"]) is Texture2D, "%s has its gem picture" % theme["name"])
+	check(not ArrowTheme.THEMES[0].has("icon"), "Gold shows its own arrow, not an icon")
 	check_eq(ArrowTheme.resolve("sapphire", 600)["id"], "gold", "locked choice falls back to Gold")
 	check_eq(ArrowTheme.resolve("nonsense", 9999)["id"], "gold", "unknown id falls back to Gold")
 	check_eq(ArrowTheme.next_locked(600)["id"], "sapphire", "next theme to earn")
@@ -159,3 +169,28 @@ func test_feedback_respects_sound_setting() -> void:
 	check_eq(feedback.last_sound, Feedback.Sound.EXIT, "silent when disabled")
 	feedback.queue_free()
 	await wait_frames(1)
+
+
+func test_themes_earned_between_points() -> void:
+	check_eq(ArrowTheme.newly_earned(495, 500).map(func(t: Dictionary) -> String: return t["id"]), ["emerald"], "crossing 500 earns Emerald")
+	check(ArrowTheme.newly_earned(500, 505).is_empty(), "nothing new just past it")
+	check(ArrowTheme.newly_earned(0, 0).is_empty(), "Gold is never earned")
+	check_eq(ArrowTheme.newly_earned(29995, 30000)[0]["id"], "snowflake", "Snowflake at 30000")
+	var idles := {}
+	for theme: Dictionary in ArrowTheme.THEMES:
+		idles[ArrowTheme.idle_of(theme)] = true
+	check_eq(idles.size(), ArrowTheme.THEMES.size(), "each theme comes alive its own way")
+
+
+func test_each_theme_has_its_own_locked_metal() -> void:
+	var seen := {}
+	for theme: Dictionary in ArrowTheme.THEMES:
+		var free := ArrowTheme.colors_of(theme)
+		var locked := ArrowTheme.lock_of(theme)
+		check_eq(locked.size(), 3, "%s: light, mid, dark" % theme["name"])
+		var gap := absf(free[1].h - locked[1].h) + absf(free[1].v - locked[1].v) + absf(free[1].s - locked[1].s)
+		check(gap > 0.3, "%s: locked arrows stand apart from free ones" % theme["name"])
+		seen[locked[1].to_html()] = true
+	check_eq(seen.size(), ArrowTheme.THEMES.size(), "every theme locks in its own metal")
+	var ice := ArrowTheme.lock_of(ArrowTheme.find("snowflake"))
+	check(ice[1].v < 0.6, "Snowflake's locked arrows are dark, never mistaken for ice")

@@ -22,6 +22,8 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	# Tests check the real point thresholds, not the temporary unlock-all.
+	ArrowTheme.unlock_all = false
 	var failures: PackedStringArray = []
 	var test_count: int = 0
 	for path: String in SUITE_PATHS:
