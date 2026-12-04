@@ -1,17 +1,15 @@
 class_name SkinUnlockPanel
 extends Control
-## "New arrow skin": shown after Level complete when the level's points
+## "New theme unlocked": shown after Level complete when the level's points
 ## earned a theme. The gem breaks free of its padlock (SkinUnlockReveal),
-## gold rays rise, and a live arrow in the new skin spins in and shows off
-## its living animation. USE IT switches to the skin; LATER keeps the current
+## gold rays rise, and the theme's arrows, chain and padlock make their own
+## entrance. USE IT switches to the skin; LATER keeps the current
 ## one. Built in code, in the shared pop-up style.
 
 signal use_requested(theme_id: String)
 signal later_requested
 
 const BACKGROUND := preload("res://scenes/ui/screen_background.tscn")
-## How often the preview arrow plays its living animation.
-const PREVIEW_IDLE_EVERY := 1.8
 
 var _theme: Dictionary = {}
 var _layout := VBoxContainer.new()
@@ -19,13 +17,12 @@ var _overline := Label.new()
 var _reveal := SkinUnlockReveal.new()
 var _title := MetalLabel.new()
 var _caption := Label.new()
-var _arrow_stage := Control.new()
-var _arrow := ArrowView.new()
+## The theme on show: an arrow, and a key chained to a locked arrow.
+var _board := BoardView.new()
 var _use_button := Button.new()
 var _later_button := Button.new()
 var _rays: CelebrationFx
 var _shine: ShineSweep
-var _idle_timer := Timer.new()
 var _feedback: Feedback
 
 
@@ -48,10 +45,11 @@ func _ready() -> void:
 
 	_overline.theme_type_variation = &"OverlineLabel"
 	_overline.add_theme_color_override("font_color", Palette.KEY)
-	_overline.text = "NEW ARROW SKIN"
+	_overline.text = "NEW THEME UNLOCKED"
 	_overline.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_layout.add_child(_overline)
-	_reveal.custom_minimum_size = Vector2(0, 380)
+	_reveal.custom_minimum_size = Vector2(0, 360)
+	_reveal.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_layout.add_child(_reveal)
 	_title.theme_type_variation = &"TitleLabel"
 	_title.add_theme_font_size_override("font_size", 64)
@@ -61,21 +59,20 @@ func _ready() -> void:
 	_caption.add_theme_font_size_override("font_size", 30)
 	_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_layout.add_child(_caption)
-	_arrow_stage.custom_minimum_size = Vector2(0, 220)
-	_arrow_stage.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	_arrow_stage.add_child(_arrow)
-	_arrow_stage.resized.connect(func() -> void: _arrow.position = _arrow_stage.size * 0.5)
-	_layout.add_child(_arrow_stage)
+	_board.custom_minimum_size = Vector2(0, 200)
+	_board.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_board.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_layout.add_child(_board)
 
 	_use_button.theme_type_variation = &"PrimaryButton"
-	_use_button.custom_minimum_size = Vector2(0, 140)
-	_use_button.text = "USE IT"
+	_use_button.custom_minimum_size = Vector2(0, 132)
+	_use_button.text = "USE THIS THEME"
 	_use_button.add_theme_font_override("font", GameTheme.font(900))
 	_use_button.add_theme_font_size_override("font_size", 42)
 	_use_button.pressed.connect(func() -> void: use_requested.emit(String(_theme.get("id", ""))))
 	_layout.add_child(_use_button)
-	_later_button.custom_minimum_size = Vector2(0, 110)
-	_later_button.text = "LATER"
+	_later_button.custom_minimum_size = Vector2(0, 104)
+	_later_button.text = "Later"
 	_later_button.add_theme_font_size_override("font_size", 34)
 	_later_button.pressed.connect(later_requested.emit)
 	_layout.add_child(_later_button)
@@ -85,11 +82,6 @@ func _ready() -> void:
 	_shine = PopupStyle.add_shine(_use_button)
 	_reveal.snapped.connect(_on_snapped)
 	_reveal.revealed.connect(_on_revealed)
-	_idle_timer.wait_time = PREVIEW_IDLE_EVERY
-	_idle_timer.timeout.connect(func() -> void:
-		if _arrow.can_idle():
-			_arrow.play_idle())
-	add_child(_idle_timer)
 	hide()
 
 
@@ -104,16 +96,8 @@ func open(theme: Dictionary) -> void:
 	_reveal.set_gem(load(String(theme["icon"])) if theme.has("icon") else null, colors[1])
 	_title.text = String(theme["name"]).to_upper()
 	_caption.text = "Unlocked at %s points" % _thousands(int(theme["points"]))
-	_arrow.metal = colors
-	_arrow.skin = ArrowTheme.skin_of(theme)
-	_arrow.rim = ArrowTheme.rim_of(theme)
-	_arrow.idle_effect = ArrowTheme.idle_of(theme)
-	_arrow.style = ArrowTheme.style_of(theme)
-	_arrow.cell_size = 200.0
-	_arrow.rotation = 0.0
-	_arrow.scale = Vector2.ZERO
-	_arrow.position = _arrow_stage.size * 0.5
-	_idle_timer.stop()
+	_board.apply_theme(theme)
+	_board.set_board(null)
 	PopupStyle.play_open(self, _layout, _layout, null, _shine)
 	_rays.rays = 0.0
 	_reveal.play()
@@ -121,8 +105,7 @@ func open(theme: Dictionary) -> void:
 
 func close() -> void:
 	_reveal.stop()
-	_idle_timer.stop()
-	_arrow.stop_idle()
+	_board.set_board(null)
 	PopupStyle.stop(_rays, _shine)
 	hide()
 
@@ -143,8 +126,8 @@ func get_later_button() -> Button:
 	return _later_button
 
 
-func get_preview_arrow() -> ArrowView:
-	return _arrow
+func get_showcase() -> BoardView:
+	return _board
 
 
 func _on_snapped() -> void:
@@ -152,20 +135,24 @@ func _on_snapped() -> void:
 		_feedback.play(Feedback.Sound.LOCK_SNAP)
 
 
-## The gem is free: rays rise behind it, the new arrow spins in.
+## The gem is free: rays rise behind it, the theme's arrows arrive.
 func _on_revealed() -> void:
 	if _feedback != null:
 		_feedback.play(Feedback.Sound.UNLOCK)
 	_rays.focus = _reveal.get_global_rect().get_center() - _rays.get_global_rect().position
 	var tween := create_tween().set_parallel()
 	tween.tween_property(_rays, "rays", 1.0, 0.6)
-	_arrow.rotation = -PI
-	tween.tween_property(_arrow, "scale", Vector2.ONE, 0.5).set_delay(0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tween.tween_property(_arrow, "rotation", 0.0, 0.5).set_delay(0.25).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tween.tween_callback(func() -> void:
-		_arrow.play_idle()
-		_idle_timer.start()).set_delay(0.8)
+	_board.set_board(_showcase_board())
+	_board.play_intro()
 	_title.play_glint(0.7, 0.1)
+
+
+static func _showcase_board() -> BoardState:
+	var board := BoardState.new(Vector2i(4, 1))
+	board.add_arrow(Vector2i(0, 0), Arrow.Direction.UP)
+	var key := board.add_arrow(Vector2i(1, 0), Arrow.Direction.UP)
+	board.add_dependency(board.add_arrow(Vector2i(3, 0), Arrow.Direction.RIGHT), key)
+	return board
 
 
 static func _thousands(value: int) -> String:

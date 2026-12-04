@@ -12,6 +12,12 @@ const SHAKE_FROM := 0.3
 const SNAP_AT := 0.95
 const FALL_SECONDS := 0.65
 const SPARK_COUNT := 18
+## The home logo's padlock: its layers, its middle in their picture, and its
+## size (picture pixels to a share of the gem's side).
+const LOCK_BODY := preload("res://assets/brand/escape/lock_body.svg")
+const LOCK_SHACKLE := preload("res://assets/brand/escape/shackle_closed.svg")
+const LOCK_CENTER := Vector2(330, 760)
+const LOCK_SCALE := 0.4 / 260.0
 const DESATURATE := "shader_type canvas_item;
 uniform float amount : hint_range(0.0, 1.0) = 1.0;
 void fragment() {
@@ -170,35 +176,22 @@ func _draw_overlay() -> void:
 		_draw_padlock(center, side)
 
 
-## A four-point star of light.
+## A glint of light (Sparkle).
 func _star(at: Vector2, reach: float, color: Color) -> void:
-	if reach <= 0.0:
-		return
-	var width := maxf(reach * 0.18, 1.5)
-	_overlay.draw_line(at - Vector2(reach, 0), at + Vector2(reach, 0), color, width, true)
-	_overlay.draw_line(at - Vector2(0, reach), at + Vector2(0, reach), color, width, true)
-	_overlay.draw_circle(at, width * 0.9, color)
+	Sparkle.draw(_overlay, at, reach, color)
 
 
-## The gold padlock over the gem: it shakes, snaps open and falls away.
+## The home logo's own padlock over the gem: it shakes, snaps open (the
+## shackle swings up on one leg) and falls away.
 func _draw_padlock(center: Vector2, side: float) -> void:
-	var unit := side / 40.0
-	var alpha := 1.0 - _fall
+	var tint := Color(1, 1, 1, 1.0 - _fall)
 	var wobble := sin(_time * 42.0) * 0.14 * _shake * _shake
 	var at := center + Vector2(side * 0.12 * _fall, side * 0.08 + side * 0.9 * _fall * _fall)
-	_overlay.draw_set_transform(at, wobble + 1.1 * _fall)
-	# Shackle: lifts and swings open on the snap.
-	var shackle := Vector2(unit * 1.5 * _open, -unit * (4.0 + 4.0 * _open))
-	_overlay.draw_arc(shackle, unit * 5.0, PI, TAU, 16, Color(Palette.STEEL_DARK, alpha), unit * 3.4, true)
-	_overlay.draw_arc(shackle, unit * 5.0, PI, TAU, 16, Color(Palette.STEEL_LIGHT, alpha), unit * 2.2, true)
-	_overlay.draw_line(shackle + Vector2(-unit * 5.0, 0), shackle + Vector2(-unit * 5.0, unit * 4.0), Color(Palette.STEEL_LIGHT, alpha), unit * 2.2)
-	_overlay.draw_line(shackle + Vector2(unit * 5.0, 0), shackle + Vector2(unit * 5.0, unit * (4.0 - 3.0 * _open)), Color(Palette.STEEL_LIGHT, alpha), unit * 2.2)
-	# Gold body: dark rim, warm metal, a lit top band, a keyhole.
-	var body := Rect2(Vector2(-unit * 7.5, -unit * 2.0), Vector2(unit * 15.0, unit * 11.0))
-	_overlay.draw_rect(body.grow(unit * 1.0), Color(Palette.GOLD_INK, alpha))
-	_overlay.draw_rect(body, Color(Palette.GOLD, alpha))
-	_overlay.draw_rect(Rect2(body.position, Vector2(body.size.x, unit * 3.5)), Color(Palette.GOLD_LIGHT, 0.85 * alpha))
-	_overlay.draw_rect(Rect2(body.position + Vector2(0, body.size.y - unit * 2.5), Vector2(body.size.x, unit * 2.5)), Color(Palette.GOLD_DARK, 0.8 * alpha))
-	_overlay.draw_circle(Vector2(0, unit * 3.0), unit * 1.8, Color(Palette.GOLD_INK, alpha))
-	_overlay.draw_rect(Rect2(Vector2(-unit * 0.8, unit * 3.5), Vector2(unit * 1.6, unit * 3.5)), Color(Palette.GOLD_INK, alpha))
-	_overlay.draw_set_transform(Vector2.ZERO)
+	var lock := Transform2D(wobble + 1.1 * _fall, Vector2.ONE * side * LOCK_SCALE, 0.0, at)
+	var leg := UnlockSeal.SHACKLE_PIVOT - LOCK_CENTER
+	var swing := Transform2D(UnlockSeal.SHACKLE_OPEN_ANGLE * _open, leg) * Transform2D(0.0, -leg)
+	_overlay.draw_set_transform_matrix(lock * swing)
+	_overlay.draw_texture(LOCK_SHACKLE, -LOCK_CENTER, tint)
+	_overlay.draw_set_transform_matrix(lock)
+	_overlay.draw_texture(LOCK_BODY, -LOCK_CENTER, tint)
+	_overlay.draw_set_transform_matrix(Transform2D.IDENTITY)

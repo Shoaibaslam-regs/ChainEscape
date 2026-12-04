@@ -259,10 +259,10 @@ func test_twist_debut_popup_over_board() -> void:
 	check_eq(popup.get_title_text(), "DOUBLE LOCKS", "named")
 	var all_text := popup.get_all_text().to_lower()
 	check_eq(all_text.count("double lock"), 1, "the twist's name is said once (%s)" % all_text)
-	check_eq(popup.get_stage_icons().size(), 1, "its picture is on the stage")
+	check_eq(popup.get_demos().size(), 1, "its demo is on the stage")
 	await wait_seconds(1.0)
-	check(is_equal_approx(popup.get_stage_icons()[0].scale.x, 1.0), "the picture has popped in to full size")
-	check(popup.is_floating(), "and floats gently")
+	check(is_equal_approx(popup.get_demos()[0].scale.x, 1.0), "the demo has popped in to full size")
+	check(popup.get_demos()[0].is_playing(), "and plays by itself")
 	popup.get_got_it_button().pressed.emit()
 	check_eq(game.get_state(), GameScreen.State.PLAYING, "GOT IT starts play")
 	check(await _clear_level(game), "challenge cleared")
@@ -281,6 +281,17 @@ func test_twist_debut_popup_over_board() -> void:
 	var status_row := game.get_node("Margin/Layout/StatusRow") as Control
 	check(status_row.get_global_rect().size.x <= game.get_viewport_rect().size.x, "status row fits the screen")
 	await _shutdown(main)
+
+
+func test_every_twist_demo_solves_itself() -> void:
+	for twist: String in LevelData.TWIST_NAMES.keys() + [TwistDemo.MASTER]:
+		var board := TwistDemo.board_for(twist)
+		for cell: Vector2i in TwistDemo.TAPS[twist]:
+			var arrow := board.get_arrow_at(cell)
+			check(arrow != null, "%s: an arrow to tap at %s" % [twist, cell])
+			if arrow != null:
+				board.try_exit(arrow.id)
+		check(board.is_cleared(), "%s: the demo frees every arrow" % twist)
 
 
 func test_first_merge_level_popup() -> void:
@@ -403,6 +414,8 @@ func test_profile_name_and_facebook() -> void:
 	tree.root.size = Vector2i(720, 1280)
 	await wait_frames(3)
 	var bottom := profile.get_facebook_button().get_global_rect().end.y
+	var note_end := (profile.find_child("AccountNote", true, false) as Control).get_global_rect().end.y
+	check(note_end <= 1280.0, "and the note under it (ends at %d)" % note_end)
 	check(bottom <= 1280.0 - 40.0, "Profile fits a 16:9 phone, Facebook included (ends at %d)" % bottom)
 	tree.root.size = old_size
 	await wait_frames(2)
@@ -538,6 +551,7 @@ func test_three_wrong_moves_end_the_attempt() -> void:
 	check(game.get_out_of_moves_panel().visible, "out of moves panel")
 	check(game.get_out_of_moves_panel().get_watch_button().visible, "ad offered in development builds")
 	var arrows := game.get_board_view().get_board().arrow_count()
+	check_eq((game.get_out_of_moves_panel().get_node("%Progress") as ArrowProgress).get_count_text(), "0 / %d" % arrows, "shows how many arrows were freed")
 	game.get_out_of_moves_panel().get_restart_button().pressed.emit()
 	check_eq(game.get_state(), GameScreen.State.PLAYING, "restart plays again")
 	check_eq(game.get_move_budget().remaining(), 3, "restart restores all moves")
@@ -658,7 +672,7 @@ func test_wrong_tap_is_counted() -> void:
 			stuck_id = arrow.id
 	check(stuck_id != -1 and view.get_arrow_view(stuck_id).is_marked_wrong, "the tried arrow turns red")
 	await wait_seconds(0.3)
-	check(view.get_arrow_view(stuck_id).has_wrong_mark(), "and shows a cross mark, not just colour")
+	check(view.get_arrow_view(stuck_id).has_wrong_mark(), "and turns red with a red edge (no mark on top)")
 	view.tap_at(view.cell_to_local(board.get_arrow(stuck_id).cell))
 	check_eq(game.get_wrong_taps(), 1, "tapping the red arrow again costs nothing")
 	check(game.get_wrong_flash().modulate.a < 0.01, "and gives no red wash")
@@ -697,6 +711,7 @@ func test_pause_blocks_board_and_back_button_flow() -> void:
 	main.handle_back()
 	check_eq(game.get_state(), GameScreen.State.PAUSED, "back pauses")
 	check(game.get_pause_panel().visible, "pause sheet open")
+	check((game.get_pause_panel().get_node("%Progress") as ArrowProgress).get_count_text().begins_with("0 / "), "pause shows the arrows freed")
 	main.handle_back()
 	check_eq(game.get_state(), GameScreen.State.PLAYING, "back again resumes")
 	check(not game.get_pause_panel().visible, "sheet closed")
@@ -728,6 +743,10 @@ func test_arrow_theme_picker_unlocks_and_applies() -> void:
 	check(bottom <= panel.get_global_rect().end.y + 0.5, "Settings fits a 16:9 phone (version line ends at %d of %d)" % [bottom, panel.get_global_rect().end.y])
 	tree.root.size = old_size
 	await wait_frames(2)
+	(panel.get_node("%ResetButton") as Button).pressed.emit()
+	check((panel.get_node("%ConfirmCard") as Control).visible and not version.visible, "Reset asks first, in place of the rows below")
+	(panel.get_node("%CancelResetButton") as Button).pressed.emit()
+	check(version.visible and not (panel.get_node("%ConfirmCard") as Control).visible, "Cancel puts them back")
 	panel.choose_theme("emerald")
 	check_eq(main.get_settings().arrow_theme, "gold", "locked theme cannot be chosen")
 	check(panel.get_theme_caption().contains("500"), "caption shows the points needed")
@@ -800,6 +819,8 @@ func test_weekly_challenge_flow() -> void:
 	await wait_frames(1)
 	var screen := main.get_current_screen() as WeeklyScreen
 	check(screen != null, "Weekly screen opens")
+	for index: int in WeeklyChallenge.PUZZLES:
+		check(screen.get_puzzle_button(index).size.y >= 88.0, "lock %d is easy to tap" % (index + 1))
 	screen.get_puzzle_button(0).pressed.emit()
 	await wait_frames(1)
 	var game := main.get_current_screen() as GameScreen
@@ -838,7 +859,7 @@ func test_hint_shows_a_playable_arrow_and_counts_down() -> void:
 	check_eq(game.get_wrong_taps(), 0, "a hint never costs a move")
 	main.get_hints().use_hint()
 	check_eq(main.get_hints().get_hints(), 0, "none left")
-	check_eq(game.get_hint_count_text(), "0", "the badge follows the count")
+	check_eq(game.get_hint_count_text(), "AD", "out of hints, the badge says AD (watch an ad)")
 	game.use_hint()
 	check_eq(game.get_hint_target(), -1, "no glow without hints")
 	check(game.get_hint_offer().visible, "out of hints: the video offer opens")
@@ -1037,6 +1058,8 @@ func test_light_mode_is_the_default_and_dark_mode_is_saved() -> void:
 
 
 func test_customize_avatar_and_frame_shows_on_profile_and_home() -> void:
+	AvatarCatalog.unlock_all = true
+	FrameCatalog.unlock_all = true
 	var main: Main = await _boot("flow_frame")
 	main.show_profile()
 	await wait_frames(2)
@@ -1061,6 +1084,8 @@ func test_customize_avatar_and_frame_shows_on_profile_and_home() -> void:
 	await wait_frames(2)
 	var home := main.get_current_screen() as HomeScreen
 	check(home.get_frame() != null and home.get_frame().visible and home.get_frame().frame_id == "dragon", "and the home badge")
+	AvatarCatalog.unlock_all = false
+	FrameCatalog.unlock_all = false
 	await _shutdown(main)
 
 
@@ -1083,8 +1108,8 @@ func test_avatars_and_everyday_frames_open_after_level_20() -> void:
 	check_eq(main.get_profile().avatar_id, AvatarCatalog.BADGE, "a locked avatar is only tried on, not chosen")
 	check(customize.get_preview_note().contains("Clear level 20"), "the preview says what opens it")
 	await _shutdown(main)
-	AvatarCatalog.unlock_all = true
-	FrameCatalog.unlock_all = true
+	AvatarCatalog.unlock_all = false
+	FrameCatalog.unlock_all = false
 
 
 func test_previewing_an_arrow_theme_shows_it_on_a_board() -> void:
@@ -1100,18 +1125,31 @@ func test_previewing_an_arrow_theme_shows_it_on_a_board() -> void:
 	check_eq(preview.get_theme_id(), "ruby", "the gem last tapped")
 	check(preview.get_status_text().begins_with("Locked"), "a locked theme says so")
 	check(not preview.get_use_button().visible, "and can't be used yet")
+	check((preview.find_child("LockedButton", true, false) as Button).is_visible_in_tree(), "a LOCKED button stands in its place")
 	var board := preview.get_board_view()
 	check_eq(board.arrow_metal, ArrowTheme.colors_of(ArrowTheme.find("ruby")), "free arrows in its colours")
 	check_eq(board.arrow_lock, ArrowTheme.lock_of(ArrowTheme.find("ruby")), "locked arrows in its lock metal")
 	check(board.input_locked, "the sample board takes no taps")
+	var feedback := main.get_feedback()
+	check_eq(feedback.arrow_theme, "ruby", "it plays the previewed theme's sounds")
+	check_eq(feedback.last_sound, Feedback.Sound.LEVEL_START, "starting with its entrance")
+	var arrows := board.get_board().arrow_count()
+	board.finish_intro()
+	await wait_seconds(ThemePreviewPanel.RELEASE_DELAY + 0.2)
+	check_eq(feedback.last_sound, Feedback.Sound.EXIT, "then its release")
+	check_eq(board.get_board().arrow_count(), arrows - 1, "as an arrow leaves by itself")
+	await wait_seconds(ThemePreviewPanel.RELEASE_EVERY * 2.0 + 0.1)
+	check_eq(board.get_board().arrow_count(), arrows - ThemePreviewPanel.RELEASES.size(), "every shown release can leave")
+	check(board.input_locked, "still no taps")
 	main.handle_back()
+	check(feedback.arrow_theme != "ruby", "closing puts the game's own sounds back")
 	check(not preview.visible and main.is_settings_open(), "back closes the preview, Settings stays")
 	main.get_progress().record_level_completed(100)
 	main.open_settings()
 	await wait_frames(2)
 	panel.choose_theme("emerald")
 	panel.choose_theme("gold")
-	panel._focused_theme = "emerald"
+	panel._focus_gem("emerald")
 	panel.preview_theme()
 	await wait_frames(2)
 	check(preview.get_use_button().visible, "an unlocked theme can be used from the preview")

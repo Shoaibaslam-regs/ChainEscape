@@ -227,3 +227,29 @@ func test_each_theme_arrives_its_own_way() -> void:
 	check_eq(entrances.size(), ArrowTheme.THEMES.size(), "every theme has its own level-start entrance")
 	check_eq(ArrowTheme.style_of(ArrowTheme.find("gold")), "classic", "Gold keeps the original arrow")
 	check(ArrowView.SKIN_ART.has(ArrowTheme.style_of(ArrowTheme.find("ruby"))) and ArrowView.SKIN_ART.has(ArrowTheme.style_of(ArrowTheme.find("snowflake"))), "Ruby and Snowflake use their painted arrows")
+
+
+func test_every_achievement_has_its_own_medal_and_the_best_are_shown_first() -> void:
+	for definition: Dictionary in AchievementTracker.DEFINITIONS:
+		check(ResourceLoader.exists("res://assets/medals/%s.svg" % definition["id"]), "%s has a medal" % definition["id"])
+		check(int(definition["tier"]) in [1, 2, 3], "%s is bronze, silver or gold" % definition["id"])
+	var path := temp_save_path("ach_showcase")
+	var tracker := AchievementTracker.new(path)
+	check_eq(tracker.showcase(5).size(), 5, "a new player sees medals to aim for")
+	tracker.record_level_cleared(250, 1)
+	check_eq(tracker.showcase(5)[0]["id"], "master_locksmith", "the best earned medal comes first")
+	remove_file(path)
+
+
+func test_premium_themes_have_their_own_sounds() -> void:
+	var feedback := Feedback.new()
+	var own: Array[Feedback.Sound] = [Feedback.Sound.LEVEL_START, Feedback.Sound.TWIST_ARRIVE]
+	for theme: String in ["ruby", "onyx", "snowflake"]:
+		feedback.arrow_theme = theme
+		check_eq(ArrowTheme.find(theme)["id"], theme, "%s is a real theme" % theme)
+		for sound: Feedback.Sound in own:
+			check(feedback.stream_for(sound) != null and feedback.stream_for(sound) != Feedback.STREAMS.get(sound), "%s has its own sound" % theme)
+		check_eq(feedback.stream_for(Feedback.Sound.EXIT), Feedback.STREAMS[Feedback.Sound.EXIT], "arrows leave with the same sound in every theme")
+	feedback.arrow_theme = "gold"
+	check(feedback.stream_for(Feedback.Sound.TWIST_ARRIVE) == null, "Gold has no twist sound")
+	feedback.free()

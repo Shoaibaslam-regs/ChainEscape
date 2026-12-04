@@ -35,18 +35,18 @@ const SEED_SALT := "chain-escape-levels-v1"
 const CANDIDATE_COUNT := 8
 ## Board width range. Height is width + 1..2, capped at MAX_ROWS, so boards
 ## stay portrait and arrows stay comfortably tappable on phones.
-const MIN_COLUMNS := 6
+const MIN_COLUMNS := 7
 const MAX_COLUMNS := 8
-const MAX_ROWS := 10
+const MAX_ROWS := 11
 ## Late levels grow past MAX_COLUMNS x MAX_ROWS by up to this much ("size"
-## 0..1): denser boards with many more, smaller arrows. 10 x 13 keeps cells
-## big enough to tap reliably on a phone.
-const EXTRA_COLUMNS := 2
-const EXTRA_ROWS := 5
+## 0..1). They grow taller, not wider: at most 9 x 15, so cells stay big
+## enough to tap reliably on a phone.
+const EXTRA_COLUMNS := 1
+const EXTRA_ROWS := 4
 const MIN_FILL_RATIO := 0.55
 const MAX_FILL_RATIO := 0.75
-const MIN_DEPENDENCY_CHANCE := 0.12
-const MAX_DEPENDENCY_CHANCE := 0.38
+const MIN_DEPENDENCY_CHANCE := 0.2
+const MAX_DEPENDENCY_CHANCE := 0.65
 ## How far a chain may reach (in cells, any direction): 1 = neighbours only,
 ## growing with hardness to MAX_CHAIN_REACH. Far links are preferred more
 ## as levels get harder, so chains cross the board instead of only joining
@@ -104,7 +104,7 @@ const HARDNESS_FREE_RATIO_WEIGHT := 30.0
 ## Tightening (hardness > 0): free-at-start arrows are chained to a
 ## neighbour that leaves later, until only this share of arrows is free
 ## (from the first value at low hardness to the second at full hardness).
-const TIGHT_FREE_RATIO_EASY := 0.26
+const TIGHT_FREE_RATIO_EASY := 0.2
 const TIGHT_FREE_RATIO_HARD := 0.08
 const MIN_FREE_ARROWS := 3
 ## INSANE levels: how many times tighten goes over the free arrows.
@@ -154,6 +154,9 @@ static func generate_from_seed(seed_text: String, difficulty: float, twists: Pac
 			continue
 		var score := absf(rounds - target_rounds) + maxf(free_ratio - target_free_ratio, 0.0) * (FREE_RATIO_WEIGHT + HARDNESS_FREE_RATIO_WEIGHT * hardness)
 		score += _missing_twist_penalty(candidate, twists)
+		# Never pick a board solved in under 3 rounds if another will do.
+		if rounds < 3:
+			score += 100.0
 		if score < best_score:
 			best_score = score
 			best_level = candidate
@@ -174,8 +177,9 @@ static func _build_candidate(difficulty: float, rng: RandomNumberGenerator, twis
 	var max_columns := MAX_COLUMNS + roundi(EXTRA_COLUMNS * clampf(size, 0.0, 1.0))
 	var max_rows := MAX_ROWS + roundi(EXTRA_ROWS * clampf(size, 0.0, 1.0))
 	var columns := clampi(roundi(lerpf(MIN_COLUMNS, max_columns, difficulty)) - rng.randi_range(0, 1), MIN_COLUMNS, max_columns)
-	var extra_rows := 2 if size <= 0.0 else (3 if size < 0.5 else 5)
-	var rows := mini(columns + rng.randi_range(1, extra_rows), max_rows)
+	var extra_rows := 2 if size <= 0.0 else (4 if size < 0.5 else 6)
+	var least_rows := 1 if size <= 0.0 else (2 if size < 0.5 else 4)
+	var rows := mini(columns + rng.randi_range(least_rows, extra_rows), max_rows)
 	var board_size := Vector2i(columns, rows)
 	# A shaped board: cells outside the shape are void (nothing is placed there).
 	var voids := BoardShapes.voids(shape, board_size)
@@ -611,6 +615,9 @@ static func add_special_arrows(level: LevelData, twists: PackedStringArray, rng:
 	var order := _release_order(level, rng)
 	if order.is_empty():
 		return
+	# Spinners turn arrows in the layout, so a failed try restores it too.
+	var layout_before := level.layout
+	var dependencies_before := level.dependencies.duplicate()
 	var used := {}
 	if wanted.has(LevelData.TWIST_FROZEN):
 		_add_frozen(level, order, used, rng)
@@ -622,6 +629,8 @@ static func add_special_arrows(level: LevelData, twists: PackedStringArray, rng:
 		_add_rocks(level, order, used, rng)
 	if not _replay(level, order) or not BoardSolver.is_solvable(level.build_board()):
 		push_warning("LevelGenerator: special arrows dropped (replay failed).")
+		level.layout = layout_before
+		level.dependencies = dependencies_before
 		level.spinners.clear()
 		level.frozen.clear()
 		level.twins.clear()

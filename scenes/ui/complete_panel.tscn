@@ -1,10 +1,11 @@
-[gd_scene load_steps=10 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://scenes/ui/complete_panel.gd" id="1_script"]
 [ext_resource type="Script" path="res://scenes/ui/unlock_seal.gd" id="2_seal"]
 [ext_resource type="Script" path="res://scenes/ui/metal_label.gd" id="3_metal"]
 [ext_resource type="PackedScene" path="res://scenes/ui/screen_background.tscn" id="4_background"]
-[ext_resource type="Texture2D" path="res://assets/icons/star_empty.svg" id="6_star_empty"]
+[ext_resource type="Texture2D" path="res://assets/icons/restart.svg" id="6_retry"]
+[ext_resource type="Texture2D" path="res://assets/icons/stat_lock.svg" id="11_lock"]
 [ext_resource type="Texture2D" path="res://assets/icons/gift.svg" id="7_gift"]
 [ext_resource type="Texture2D" path="res://assets/icons/chain_link.svg" id="8_chain"]
 [ext_resource type="Texture2D" path="res://assets/icons/star_full.svg" id="9_star_full"]
@@ -31,64 +32,61 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 theme_override_constants/margin_left = 48
-theme_override_constants/margin_top = 64
+theme_override_constants/margin_top = 24
 theme_override_constants/margin_right = 48
-theme_override_constants/margin_bottom = 64
+theme_override_constants/margin_bottom = 40
 
 [node name="Layout" type="VBoxContainer" parent="Margin"]
 layout_mode = 2
-theme_override_constants/separation = 24
+theme_override_constants/separation = 20
 
 [node name="Hero" type="VBoxContainer" parent="Margin/Layout"]
 layout_mode = 2
 size_flags_vertical = 3
-theme_override_constants/separation = 22
+theme_override_constants/separation = 14
 alignment = 1
 
 [node name="Padlock" type="Control" parent="Margin/Layout/Hero"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 340)
+custom_minimum_size = Vector2(0, 170)
 layout_mode = 2
+size_flags_vertical = 3
 mouse_filter = 2
 script = ExtResource("2_seal")
 
 [node name="Stars" type="HBoxContainer" parent="Margin/Layout/Hero"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 160)
 layout_mode = 2
-theme_override_constants/separation = 18
+theme_override_constants/separation = 10
 alignment = 1
 
 [node name="Star1" type="TextureRect" parent="Margin/Layout/Hero/Stars"]
-custom_minimum_size = Vector2(96, 96)
+texture_filter = 4
+custom_minimum_size = Vector2(116, 116)
 layout_mode = 2
-texture = ExtResource("6_star_empty")
+size_flags_vertical = 8
+texture = ExtResource("9_star_full")
 expand_mode = 1
 stretch_mode = 5
 
 [node name="Star2" type="TextureRect" parent="Margin/Layout/Hero/Stars"]
-custom_minimum_size = Vector2(96, 96)
+texture_filter = 4
+custom_minimum_size = Vector2(148, 148)
 layout_mode = 2
-texture = ExtResource("6_star_empty")
+size_flags_vertical = 0
+texture = ExtResource("9_star_full")
 expand_mode = 1
 stretch_mode = 5
 
 [node name="Star3" type="TextureRect" parent="Margin/Layout/Hero/Stars"]
-custom_minimum_size = Vector2(96, 96)
+texture_filter = 4
+custom_minimum_size = Vector2(116, 116)
 layout_mode = 2
-texture = ExtResource("6_star_empty")
+size_flags_vertical = 8
+texture = ExtResource("9_star_full")
 expand_mode = 1
 stretch_mode = 5
-
-[node name="RetryButton" type="Button" parent="Margin/Layout/Hero"]
-unique_name_in_owner = true
-visible = false
-custom_minimum_size = Vector2(0, 64)
-layout_mode = 2
-size_flags_horizontal = 4
-theme_type_variation = &"FlatButton"
-theme_override_colors/font_color = Color(0.961, 0.843, 0.604, 1)
-theme_override_font_sizes/font_size = 26
-text = "↻  Retry for 3 stars"
 
 [node name="Title" type="Label" parent="Margin/Layout/Hero"]
 unique_name_in_owner = true
@@ -106,6 +104,33 @@ theme_type_variation = &"CaptionLabel"
 theme_override_font_sizes/font_size = 30
 text = "You broke every chain."
 horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="Chips" type="HFlowContainer" parent="Margin/Layout/Hero"]
+layout_mode = 2
+alignment = 1
+
+[node name="SealChip" type="PanelContainer" parent="Margin/Layout/Hero/Chips"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Content" type="HBoxContainer" parent="Margin/Layout/Hero/Chips/SealChip"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="SealIcon" type="TextureRect" parent="Margin/Layout/Hero/Chips/SealChip/Content"]
+custom_minimum_size = Vector2(32, 32)
+layout_mode = 2
+size_flags_vertical = 4
+texture = ExtResource("11_lock")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="SealLabel" type="Label" parent="Margin/Layout/Hero/Chips/SealChip/Content"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"OverlineLabel"
+text = "VAULT SEAL"
 
 [node name="RewardBox" type="VBoxContainer" parent="Margin/Layout/Hero"]
 unique_name_in_owner = true
@@ -143,19 +168,23 @@ text = "REWARD"
 unique_name_in_owner = true
 layout_mode = 2
 
-[node name="Cells" type="HBoxContainer" parent="Margin/Layout/Hero/RewardBox/RewardCard"]
+[node name="Column" type="VBoxContainer" parent="Margin/Layout/Hero/RewardBox/RewardCard"]
+layout_mode = 2
+theme_override_constants/separation = 18
+
+[node name="Cells" type="HBoxContainer" parent="Margin/Layout/Hero/RewardBox/RewardCard/Column"]
 layout_mode = 2
 theme_override_constants/separation = 20
 alignment = 1
 
-[node name="ChainsChip" type="HBoxContainer" parent="Margin/Layout/Hero/RewardBox/RewardCard/Cells"]
+[node name="ChainsChip" type="HBoxContainer" parent="Margin/Layout/Hero/RewardBox/RewardCard/Column/Cells"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 14
 alignment = 1
 
-[node name="ChainIcon" type="TextureRect" parent="Margin/Layout/Hero/RewardBox/RewardCard/Cells/ChainsChip"]
+[node name="ChainIcon" type="TextureRect" parent="Margin/Layout/Hero/RewardBox/RewardCard/Column/Cells/ChainsChip"]
 custom_minimum_size = Vector2(66, 66)
 layout_mode = 2
 size_flags_vertical = 4
@@ -163,32 +192,32 @@ texture = ExtResource("8_chain")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="ChainsLabel" type="Label" parent="Margin/Layout/Hero/RewardBox/RewardCard/Cells/ChainsChip"]
+[node name="ChainsLabel" type="Label" parent="Margin/Layout/Hero/RewardBox/RewardCard/Column/Cells/ChainsChip"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 4
 theme_type_variation = &"HeadingLabel"
 theme_override_colors/font_color = Color(0.933, 0.945, 0.965, 1)
-theme_override_constants/line_spacing = -10
+theme_override_constants/line_spacing = -20
 theme_override_font_sizes/font_size = 30
 text = "5 CHAINS
 BROKEN"
 
-[node name="Divider" type="ColorRect" parent="Margin/Layout/Hero/RewardBox/RewardCard/Cells"]
+[node name="Divider" type="ColorRect" parent="Margin/Layout/Hero/RewardBox/RewardCard/Column/Cells"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(2, 70)
 layout_mode = 2
 size_flags_vertical = 4
 color = Color(0.91, 0.69, 0.29, 0.55)
 
-[node name="PointsCell" type="HBoxContainer" parent="Margin/Layout/Hero/RewardBox/RewardCard/Cells"]
+[node name="PointsCell" type="HBoxContainer" parent="Margin/Layout/Hero/RewardBox/RewardCard/Column/Cells"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 14
 alignment = 1
 
-[node name="PointsStar" type="TextureRect" parent="Margin/Layout/Hero/RewardBox/RewardCard/Cells/PointsCell"]
+[node name="PointsStar" type="TextureRect" parent="Margin/Layout/Hero/RewardBox/RewardCard/Column/Cells/PointsCell"]
 custom_minimum_size = Vector2(66, 66)
 layout_mode = 2
 size_flags_vertical = 4
@@ -196,31 +225,60 @@ texture = ExtResource("9_star_full")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="PointsLabel" type="Label" parent="Margin/Layout/Hero/RewardBox/RewardCard/Cells/PointsCell"]
+[node name="PointsLabel" type="Label" parent="Margin/Layout/Hero/RewardBox/RewardCard/Column/Cells/PointsCell"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 4
 theme_type_variation = &"HeadingLabel"
 theme_override_colors/font_color = Color(0.933, 0.945, 0.965, 1)
-theme_override_constants/line_spacing = -10
+theme_override_constants/line_spacing = -20
 theme_override_font_sizes/font_size = 30
 text = "+5
 POINTS"
 
-[node name="Chips" type="HFlowContainer" parent="Margin/Layout/Hero"]
-layout_mode = 2
-alignment = 1
-
-[node name="SealChip" type="PanelContainer" parent="Margin/Layout/Hero/Chips"]
+[node name="ThemeRow" type="HBoxContainer" parent="Margin/Layout/Hero/RewardBox/RewardCard/Column"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_type_variation = &"ChipPanel"
+theme_override_constants/separation = 18
 
-[node name="SealLabel" type="Label" parent="Margin/Layout/Hero/Chips/SealChip"]
+[node name="ThemeIcon" type="TextureRect" parent="Margin/Layout/Hero/RewardBox/RewardCard/Column/ThemeRow"]
+unique_name_in_owner = true
+texture_filter = 4
+custom_minimum_size = Vector2(72, 72)
+layout_mode = 2
+size_flags_vertical = 4
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Text" type="VBoxContainer" parent="Margin/Layout/Hero/RewardBox/RewardCard/Column/ThemeRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+theme_override_constants/separation = 6
+
+[node name="Line" type="HBoxContainer" parent="Margin/Layout/Hero/RewardBox/RewardCard/Column/ThemeRow/Text"]
+layout_mode = 2
+
+[node name="ThemeName" type="Label" parent="Margin/Layout/Hero/RewardBox/RewardCard/Column/ThemeRow/Text/Line"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_type_variation = &"OverlineLabel"
-text = "VAULT SEAL"
+size_flags_horizontal = 3
+theme_type_variation = &"CaptionLabel"
+theme_override_font_sizes/font_size = 25
+text = "Next theme: Ruby"
+
+[node name="ThemeCount" type="Label" parent="Margin/Layout/Hero/RewardBox/RewardCard/Column/ThemeRow/Text/Line"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"CaptionLabel"
+theme_override_font_sizes/font_size = 25
+text = "605 / 5,000"
+
+[node name="ThemeBar" type="ProgressBar" parent="Margin/Layout/Hero/RewardBox/RewardCard/Column/ThemeRow/Text"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 14)
+layout_mode = 2
+show_percentage = false
 
 [node name="UpcomingRow" type="HBoxContainer" parent="Margin/Layout"]
 unique_name_in_owner = true
@@ -251,7 +309,7 @@ color = Color(0.91, 0.69, 0.29, 0.6)
 
 [node name="NextButton" type="Button" parent="Margin/Layout"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 148)
+custom_minimum_size = Vector2(0, 132)
 layout_mode = 2
 theme_type_variation = &"PrimaryButton"
 
@@ -303,12 +361,18 @@ text = "›"
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="HomeButton" type="Button" parent="Margin/Layout"]
+[node name="BottomRow" type="HBoxContainer" parent="Margin/Layout"]
+layout_mode = 2
+theme_override_constants/separation = 20
+
+[node name="RetryButton" type="Button" parent="Margin/Layout/BottomRow"]
 unique_name_in_owner = true
+visible = false
 custom_minimum_size = Vector2(0, 104)
 layout_mode = 2
+size_flags_horizontal = 3
 
-[node name="HomeContent" type="HBoxContainer" parent="Margin/Layout/HomeButton"]
+[node name="RetryContent" type="HBoxContainer" parent="Margin/Layout/BottomRow/RetryButton"]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -319,7 +383,42 @@ mouse_filter = 2
 theme_override_constants/separation = 18
 alignment = 1
 
-[node name="HomeIcon" type="TextureRect" parent="Margin/Layout/HomeButton/HomeContent"]
+[node name="RetryIcon" type="TextureRect" parent="Margin/Layout/BottomRow/RetryButton/RetryContent"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(40, 40)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("6_retry")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="RetryLabel" type="Label" parent="Margin/Layout/BottomRow/RetryButton/RetryContent"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"HeadingLabel"
+theme_override_colors/font_color = Color(0.933, 0.945, 0.965, 1)
+theme_override_font_sizes/font_size = 34
+text = "Get 3 stars"
+
+[node name="HomeButton" type="Button" parent="Margin/Layout/BottomRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 104)
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="HomeContent" type="HBoxContainer" parent="Margin/Layout/BottomRow/HomeButton"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 18
+alignment = 1
+
+[node name="HomeIcon" type="TextureRect" parent="Margin/Layout/BottomRow/HomeButton/HomeContent"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(40, 40)
 layout_mode = 2
@@ -329,7 +428,7 @@ texture = ExtResource("10_home")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="HomeLabel" type="Label" parent="Margin/Layout/HomeButton/HomeContent"]
+[node name="HomeLabel" type="Label" parent="Margin/Layout/BottomRow/HomeButton/HomeContent"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"HeadingLabel"

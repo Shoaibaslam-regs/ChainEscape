@@ -1,8 +1,9 @@
 class_name CompletePanel
 extends Control
-## Level cleared: the padlock seal breaks open, stars land, the title, a
-## REWARD card (chains broken | +points), the next-vault countdown between
-## two gold rules, then a square gold NEXT LEVEL button and a square Home.
+## Level cleared: the padlock seal breaks open, three stars land in an arc,
+## the title, a REWARD card (chains broken | +points, and how close the next
+## arrow theme is), the next-vault countdown between two gold rules, then the
+## gold NEXT LEVEL button over Home (and a retry while stars are missing).
 
 signal next_requested
 signal home_requested
@@ -12,8 +13,8 @@ signal retry_requested
 signal star_landed(index: int)
 
 const OPEN_SECONDS := 0.25
-const STAR_FULL := preload("res://assets/icons/star_full.svg")
-const STAR_EMPTY := preload("res://assets/icons/star_empty.svg")
+## The outer stars lean away from the middle one.
+const STAR_TILT := 0.2
 ## Stars start once the lock has opened and the chain is falling.
 const STAR_FIRST_DELAY := 0.75
 const STAR_STEP := 0.22
@@ -33,6 +34,9 @@ const STAR_STEP := 0.22
 @onready var _next_level_label: Label = %NextLevelLabel
 @onready var _next_button: Button = %NextButton
 @onready var _stars_row: HBoxContainer = %Stars
+@onready var _theme_row: Control = %ThemeRow
+@onready var _theme_bar: ProgressBar = %ThemeBar
+@onready var _theme_count: Label = %ThemeCount
 @onready var _upcoming: Label = %Upcoming
 @onready var _upcoming_row: Control = %UpcomingRow
 
@@ -47,6 +51,9 @@ var _shine := ShineSweep.new()
 var _fx_tween: Tween
 var _pulse_tween: Tween
 var _points: int = 0
+## The player's points with this clear counted, and what the next theme needs.
+var _total_points: int = 0
+var _theme_goal: int = 0
 
 
 func _ready() -> void:
@@ -56,6 +63,12 @@ func _ready() -> void:
 	move_child(_fx, 1)
 	_style_reward_card()
 	_style_buttons()
+	# Containers straighten their children, so the stars lean after each layout.
+	_stars_row.sort_children.connect(func() -> void:
+		for index: int in _stars_row.get_child_count():
+			var star := _stars_row.get_child(index) as Control
+			star.pivot_offset = star.size * 0.5
+			star.rotation = STAR_TILT * (index - 1))
 	_next_button.clip_contents = true
 	_next_button.add_child(_shine)
 	_next_button.pressed.connect(next_requested.emit)
@@ -66,17 +79,18 @@ func _ready() -> void:
 ## [param was_challenge] / [param master_released] add the Vault seal and
 ## the "Master clear" title. [param stars] (1-3) fill in one by one;
 ## [param upcoming] is the countdown line, e.g. "NEXT VAULT IN 8".
-func open(level_number: int, chains_broken: int, wrong_taps: int, was_challenge: bool = false, master_released: bool = false, stars: int = 0, upcoming: String = "", points: int = 0) -> void:
+## [param total_points]: the player's points now (-1 hides the next theme).
+func open(level_number: int, chains_broken: int, wrong_taps: int, was_challenge: bool = false, master_released: bool = false, stars: int = 0, upcoming: String = "", points: int = 0, total_points: int = -1) -> void:
 	_points = points
+	_show_next_theme(total_points)
 	_stars = clampi(stars, 0, ProgressStore.MAX_STARS)
 	_stars_row.visible = _stars > 0
 	%RetryButton.visible = _stars > 0 and _stars < ProgressStore.MAX_STARS
 	_upcoming.text = upcoming
 	_upcoming_row.visible = not upcoming.is_empty()
 	_title.text = "MASTER CLEAR" if master_released else "LEVEL %d CLEARED" % level_number
-	# Only a master clear says more; a plain clear lets the reward speak.
-	_caption.visible = master_released
-	_caption.text = "Level %d · the master arrow set every arrow free." % level_number
+	# The title, seal and reward say it all (a Daily or Weekly adds a line).
+	_caption.visible = false
 	_seal_chip.visible = was_challenge or master_released
 	_seal_label.text = "MASTER SEAL" if master_released else "VAULT SEAL"
 	_set_chains(chains_broken)
@@ -88,6 +102,7 @@ func open(level_number: int, chains_broken: int, wrong_taps: int, was_challenge:
 ## A Daily or Weekly puzzle solved: its result, then back to its screen.
 func open_challenge(mode: ChallengeMode, chains_broken: int, wrong_taps: int) -> void:
 	_points = 0
+	_show_next_theme(-1)
 	_stars = 0
 	_stars_row.visible = false
 	%RetryButton.visible = false
@@ -135,6 +150,9 @@ func _play_celebration() -> void:
 		_fx_tween.tween_method(func(value: int) -> void: _points_label.text = "+%d\nPOINTS" % value, 0, _points, 0.6).set_delay(STAR_FIRST_DELAY + STAR_STEP * 3.0)
 		_fx_tween.tween_property(_points_chip, "scale", Vector2.ONE * 1.12, 0.12).set_delay(STAR_FIRST_DELAY + STAR_STEP * 3.0 + 0.6)
 		_fx_tween.tween_property(_points_chip, "scale", Vector2.ONE, 0.2).set_delay(STAR_FIRST_DELAY + STAR_STEP * 3.0 + 0.72)
+	if _theme_row.visible:
+		_theme_bar.value = 100.0 * (_total_points - _points) / _theme_goal
+		_fx_tween.tween_property(_theme_bar, "value", 100.0 * _total_points / _theme_goal, 0.6).set_delay(STAR_FIRST_DELAY + STAR_STEP * 3.0)
 	# The first sweep right as the screen appears.
 	_shine.start(0.3)
 	_next_button.pivot_offset = _next_button.size * 0.5
@@ -162,6 +180,20 @@ func get_chains_text() -> String:
 
 func is_reward_shown() -> bool:
 	return _reward_box.visible
+
+
+## The arrow theme the player is working toward. One reached by this very
+## clear still shows, full.
+func _show_next_theme(total_points: int) -> void:
+	var next := ArrowTheme.next_locked(total_points - _points) if total_points >= 0 else {}
+	_theme_row.visible = not next.is_empty()
+	if next.is_empty():
+		return
+	_total_points = total_points
+	_theme_goal = int(next["points"])
+	(%ThemeIcon as TextureRect).texture = load(next["icon"])
+	(%ThemeName as Label).text = "Next theme: %s" % next["name"]
+	_theme_count.text = "%s / %s" % [SkinUnlockPanel._thousands(total_points), SkinUnlockPanel._thousands(_theme_goal)]
 
 
 func _set_chains(chains_broken: int) -> void:
@@ -207,33 +239,52 @@ func _style_reward_card() -> void:
 	(%RewardTab as PanelContainer).add_theme_stylebox_override("panel", tab)
 
 
+	# The Vault / Master seal: a gold-edged badge under the title.
+	var seal := PopupStyle.soft_box()
+	seal.border_color = Palette.GOLD
+	seal.set_border_width_all(2)
+	seal.set_corner_radius_all(30)
+	seal.content_margin_left = 24
+	seal.content_margin_right = 28
+	seal.content_margin_top = 8
+	seal.content_margin_bottom = 8
+	_seal_chip.add_theme_stylebox_override("panel", seal)
+
+
 ## NEXT LEVEL and Home in the shared button style (the Pause card's).
 func _style_buttons() -> void:
 	PopupStyle.style_primary(_next_button)
 	var home := %HomeButton as Button
 	PopupStyle.style_secondary(home)
+	PopupStyle.style_secondary(%RetryButton as Button)
 	# The house icon sits beside the word, both centred (it takes the
 	# text's colour: see _draw).
-	(%HomeIcon as TextureRect).modulate = Palette.TEXT
+	_tint_icons()
 
 
 ## Switching light / dark redraws every node: the house icon follows the text.
 func _draw() -> void:
+	_tint_icons()
+
+
+func _tint_icons() -> void:
 	(%HomeIcon as TextureRect).modulate = Palette.TEXT
+	(%RetryIcon as TextureRect).modulate = Palette.TEXT
+	for label: Label in [_seal_label, _upcoming]:
+		label.add_theme_color_override("font_color", Palette.for_mode(Palette.GOLD))
 
 
 func get_fx() -> CelebrationFx:
 	return _fx
 
 
-## Empty stars appear first, then the earned ones pop in gold one by one.
+## Faded stars appear first, then the earned ones pop in gold one by one.
 func _play_stars() -> void:
 	if _stars_tween != null and _stars_tween.is_valid():
 		_stars_tween.kill()
 	var star_nodes := _stars_row.get_children()
 	for star: TextureRect in star_nodes:
-		star.texture = STAR_EMPTY
-		star.pivot_offset = star.custom_minimum_size * 0.5
+		star.material = MedalView.locked_material()
 		star.scale = Vector2.ONE
 	if _stars == 0:
 		return
@@ -241,7 +292,7 @@ func _play_stars() -> void:
 	for i in _stars:
 		var star := star_nodes[i] as TextureRect
 		_stars_tween.tween_callback(func() -> void:
-			star.texture = STAR_FULL
+			star.material = null
 			star.scale = Vector2.ONE * 1.6
 			_fx.sparkle(star.get_global_rect().get_center() - _fx.get_global_rect().position)
 			star_landed.emit(i)).set_delay(STAR_FIRST_DELAY if i == 0 else STAR_STEP)

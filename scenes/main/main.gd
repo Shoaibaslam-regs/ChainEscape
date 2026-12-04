@@ -140,7 +140,7 @@ func show_achievements() -> void:
 	var screen := _show_screen(achievements_screen_scene) as AchievementsScreen
 	if screen == null:
 		return
-	screen.setup(_achievements)
+	screen.setup(_achievements, AvatarCatalog.resolve(_profile.avatar_id, _progress.get_highest_completed_level()))
 	screen.back_requested.connect(show_profile)
 
 
@@ -149,7 +149,7 @@ func show_profile() -> void:
 	var screen := _show_screen(profile_screen_scene) as ProfileScreen
 	if screen == null:
 		return
-	screen.setup(_profile, _progress.get_points(), _achievements)
+	screen.setup(_profile, _progress.get_points(), _achievements, _progress.total_stars())
 	screen.back_requested.connect(show_home)
 	screen.achievements_requested.connect(show_achievements)
 	screen.customize_requested.connect(show_customize)
@@ -173,7 +173,7 @@ func show_daily() -> void:
 	if screen == null:
 		return
 	var today := get_today()
-	screen.setup(today, _daily, DailyChallenge.level_for(today))
+	screen.setup(today, _daily, DailyChallenge.level_for(today), get_arrow_theme())
 	screen.back_requested.connect(show_home)
 	screen.play_requested.connect(show_daily_game)
 
@@ -256,6 +256,7 @@ func open_settings() -> void:
 	if _settings_panel == null:
 		_settings_panel = settings_panel_scene.instantiate() as SettingsPanel
 		_overlay_container.add_child(_settings_panel)
+		_settings_panel.set_feedback(_feedback)
 		_settings_panel.settings_changed.connect(_feedback.apply_settings.bind(_settings))
 		_settings_panel.settings_changed.connect(_music.apply_settings.bind(_settings))
 		_settings_panel.settings_changed.connect(_apply_arrow_theme)

@@ -26,7 +26,7 @@ res://
 │   │                        ChainLayer (metal links), ChainBreakEffect (links popping apart),
 │   │                        MasterRippleEffect (master release)
 │   └── ui/                  Panels (Pause, Complete, Achievement, Settings) and
-│                            widgets (MetalLabel, ScreenBackground, DialRings)
+│                            widgets (MetalLabel, ScreenBackground)
 ├── scripts/                 Code not tied to a scene
 │   ├── core/                Pure puzzle logic: Arrow, BoardState (rules),
 │   │                        BoardSolver (solvability). No Nodes, fully testable.

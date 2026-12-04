@@ -13,6 +13,8 @@ const SPIN := 2.2
 var _links: Array[Vector2] = []
 var _angle: float = 0.0
 var _cell_size: float = 64.0
+## The theme's chain metal (see ChainLayer.metal).
+var metal := PackedColorArray()
 var _progress: float = 0.0:
 	set(value):
 		_progress = value
@@ -46,4 +48,4 @@ func _draw() -> void:
 		var spread := 0.6 + 0.4 * fmod(index * 0.37, 1.0)
 		var offset := sideways * side * spread * SCATTER_CELLS * _cell_size * t
 		offset.y += FALL_CELLS * _cell_size * t * t
-		ChainLayer.draw_link(self, _links[index] + offset, _angle + side * SPIN * t, index % 2 == 1, _cell_size, 1.0 - t)
+		ChainLayer.draw_link(self, _links[index] + offset, _angle + side * SPIN * t, index % 2 == 1, _cell_size, 1.0 - t, metal)

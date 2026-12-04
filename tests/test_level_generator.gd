@@ -147,13 +147,14 @@ func test_generation_is_fast_enough() -> void:
 	# Generated on a worker thread while the previous level is played, so the
 	# budget is "ready long before the player finishes", not "instant".
 	# Includes EXTREME levels (every 3-4 levels), the slowest to build.
-	check(average_ms < 300.0, "hard levels generate in under 300 ms on desktop (%.1f ms)" % average_ms)
+	# Boards are up to 9 x 15 with many chains to check.
+	check(average_ms < 360.0, "hard levels generate in under 360 ms on desktop (%.1f ms)" % average_ms)
 	var fresh := LevelSequence.new(load("res://levels/level_catalog.tres"))
 	var big_started := Time.get_ticks_usec()
 	fresh.get_level(400)
 	var big_ms := (Time.get_ticks_usec() - big_started) / 1000.0
 	print("  largest boards: %.0f ms (desktop)" % big_ms)
-	check(big_ms < 600.0, "largest boards generate in under 600 ms on desktop (%.0f ms)" % big_ms)
+	check(big_ms < 900.0, "largest boards generate in under 900 ms on desktop (%.0f ms)" % big_ms)
 
 
 func _average_arrows(sequence: LevelSequence, first_level: int, count: int) -> float:
@@ -492,7 +493,7 @@ func test_shaped_levels_are_solvable_and_keep_arrows_on_the_board() -> void:
 ## so this fingerprint of a few generated levels must change together with
 ## that version: when this test fails, raise GENERATION_VERSION and put the
 ## new fingerprint (printed below) here.
-const LEVEL_FINGERPRINT := {"version": 2, "sha256": "557980b59887d14331b7484f67e5ff848b5aef1bd969da77578ad7d65669f746"}
+const LEVEL_FINGERPRINT := {"version": 4, "sha256": "6e9c561caf735508978cb0c2d0599869158a321892f2834c18a8fdfa1304db7f"}
 
 
 func test_saved_levels_match_the_generator() -> void:

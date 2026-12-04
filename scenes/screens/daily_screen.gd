@@ -1,13 +1,14 @@
 class_name DailyScreen
 extends Control
-## The Daily challenge hub: today's board (live preview), play or your
-## result, a countdown to tomorrow's puzzle, and the day streak with a
-## seven-day tracker. Leaderboards arrive with the online update.
+## The Daily challenge hub: the day streak with the last seven days on a
+## chain, today's board in the player's own theme with their result, Play and
+## a countdown to tomorrow's puzzle.
 
 signal back_requested
 signal play_requested
 
-const CHECK_ICON := preload("res://assets/icons/check.svg")
+const STAR_FULL := preload("res://assets/icons/star_full.svg")
+const MAX_STARS := 3
 const COUNTDOWN_REFRESH_SECONDS := 20.0
 
 @onready var _date_label: Label = %DateLabel
@@ -18,7 +19,10 @@ const COUNTDOWN_REFRESH_SECONDS := 20.0
 @onready var _countdown_label: Label = %CountdownLabel
 @onready var _streak_label: Label = %StreakLabel
 @onready var _best_label: Label = %BestLabel
-@onready var _week_row: HBoxContainer = %WeekRow
+@onready var _streak_note: Label = %StreakNote
+@onready var _flame: TextureRect = %Flame
+@onready var _week: WeekChain = %WeekChain
+@onready var _stars: HBoxContainer = %Stars
 
 var _date_key: String = ""
 
@@ -34,23 +38,32 @@ func _ready() -> void:
 	add_child(timer)
 
 
-func setup(date_key: String, store: DailyStore, level: LevelData) -> void:
+func setup(date_key: String, store: DailyStore, level: LevelData, theme: Dictionary = ArrowTheme.THEMES[0]) -> void:
 	_date_key = date_key
 	_date_label.text = DailyDate.long_label(date_key)
 	var board := level.build_board() if level != null else null
 	_preview.hide_links = level != null and level.has_twist(LevelData.TWIST_HIDDEN_LINKS)
+	_preview.apply_theme(theme)
 	_preview.set_board(board)
+	_show_stats(level, board)
 	var wrong_taps := store.get_wrong_taps(date_key)
 	if wrong_taps < 0:
-		_status_label.text = "The same board for every player today. Solve it with as few wrong taps as you can."
+		_status_label.text = "The same board for every player today"
 		_play_label.text = "PLAY TODAY'S PUZZLE"
 	else:
-		_status_label.text = "Solved with %s. Play again to improve it." % ("no wrong taps" if wrong_taps == 0 else "%d wrong %s" % [wrong_taps, "tap" if wrong_taps == 1 else "taps"])
+		_status_label.text = "Solved with %s" % ("no wrong taps" if wrong_taps == 0 else "%d wrong %s" % [wrong_taps, "tap" if wrong_taps == 1 else "taps"])
 		_play_label.text = "PLAY AGAIN"
+	_show_stars(wrong_taps)
 	var streak := store.current_streak(date_key)
 	_streak_label.text = "%d-DAY STREAK" % streak
 	_best_label.text = "Best: %d" % store.best_streak()
-	_build_week(store.week(date_key))
+	_week.days = store.week(date_key)
+	# The flame is lit while a streak is alive.
+	_flame.material = null if streak > 0 else MedalView.locked_material()
+	if wrong_taps >= 0:
+		_streak_note.text = "Come back tomorrow to grow it"
+	else:
+		_streak_note.text = "Solve today to keep it alive" if streak > 0 else "Solve today to start one"
 	_update_countdown()
 
 
@@ -76,37 +89,36 @@ func _update_countdown() -> void:
 	_countdown_label.text = "New puzzle in %d h %d min" % [seconds / 3600, (seconds % 3600) / 60]
 
 
-func _build_week(days: Array[Dictionary]) -> void:
-	for child: Node in _week_row.get_children():
+func _show_stats(level: LevelData, board: BoardState) -> void:
+	if board == null:
+		return
+	var locked := 0
+	for arrow: Arrow in board.get_arrows():
+		if board.is_locked(arrow.id):
+			locked += 1
+	(%ArrowCount as Label).text = str(board.arrow_count())
+	(%LockCount as Label).text = str(locked)
+	var names := PackedStringArray()
+	for twist: String in level.twists:
+		names.append(twist.replace("_", " ").to_upper())
+	(%TwistLabel as Label).text = " · ".join(names)
+	(%TwistLabel as Label).add_theme_color_override("font_color", Palette.for_mode(Palette.GOLD))
+
+
+## The stars today's result earned (none before it is solved).
+func _show_stars(wrong_taps: int) -> void:
+	for child: Node in _stars.get_children():
 		child.queue_free()
-	for day: Dictionary in days:
-		var column := VBoxContainer.new()
-		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		column.add_theme_constant_override("separation", 8)
-		var tile := PanelContainer.new()
-		tile.custom_minimum_size = Vector2(64, 64)
-		tile.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		var style := StyleBoxFlat.new()
-		style.set_corner_radius_all(18)
-		style.bg_color = Palette.GOLD if day["solved"] else (Palette.TILE if day["is_today"] else Palette.CELL)
-		if day["is_today"] and not day["solved"]:
-			style.border_color = Palette.GOLD_OUTLINE
-			style.set_border_width_all(2)
-		tile.add_theme_stylebox_override("panel", style)
-		if day["solved"]:
-			var check := TextureRect.new()
-			check.texture = CHECK_ICON
-			check.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			check.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			check.custom_minimum_size = Vector2(34, 34)
-			check.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-			check.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			tile.add_child(check)
-		column.add_child(tile)
-		var letter := Label.new()
-		letter.text = day["letter"]
-		letter.theme_type_variation = &"OverlineLabel"
-		letter.add_theme_color_override("font_color", Palette.TEXT if day["is_today"] else Palette.TEXT_TERTIARY)
-		letter.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		column.add_child(letter)
-		_week_row.add_child(column)
+	_stars.visible = wrong_taps >= 0
+	if wrong_taps < 0:
+		return
+	var earned := ProgressStore.stars_for(wrong_taps)
+	for index: int in MAX_STARS:
+		var star := TextureRect.new()
+		star.texture = STAR_FULL
+		if index >= earned:
+			star.material = MedalView.locked_material()
+		star.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		star.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		star.custom_minimum_size = Vector2(44, 44)
+		_stars.add_child(star)

@@ -1,8 +1,14 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=10 format=3]
 
 [ext_resource type="Script" path="res://scenes/ui/settings_panel.gd" id="1_script"]
 [ext_resource type="PackedScene" path="res://scenes/ui/screen_background.tscn" id="2_background"]
 [ext_resource type="Texture2D" path="res://assets/icons/back.svg" id="3_back"]
+[ext_resource type="Script" path="res://scenes/ui/setting_switch.gd" id="4_switch"]
+[ext_resource type="Texture2D" path="res://assets/icons/setting_sound.svg" id="setting_sound"]
+[ext_resource type="Texture2D" path="res://assets/icons/setting_music.svg" id="setting_music"]
+[ext_resource type="Texture2D" path="res://assets/icons/setting_vibration.svg" id="setting_vibration"]
+[ext_resource type="Texture2D" path="res://assets/icons/setting_motion.svg" id="setting_motion"]
+[ext_resource type="Texture2D" path="res://assets/icons/setting_light.svg" id="setting_light"]
 
 [node name="SettingsPanel" type="Control"]
 layout_mode = 3
@@ -31,7 +37,7 @@ theme_override_constants/margin_bottom = 24
 
 [node name="Layout" type="VBoxContainer" parent="Margin"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 12
 
 [node name="TopRow" type="HBoxContainer" parent="Margin/Layout"]
 layout_mode = 2
@@ -53,55 +59,59 @@ layout_mode = 2
 theme_type_variation = &"TitleLabel"
 text = "SETTINGS"
 
-[node name="GameHeading" type="Label" parent="Margin/Layout"]
-layout_mode = 2
-theme_type_variation = &"OverlineLabel"
-theme_override_colors/font_color = Color(0.639, 0.675, 0.741, 1)
-text = "GAME"
-
 [node name="GameCard" type="PanelContainer" parent="Margin/Layout"]
 layout_mode = 2
+size_flags_vertical = 3
 theme_type_variation = &"CardPanel"
 
 [node name="Toggles" type="VBoxContainer" parent="Margin/Layout/GameCard"]
 layout_mode = 2
+theme_override_constants/separation = 0
 
 [node name="SoundToggle" type="CheckButton" parent="Margin/Layout/GameCard/Toggles"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 68)
+custom_minimum_size = Vector2(0, 74)
 layout_mode = 2
-button_pressed = true
+size_flags_vertical = 3
 text = "Sound effects"
+icon = ExtResource("setting_sound")
+script = ExtResource("4_switch")
 
 [node name="MusicToggle" type="CheckButton" parent="Margin/Layout/GameCard/Toggles"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 68)
+custom_minimum_size = Vector2(0, 74)
 layout_mode = 2
-button_pressed = true
+size_flags_vertical = 3
 text = "Music"
+icon = ExtResource("setting_music")
+script = ExtResource("4_switch")
 
 [node name="VibrationToggle" type="CheckButton" parent="Margin/Layout/GameCard/Toggles"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 68)
+custom_minimum_size = Vector2(0, 74)
 layout_mode = 2
-button_pressed = true
+size_flags_vertical = 3
 text = "Vibration"
+icon = ExtResource("setting_vibration")
+script = ExtResource("4_switch")
 
 [node name="MotionToggle" type="CheckButton" parent="Margin/Layout/GameCard/Toggles"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 68)
+custom_minimum_size = Vector2(0, 74)
 layout_mode = 2
+size_flags_vertical = 3
 text = "Reduce motion"
+icon = ExtResource("setting_motion")
+script = ExtResource("4_switch")
 
-[node name="AppearanceCard" type="PanelContainer" parent="Margin/Layout"]
-layout_mode = 2
-theme_type_variation = &"CardPanel"
-
-[node name="LightModeToggle" type="CheckButton" parent="Margin/Layout/AppearanceCard"]
+[node name="LightModeToggle" type="CheckButton" parent="Margin/Layout/GameCard/Toggles"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 60)
+custom_minimum_size = Vector2(0, 74)
 layout_mode = 2
+size_flags_vertical = 3
 text = "Light mode"
+icon = ExtResource("setting_light")
+script = ExtResource("4_switch")
 
 [node name="ThemeHeading" type="Label" parent="Margin/Layout"]
 layout_mode = 2
@@ -115,29 +125,26 @@ theme_type_variation = &"CardPanel"
 
 [node name="Content" type="VBoxContainer" parent="Margin/Layout/ThemeCard"]
 layout_mode = 2
-theme_override_constants/separation = 2
+theme_override_constants/separation = 8
 
-[node name="ThemeRow" type="HBoxContainer" parent="Margin/Layout/ThemeCard/Content"]
+[node name="ThemeRow" type="GridContainer" parent="Margin/Layout/ThemeCard/Content"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_override_constants/v_separation = 6
+theme_override_constants/h_separation = 6
+columns = 3
 
 [node name="ThemeCaption" type="Label" parent="Margin/Layout/ThemeCard/Content"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"CaptionLabel"
 text = "Gold"
-horizontal_alignment = 1
-autowrap_mode = 3
-
-[node name="ProgressHeading" type="Label" parent="Margin/Layout"]
-layout_mode = 2
-theme_type_variation = &"OverlineLabel"
-theme_override_colors/font_color = Color(0.639, 0.675, 0.741, 1)
-text = "PROGRESS"
+vertical_alignment = 1
+text_overrun_behavior = 3
 
 [node name="ResetButton" type="Button" parent="Margin/Layout"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 88)
+custom_minimum_size = Vector2(0, 80)
 layout_mode = 2
 theme_type_variation = &"DangerButton"
 text = "Reset progress…"
@@ -176,16 +183,18 @@ size_flags_horizontal = 3
 theme_type_variation = &"DangerButton"
 text = "Reset"
 
+[node name="Spacer" type="Control" parent="Margin/Layout"]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+
 [node name="PrivacyNote" type="Label" parent="Margin/Layout"]
 layout_mode = 2
 theme_type_variation = &"CaptionLabel"
 theme_override_colors/font_color = Color(0.49, 0.529, 0.604, 1)
-text = "Your progress is saved only on this device. Nothing is sent anywhere."
-autowrap_mode = 3
-
-[node name="Spacer" type="Control" parent="Margin/Layout"]
-layout_mode = 2
-size_flags_vertical = 3
+theme_override_font_sizes/font_size = 20
+text = "Saved only on this device. Nothing is sent anywhere."
+horizontal_alignment = 1
 
 [node name="VersionLabel" type="Label" parent="Margin/Layout"]
 unique_name_in_owner = true

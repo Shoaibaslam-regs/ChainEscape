@@ -26,30 +26,48 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 theme_override_constants/margin_left = 48
-theme_override_constants/margin_top = 40
+theme_override_constants/margin_top = 32
 theme_override_constants/margin_right = 48
-theme_override_constants/margin_bottom = 48
+theme_override_constants/margin_bottom = 40
 
 [node name="Layout" type="VBoxContainer" parent="Margin"]
 layout_mode = 2
 theme_override_constants/separation = 16
 
+[node name="SpaceAbove" type="Control" parent="Margin/Layout"]
+layout_mode = 2
+size_flags_vertical = 3
+size_flags_stretch_ratio = 0.14
+mouse_filter = 2
+
 [node name="Badge" type="TextureRect" parent="Margin/Layout"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 190)
+texture_filter = 4
+custom_minimum_size = Vector2(0, 230)
 layout_mode = 2
+size_flags_vertical = 3
 texture = ExtResource("2_badge")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="Overline" type="Label" parent="Margin/Layout"]
+[node name="SpaceBelow" type="Control" parent="Margin/Layout"]
+layout_mode = 2
+size_flags_vertical = 3
+size_flags_stretch_ratio = 0.14
+mouse_filter = 2
+
+[node name="Heading" type="VBoxContainer" parent="Margin/Layout"]
+layout_mode = 2
+theme_override_constants/separation = -12
+
+[node name="Overline" type="Label" parent="Margin/Layout/Heading"]
 layout_mode = 2
 theme_type_variation = &"OverlineLabel"
 theme_override_colors/font_color = Color(0.271, 0.761, 0.694, 1)
 text = "ACHIEVEMENT UNLOCKED"
 horizontal_alignment = 1
 
-[node name="Title" type="Label" parent="Margin/Layout"]
+[node name="Title" type="Label" parent="Margin/Layout/Heading"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"TitleLabel"
@@ -59,7 +77,7 @@ horizontal_alignment = 1
 text_overrun_behavior = 3
 script = ExtResource("3_metal")
 
-[node name="Description" type="Label" parent="Margin/Layout"]
+[node name="Description" type="Label" parent="Margin/Layout/Heading"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"CaptionLabel"
@@ -68,52 +86,92 @@ text = "Break 100 chains"
 horizontal_alignment = 1
 autowrap_mode = 3
 
-[node name="NextTierCard" type="PanelContainer" parent="Margin/Layout"]
+[node name="TierRow" type="CenterContainer" parent="Margin/Layout"]
+layout_mode = 2
+
+[node name="TierChip" type="PanelContainer" parent="Margin/Layout/TierRow"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_type_variation = &"CardPanel"
 
-[node name="Content" type="VBoxContainer" parent="Margin/Layout/NextTierCard"]
-layout_mode = 2
-theme_override_constants/separation = 12
-
-[node name="Header" type="HBoxContainer" parent="Margin/Layout/NextTierCard/Content"]
-layout_mode = 2
-
-[node name="NextTierName" type="Label" parent="Margin/Layout/NextTierCard/Content/Header"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-text = "Next: Master Locksmith"
-
-[node name="NextTierCount" type="Label" parent="Margin/Layout/NextTierCard/Content/Header"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_type_variation = &"CaptionLabel"
-text = "100 / 250"
-
-[node name="NextTierBar" type="ProgressBar" parent="Margin/Layout/NextTierCard/Content"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 16)
-layout_mode = 2
-show_percentage = false
-
-[node name="NearbyHeading" type="Label" parent="Margin/Layout"]
+[node name="TierLabel" type="Label" parent="Margin/Layout/TierRow/TierChip"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"OverlineLabel"
-theme_override_colors/font_color = Color(0.639, 0.675, 0.741, 1)
-text = "CLOSE TO UNLOCKING"
+text = "GOLD MEDAL"
 
-[node name="NearbyList" type="VBoxContainer" parent="Margin/Layout"]
+[node name="FrameCard" type="PanelContainer" parent="Margin/Layout"]
 unique_name_in_owner = true
 layout_mode = 2
-size_flags_vertical = 3
+
+[node name="Row" type="HBoxContainer" parent="Margin/Layout/FrameCard"]
+layout_mode = 2
+theme_override_constants/separation = 24
+
+[node name="FramePicture" type="TextureRect" parent="Margin/Layout/FrameCard/Row"]
+unique_name_in_owner = true
+texture_filter = 4
+custom_minimum_size = Vector2(128, 128)
+layout_mode = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Text" type="VBoxContainer" parent="Margin/Layout/FrameCard/Row"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+theme_override_constants/separation = -6
+
+[node name="RewardLabel" type="Label" parent="Margin/Layout/FrameCard/Row/Text"]
+layout_mode = 2
+theme_type_variation = &"OverlineLabel"
+text = "REWARD"
+
+[node name="FrameName" type="Label" parent="Margin/Layout/FrameCard/Row/Text"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"HeadingLabel"
+theme_override_font_sizes/font_size = 34
+text = "Crystal Deer frame"
+
+[node name="FrameNote" type="Label" parent="Margin/Layout/FrameCard/Row/Text"]
+layout_mode = 2
+theme_type_variation = &"CaptionLabel"
+theme_override_font_sizes/font_size = 24
+text = "Wear it from your profile"
+
+[node name="NextCard" type="PanelContainer" parent="Margin/Layout"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Column" type="VBoxContainer" parent="Margin/Layout/NextCard"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="Header" type="HBoxContainer" parent="Margin/Layout/NextCard/Column"]
+layout_mode = 2
+
+[node name="NextHeading" type="Label" parent="Margin/Layout/NextCard/Column/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"OverlineLabel"
+theme_override_colors/font_color = Color(0.639, 0.675, 0.741, 1)
+text = "NEXT MEDALS"
+
+[node name="MedalCount" type="Label" parent="Margin/Layout/NextCard/Column/Header"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"OverlineLabel"
+theme_override_colors/font_color = Color(0.271, 0.761, 0.694, 1)
+text = "5 / 21"
+
+[node name="NextList" type="VBoxContainer" parent="Margin/Layout/NextCard/Column"]
+unique_name_in_owner = true
+layout_mode = 2
 theme_override_constants/separation = 14
 
 [node name="ContinueButton" type="Button" parent="Margin/Layout"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 148)
+custom_minimum_size = Vector2(0, 132)
 layout_mode = 2
 theme_type_variation = &"PrimaryButton"
 

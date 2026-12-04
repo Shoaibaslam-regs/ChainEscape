@@ -17,6 +17,11 @@ const BADGE_UNIT := 3.0
 ## The disc's radius in its picture.
 const DISC_RADIUS := 32.0
 
+## The classic set: steel chain links, a gold padlock (see ArrowTheme
+## chain_of / padlock_of for each theme's own).
+static var DEFAULT_CHAIN := PackedColorArray([Palette.CHAIN, Palette.STEEL_LIGHT, Palette.STEEL_DARK])
+static var DEFAULT_PADLOCK := PackedColorArray([Palette.GOLD, Palette.GOLD_LIGHT, Palette.GOLD_DARK, Palette.GOLD_INK])
+
 static var _cache: Dictionary[String, ImageTexture] = {}
 
 
@@ -49,18 +54,21 @@ static func draw_disc(item: CanvasItem, center: Vector2, radius: float, color: C
 	item.draw_texture_rect(texture, Rect2(center - half, half * 2.0), false, color)
 
 
-## One polished steel chain link (dark rim, steel, lit top edge, shaded
-## bottom edge), lying along +x. [param side_on] links are flatter.
-static func link(side_on: bool) -> ImageTexture:
-	var key := "link_side" if side_on else "link_face"
+## One polished chain link (dark rim, metal, lit top edge, shaded bottom
+## edge), lying along +x. [param side_on] links are flatter. [param metal]:
+## [base, lit, shaded] (default steel); each metal is painted once.
+static func link(side_on: bool, metal: PackedColorArray = PackedColorArray()) -> ImageTexture:
+	if metal.size() < 3:
+		metal = DEFAULT_CHAIN
+	var key := ("link_side" if side_on else "link_face") + _metal_key(metal)
 	if not _cache.has(key):
 		var shape := _link_shape(side_on)
 		var canvas := _link_canvas(shape)
 		var middle := canvas.middle()
 		canvas.ring(middle, shape.x, shape.w + shape.rim, Color(Palette.OBSIDIAN, 0.85), 0.0, TAU, shape.squash)
-		canvas.ring(middle, shape.x, shape.w, Palette.CHAIN, 0.0, TAU, shape.squash)
-		canvas.ring(middle, shape.x, shape.w * 0.45, Color(Palette.STEEL_LIGHT, 0.85), PI * 1.1, PI * 1.9, shape.squash)
-		canvas.ring(middle, shape.x, shape.w * 0.4, Color(Palette.STEEL_DARK, 0.6), PI * 0.15, PI * 0.85, shape.squash)
+		canvas.ring(middle, shape.x, shape.w, metal[0], 0.0, TAU, shape.squash)
+		canvas.ring(middle, shape.x, shape.w * 0.45, Color(metal[1], 0.85), PI * 1.1, PI * 1.9, shape.squash)
+		canvas.ring(middle, shape.x, shape.w * 0.4, Color(metal[2], 0.6), PI * 0.15, PI * 0.85, shape.squash)
 		_cache[key] = canvas.texture()
 	return _cache[key]
 
@@ -92,27 +100,41 @@ static func key_badge() -> ImageTexture:
 	return _cache["key"]
 
 
-## The padlock badge, closed: a small gold padlock on a dark disc.
-static func padlock_badge() -> ImageTexture:
-	if not _cache.has("padlock"):
+## The padlock badge, closed: a small padlock on a dark disc.
+## [param body_metal]: [body, lit band, shaded band, rim and keyhole]
+## (default gold); [param shackle_metal]: the chain's metal (default steel).
+static func padlock_badge(body_metal: PackedColorArray = PackedColorArray(), shackle_metal: PackedColorArray = PackedColorArray()) -> ImageTexture:
+	if body_metal.size() < 4:
+		body_metal = DEFAULT_PADLOCK
+	if shackle_metal.size() < 3:
+		shackle_metal = DEFAULT_CHAIN
+	var key := "padlock" + _metal_key(body_metal) + _metal_key(shackle_metal)
+	if not _cache.has(key):
 		var unit := BADGE_UNIT
 		var canvas := _Canvas.new(Vector2i.ONE * int(unit * 17.0 * 2.0 + unit * 2.0 * 2.0 + 6.0))
 		var center := canvas.middle()
 		canvas.disc(center + Vector2(0, unit * 2.0), unit * 17.0, Color(0, 0, 0, 0.3))
 		canvas.disc(center, unit * 17.0, Palette.OBSIDIAN)
-		canvas.ring(center, unit * 17.0, maxf(unit * 1.2, 1.0), Color(Palette.GOLD, 0.35))
+		canvas.ring(center, unit * 17.0, maxf(unit * 1.2, 1.0), Color(body_metal[1], 0.4))
 		var shackle := center + Vector2(0, -unit * 2.5)
-		canvas.ring(shackle, unit * 5.0, unit * 3.4, Palette.STEEL_DARK, PI, TAU)
-		canvas.ring(shackle, unit * 5.0, unit * 2.2, Palette.STEEL_LIGHT, PI, TAU)
+		canvas.ring(shackle, unit * 5.0, unit * 3.4, shackle_metal[2], PI, TAU)
+		canvas.ring(shackle, unit * 5.0, unit * 2.2, shackle_metal[1], PI, TAU)
 		var body := Rect2(center + Vector2(-unit * 7.5, -unit * 2.0), Vector2(unit * 15.0, unit * 11.0))
-		canvas.rect(body.grow(unit * 1.0), Palette.GOLD_INK)
-		canvas.rect(body, Palette.GOLD)
-		canvas.rect(Rect2(body.position, Vector2(body.size.x, unit * 3.5)), Color(Palette.GOLD_LIGHT, 0.85))
-		canvas.rect(Rect2(body.position + Vector2(0, body.size.y - unit * 2.5), Vector2(body.size.x, unit * 2.5)), Color(Palette.GOLD_DARK, 0.8))
-		canvas.disc(center + Vector2(0, unit * 3.0), unit * 1.8, Palette.GOLD_INK)
-		canvas.rect(Rect2(center + Vector2(-unit * 0.8, unit * 3.5), Vector2(unit * 1.6, unit * 3.5)), Palette.GOLD_INK)
-		_cache["padlock"] = canvas.texture()
-	return _cache["padlock"]
+		canvas.rect(body.grow(unit * 1.0), body_metal[3])
+		canvas.rect(body, body_metal[0])
+		canvas.rect(Rect2(body.position, Vector2(body.size.x, unit * 3.5)), Color(body_metal[1], 0.85))
+		canvas.rect(Rect2(body.position + Vector2(0, body.size.y - unit * 2.5), Vector2(body.size.x, unit * 2.5)), Color(body_metal[2], 0.8))
+		canvas.disc(center + Vector2(0, unit * 3.0), unit * 1.8, body_metal[3])
+		canvas.rect(Rect2(center + Vector2(-unit * 0.8, unit * 3.5), Vector2(unit * 1.6, unit * 3.5)), body_metal[3])
+		_cache[key] = canvas.texture()
+	return _cache[key]
+
+
+static func _metal_key(metal: PackedColorArray) -> String:
+	var key := ""
+	for color: Color in metal:
+		key += ":" + color.to_html(false)
+	return key
 
 
 ## Draws a badge stamp centred on [param center]; [param unit] is 1% of the

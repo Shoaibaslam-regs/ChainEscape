@@ -153,7 +153,7 @@ func set_country(code: String) -> void:
 	flag.country = code
 
 
-## The player's picture on the card: an avatar, or the rank badge.
+## The player's picture on the card: an avatar, or the default portrait.
 func set_avatar(avatar_id: String) -> void:
 	AvatarCatalog.apply_to(%RankButton.find_child("Emblem", true, false) as TextureRect, avatar_id)
 
@@ -202,7 +202,7 @@ func _dress_mode_cards() -> void:
 	var divider := ColorRect.new()
 	divider.name = "ModeDivider"
 	divider.color = Color(Palette.GOLD, 0.45)
-	divider.custom_minimum_size = Vector2(2, 54)
+	divider.custom_minimum_size = Vector2(2, 76)
 	divider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(divider)
@@ -214,7 +214,7 @@ func _dress_mode_cards() -> void:
 		for state: String in ["normal", "hover", "focus"]:
 			button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
 		button.add_theme_stylebox_override("pressed", pressed)
-		button.custom_minimum_size.y = 92
+		button.custom_minimum_size.y = 124
 	var shine := ShineSweep.new()
 	shine.modulate.a = 0.4
 	card.add_child(shine)
@@ -228,7 +228,11 @@ func _dress_mode_cards() -> void:
 	head.add_theme_constant_override("separation", 16)
 	head.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_medallion.plain = true
-	_medallion.custom_minimum_size = Vector2(56, 56)
+	_medallion.custom_minimum_size = Vector2(76, 76)
+	(%Ring as Control).custom_minimum_size = Vector2(76, 76)
+	(%RingLabel as Label).add_theme_font_size_override("font_size", 23)
+	for status: Label in [%DailyStatus as Label, %WeeklyStatus as Label]:
+		status.add_theme_font_size_override("font_size", 28)
 	_medallion.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(_medallion)
 	head.move_child(_medallion, 0)

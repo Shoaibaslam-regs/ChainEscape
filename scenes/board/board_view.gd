@@ -19,6 +19,9 @@ signal arrow_locked(arrow: Arrow, required: Array[Arrow])
 signal arrow_retapped(arrow: Arrow)
 signal board_cleared
 signal intro_finished
+## The first twist arrow sets off during the level start (or is struck by
+## lightning). Once per start, so several never blur into noise.
+signal twist_arriving
 ## A chain broke because [param key_arrow] left; [param lock_arrow] waited on it.
 signal chain_broken(lock_arrow: Arrow, key_arrow: Arrow)
 ## The master arrow left and took every other arrow with it.
@@ -113,6 +116,24 @@ var arrow_lock: PackedColorArray = ArrowTheme.lock_of(ArrowTheme.THEMES[0]):
 		arrow_lock = value
 		for view: ArrowView in _arrow_views.values():
 			view.lock_metal = value
+## The theme's trail behind released arrows (ArrowTheme.exit_trail_of).
+var arrow_exit_trail: String = "":
+	set(value):
+		arrow_exit_trail = value
+		for view: ArrowView in _arrow_views.values():
+			view.exit_trail = value
+## The theme's chain and padlock metals (ArrowTheme chain_of / padlock_of).
+var arrow_chain := PackedColorArray():
+	set(value):
+		arrow_chain = value
+		_chain_layer.metal = value
+		for view: ArrowView in _arrow_views.values():
+			view.chain_metal = value
+var arrow_padlock := PackedColorArray():
+	set(value):
+		arrow_padlock = value
+		for view: ArrowView in _arrow_views.values():
+			view.padlock_metal = value
 ## The theme's level-start entrance (see ArrowTheme.entrance_of / accent_of
 ## / burst_of).
 var arrow_entrance: String = "fly"
@@ -207,6 +228,9 @@ func set_board(board: BoardState) -> void:
 			view.rim = arrow_rim
 			view.idle_effect = arrow_idle
 			view.lock_metal = arrow_lock
+			view.chain_metal = arrow_chain
+			view.exit_trail = arrow_exit_trail
+			view.padlock_metal = arrow_padlock
 			view.style = arrow_style
 			view.entrance_accent = arrow_entrance_accent
 			view.entrance_burst = arrow_entrance_burst
@@ -251,6 +275,22 @@ func get_cell_size() -> float:
 	return _cell_size
 
 
+## Dresses the board in an arrow theme (ArrowTheme).
+func apply_theme(theme: Dictionary) -> void:
+	arrow_metal = ArrowTheme.colors_of(theme)
+	arrow_skin = ArrowTheme.skin_of(theme)
+	arrow_rim = ArrowTheme.rim_of(theme)
+	arrow_idle = ArrowTheme.idle_of(theme)
+	arrow_lock = ArrowTheme.lock_of(theme)
+	arrow_chain = ArrowTheme.chain_of(theme)
+	arrow_padlock = ArrowTheme.padlock_of(theme)
+	arrow_style = ArrowTheme.style_of(theme)
+	arrow_entrance = ArrowTheme.entrance_of(theme)
+	arrow_exit_trail = ArrowTheme.exit_trail_of(theme)
+	arrow_entrance_accent = ArrowTheme.accent_of(theme)
+	arrow_entrance_burst = ArrowTheme.burst_of(theme)
+
+
 func cell_to_local(cell: Vector2i) -> Vector2:
 	return _origin + (Vector2(cell) + Vector2(0.5, 0.5)) * _cell_size
 
@@ -259,6 +299,39 @@ func local_to_cell(local_position: Vector2) -> Vector2i:
 	if _cell_size <= 0.0:
 		return Vector2i(-1, -1)
 	return Vector2i(((local_position - _origin) / _cell_size).floor())
+
+
+## The cell a finger at [param local_position] means (forgiving taps): the
+## nearest arrow within reach, even from just outside its cell. Only a near
+## tie between two arrows goes to the one that can move, so a slip costs
+## nothing but arrows can't be tried out for free.
+func touched_cell(local_position: Vector2) -> Vector2i:
+	var here := local_to_cell(local_position)
+	if _board == null or _cell_size <= 0.0:
+		return here
+	var near: Array[Arrow] = []
+	var distances: Array[float] = []
+	var nearest := INF
+	for y: int in range(-1, 2):
+		for x: int in range(-1, 2):
+			var arrow := _board.get_arrow_at(here + Vector2i(x, y))
+			if arrow == null:
+				continue
+			var distance := cell_to_local(arrow.cell).distance_to(local_position) / _cell_size
+			if distance <= TOUCH_REACH_CELLS:
+				near.append(arrow)
+				distances.append(distance)
+				nearest = minf(nearest, distance)
+	var best := here
+	var best_score := INF
+	for index: int in near.size():
+		if distances[index] > nearest + TOUCH_TIE_CELLS:
+			continue
+		var score := distances[index] + (0.0 if _board.can_exit(near[index].id) else 1.0)
+		if score < best_score:
+			best_score = score
+			best = near[index].cell
+	return best
 
 
 ## Plays the level-start fly-in. Taps during it only finish it early.
@@ -288,7 +361,8 @@ func play_intro() -> void:
 		var delay := arrivals_start + INTRO_STAGGER_SECONDS * clampf(target.distance_to(center) / max_distance, 0.0, 1.0)
 		view.play_arrival(_arrival_start(target, view, travel, center), delay, INTRO_FLIGHT_SECONDS, arrow_entrance)
 	var arrivals_end := arrivals_start + INTRO_STAGGER_SECONDS + INTRO_FLIGHT_SECONDS
-	var featured_end := _play_featured_arrivals(featured, arrivals_end - 0.15)
+	var featured_from := arrivals_end - 0.15
+	var featured_end := _play_featured_arrivals(featured, featured_from)
 	# Once the arrows have landed, the chains forge link by link from their
 	# locks; each padlock snaps on as its chains finish.
 	var stagger := minf(FORGE_STAGGER_SECONDS, FORGE_TOTAL_SECONDS / maxf(_chain_layer.get_segment_count(), 1.0))
@@ -298,6 +372,8 @@ func play_intro() -> void:
 	for view: ArrowView in _arrow_views.values():
 		_intro_tween.tween_property(view, "badge_alpha", 1.0, INTRO_BADGES_SECONDS).set_delay(forged - 0.05)
 	_intro_seconds = maxf(maxf(forged, arrivals_end + SPECIALS_SECONDS), featured_end) + INTRO_BADGES_SECONDS
+	if not featured.is_empty():
+		_intro_tween.tween_callback(twist_arriving.emit).set_delay(featured_from)
 	_intro_tween.tween_interval(_intro_seconds)
 	_intro_tween.chain().tween_callback(_on_intro_done)
 
@@ -325,6 +401,12 @@ func _play_featured_arrivals(featured: Array[ArrowView], from: float) -> float:
 	featured.sort_custom(func(a: ArrowView, b: ArrowView) -> bool: return a.position.x < b.position.x)
 	var step := minf(FEATURED_STAGGER, FEATURED_TOTAL / featured.size())
 	var middle := size.x * 0.5
+	if arrow_entrance == "snowfall":
+		# Snowflake: lightning strikes each twist arrow's cell in turn.
+		for index: int in featured.size():
+			var view := featured[index]
+			view.play_lightning_arrival(from + index * step, view.position.y + _cell_size * 2.0, SPECIALS_SECONDS)
+		return from + (featured.size() - 1) * step + ArrowView.lightning_seconds() + SPECIALS_SECONDS
 	for index: int in featured.size():
 		var view := featured[index]
 		var target := view.position
@@ -358,7 +440,7 @@ func tap_at(local_position: Vector2) -> void:
 	if _intro_playing:
 		finish_intro()
 		return
-	var arrow := _board.get_arrow_at(local_to_cell(local_position))
+	var arrow := _board.get_arrow_at(touched_cell(local_position))
 	if arrow == null:
 		return
 	if _marked_wrong.has(arrow.id) and not _board.can_exit(arrow.id) and not arrow.spinner:
@@ -481,12 +563,19 @@ func _gui_input(event: InputEvent) -> void:
 		accept_event()
 		return
 	var motion := event as InputEventMouseMotion
-	if motion != null and _pressed_cell != NO_PRESS and local_to_cell(motion.position) != _pressed_cell:
+	if motion != null and _pressed_cell != NO_PRESS and not _still_on_press(motion.position):
 		cancel_press()
 
 
 const NO_PRESS := Vector2i(-99, -99)
 var _pressed_cell: Vector2i = NO_PRESS
+var _press_position: Vector2 = Vector2.ZERO
+## Forgiving taps, in cells: how far from an arrow's centre a touch still
+## counts, how close two arrows must be to call it a tie, and how far the
+## finger may slip before lifting.
+const TOUCH_REACH_CELLS := 0.75
+const TOUCH_TIE_CELLS := 0.2
+const TOUCH_SLIP_CELLS := 0.6
 
 
 ## Finger down: remember the cell and dip its arrow (public for tests).
@@ -496,7 +585,8 @@ func press_at(local_position: Vector2) -> void:
 	cancel_press()
 	if _board == null:
 		return
-	_pressed_cell = local_to_cell(local_position)
+	_pressed_cell = touched_cell(local_position)
+	_press_position = local_position
 	var arrow := _board.get_arrow_at(_pressed_cell)
 	if arrow != null and not _intro_playing:
 		for pressed: Arrow in _with_twin(arrow):
@@ -505,12 +595,16 @@ func press_at(local_position: Vector2) -> void:
 				view.set_pressed(true)
 
 
-## Finger up: releases the arrow if it is still over the cell it pressed.
+func _still_on_press(local_position: Vector2) -> bool:
+	return local_position.distance_to(_press_position) <= _cell_size * TOUCH_SLIP_CELLS
+
+
+## Finger up: releases the pressed arrow unless the finger slid away.
 func release_at(local_position: Vector2) -> void:
 	var cell := _pressed_cell
 	cancel_press()
-	if cell != NO_PRESS and local_to_cell(local_position) == cell:
-		tap_at(local_position)
+	if cell != NO_PRESS and _still_on_press(local_position):
+		tap_at(_press_position)
 
 
 func cancel_press() -> void:
@@ -960,6 +1054,7 @@ func _arrows_waiting_for(key: Arrow) -> Array[Arrow]:
 func _spawn_chain_break(lock_arrow: Arrow, key_arrow: Arrow) -> void:
 	var effect := ChainBreakEffect.new()
 	effect.z_index = 1
+	effect.metal = arrow_chain
 	effect.setup(cell_to_local(lock_arrow.cell), cell_to_local(key_arrow.cell), _cell_size)
 	add_child(effect)
 	chain_broken.emit(lock_arrow, key_arrow)

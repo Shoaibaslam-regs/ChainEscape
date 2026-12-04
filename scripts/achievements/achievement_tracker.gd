@@ -26,30 +26,31 @@ const ALL_STATS: Array[String] = [
 	STAT_POINTS,
 ]
 
-## id, title, description, stat, goal; optional "frame": the premium frame
+## id, tier (its medal: 1 bronze, 2 silver, 3 gold), title, description,
+## stat, goal; optional "frame": the premium frame
 ## (FrameCatalog id) it rewards. Order matters for tier lookups.
 const DEFINITIONS: Array[Dictionary] = [
-	{"id": "first_key", "title": "First Key", "description": "Break your first chain", "stat": STAT_CHAINS_BROKEN, "goal": 1},
-	{"id": "locksmith", "title": "Locksmith", "description": "Break 100 chains", "stat": STAT_CHAINS_BROKEN, "goal": 100},
-	{"id": "master_locksmith", "title": "Master Locksmith", "description": "Break 250 chains", "stat": STAT_CHAINS_BROKEN, "goal": 250},
-	{"id": "grand_locksmith", "title": "Grand Locksmith", "description": "Break 1,000 chains", "stat": STAT_CHAINS_BROKEN, "goal": 1000},
-	{"id": "escape_artist", "title": "Escape Artist", "description": "Clear 25 levels", "stat": STAT_LEVELS_CLEARED, "goal": 25},
-	{"id": "great_escape", "title": "Great Escape", "description": "Clear 100 levels", "stat": STAT_LEVELS_CLEARED, "goal": 100},
-	{"id": "escape_legend", "title": "Escape Legend", "description": "Clear 500 levels", "stat": STAT_LEVELS_CLEARED, "goal": 500},
-	{"id": "clean_hands", "title": "Clean Hands", "description": "Clear 10 levels in a row without a wrong tap", "stat": STAT_CLEAN_STREAK, "goal": 10},
-	{"id": "chain_reaction", "title": "Chain Reaction", "description": "Break 3 chains in one level without a wrong tap", "stat": STAT_BEST_CLEAN_CHAINS, "goal": 3},
-	{"id": "vault_breaker", "title": "Vault Breaker", "description": "Clear 10 Vault challenges", "stat": STAT_VAULT_CHALLENGES, "goal": 10},
-	{"id": "vault_master", "title": "Vault Master", "description": "Clear 50 Vault challenges", "stat": STAT_VAULT_CHALLENGES, "goal": 50},
-	{"id": "master_escape", "title": "Master Escape", "description": "Release a master arrow", "stat": STAT_MASTERS_RELEASED, "goal": 1},
-	{"id": "grand_escape", "title": "Grand Escape", "description": "Release 10 master arrows", "stat": STAT_MASTERS_RELEASED, "goal": 10},
-	{"id": "first_steps", "title": "First Steps", "description": "Clear 10 levels", "stat": STAT_LEVELS_CLEARED, "goal": 10},
-	{"id": "chain_breaker", "title": "Chain Breaker", "description": "Break 500 chains", "stat": STAT_CHAINS_BROKEN, "goal": 500},
-	{"id": "escape_veteran", "title": "Escape Veteran", "description": "Clear 250 levels", "stat": STAT_LEVELS_CLEARED, "goal": 250},
-	{"id": "spotless", "title": "Spotless", "description": "Clear 25 levels in a row without a wrong tap", "stat": STAT_CLEAN_STREAK, "goal": 25},
-	{"id": "emerald_finder", "title": "Emerald Finder", "description": "Reach 500 points and unlock the Emerald theme", "stat": STAT_POINTS, "goal": 500},
-	{"id": "ruby_keeper", "title": "Ruby Keeper", "description": "Unlock the Ruby theme (5,000 points). Reward: Crystal Deer frame", "stat": STAT_POINTS, "goal": 5000, "frame": "deer"},
-	{"id": "night_watch", "title": "Night Watch", "description": "Unlock the Black theme (7,500 points). Reward: Onyx Owl frame", "stat": STAT_POINTS, "goal": 7500, "frame": "owl"},
-	{"id": "frost_lord", "title": "Frost Lord", "description": "Unlock the Snowflake theme (10,000 points). Reward: Frost Dragon frame", "stat": STAT_POINTS, "goal": 10000, "frame": "dragon"},
+	{"id": "first_key", "tier": 1, "title": "First Key", "description": "Break your first chain", "stat": STAT_CHAINS_BROKEN, "goal": 1},
+	{"id": "locksmith", "tier": 1, "title": "Locksmith", "description": "Break 100 chains", "stat": STAT_CHAINS_BROKEN, "goal": 100},
+	{"id": "master_locksmith", "tier": 2, "title": "Master Locksmith", "description": "Break 250 chains", "stat": STAT_CHAINS_BROKEN, "goal": 250},
+	{"id": "grand_locksmith", "tier": 3, "title": "Grand Locksmith", "description": "Break 1,000 chains", "stat": STAT_CHAINS_BROKEN, "goal": 1000},
+	{"id": "escape_artist", "tier": 1, "title": "Escape Artist", "description": "Clear 25 levels", "stat": STAT_LEVELS_CLEARED, "goal": 25},
+	{"id": "great_escape", "tier": 2, "title": "Great Escape", "description": "Clear 100 levels", "stat": STAT_LEVELS_CLEARED, "goal": 100},
+	{"id": "escape_legend", "tier": 3, "title": "Escape Legend", "description": "Clear 500 levels", "stat": STAT_LEVELS_CLEARED, "goal": 500},
+	{"id": "clean_hands", "tier": 1, "title": "Clean Hands", "description": "Clear 10 levels in a row without a wrong tap", "stat": STAT_CLEAN_STREAK, "goal": 10},
+	{"id": "chain_reaction", "tier": 1, "title": "Chain Reaction", "description": "Break 3 chains in one level without a wrong tap", "stat": STAT_BEST_CLEAN_CHAINS, "goal": 3},
+	{"id": "vault_breaker", "tier": 2, "title": "Vault Breaker", "description": "Clear 10 Vault challenges", "stat": STAT_VAULT_CHALLENGES, "goal": 10},
+	{"id": "vault_master", "tier": 3, "title": "Vault Master", "description": "Clear 50 Vault challenges", "stat": STAT_VAULT_CHALLENGES, "goal": 50},
+	{"id": "master_escape", "tier": 2, "title": "Master Escape", "description": "Release a master arrow", "stat": STAT_MASTERS_RELEASED, "goal": 1},
+	{"id": "grand_escape", "tier": 3, "title": "Grand Escape", "description": "Release 10 master arrows", "stat": STAT_MASTERS_RELEASED, "goal": 10},
+	{"id": "first_steps", "tier": 1, "title": "First Steps", "description": "Clear 10 levels", "stat": STAT_LEVELS_CLEARED, "goal": 10},
+	{"id": "chain_breaker", "tier": 2, "title": "Chain Breaker", "description": "Break 500 chains", "stat": STAT_CHAINS_BROKEN, "goal": 500},
+	{"id": "escape_veteran", "tier": 2, "title": "Escape Veteran", "description": "Clear 250 levels", "stat": STAT_LEVELS_CLEARED, "goal": 250},
+	{"id": "spotless", "tier": 3, "title": "Spotless", "description": "Clear 25 levels in a row without a wrong tap", "stat": STAT_CLEAN_STREAK, "goal": 25},
+	{"id": "emerald_finder", "tier": 1, "title": "Emerald Finder", "description": "Reach 500 points and unlock the Emerald theme", "stat": STAT_POINTS, "goal": 500},
+	{"id": "ruby_keeper", "tier": 3, "title": "Ruby Keeper", "description": "Unlock the Ruby theme (5,000 points). Reward: Crystal Deer frame", "stat": STAT_POINTS, "goal": 5000, "frame": "deer"},
+	{"id": "night_watch", "tier": 3, "title": "Night Watch", "description": "Unlock the Black theme (7,500 points). Reward: Onyx Owl frame", "stat": STAT_POINTS, "goal": 7500, "frame": "owl"},
+	{"id": "frost_lord", "tier": 3, "title": "Frost Lord", "description": "Unlock the Snowflake theme (10,000 points). Reward: Frost Dragon frame", "stat": STAT_POINTS, "goal": 10000, "frame": "dragon"},
 ]
 
 var path: String
@@ -173,6 +174,18 @@ func closest_locked(count: int) -> Array[Dictionary]:
 		candidates.append(definition)
 	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return get_progress(a) > get_progress(b))
 	return candidates.slice(0, count)
+
+
+## Up to [param count] achievements to show off: the best earned medals
+## first, then the closest ones still to earn.
+func showcase(count: int) -> Array[Dictionary]:
+	var shown: Array[Dictionary] = []
+	for tier: int in [3, 2, 1]:
+		for definition: Dictionary in DEFINITIONS:
+			if definition["tier"] == tier and is_unlocked(definition["id"]):
+				shown.append(definition)
+	shown.append_array(closest_locked(count))
+	return shown.slice(0, count)
 
 
 ## Clears every statistic and unlock (Settings > Reset progress).

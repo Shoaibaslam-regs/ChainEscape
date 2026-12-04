@@ -114,6 +114,7 @@ func _ready() -> void:
 	_hint_offer.closed.connect(_on_hint_offer_closed)
 	_hint_count.add_theme_stylebox_override("normal", _badge_style())
 	_board_view.arrow_exited.connect(_on_arrow_exited)
+	_board_view.twist_arriving.connect(_play_sound.bind(Feedback.Sound.TWIST_ARRIVE, 1.0))
 	_board_view.spinners_turned.connect(_play_sound.bind(Feedback.Sound.SPINNER_TURN, 1.0))
 	_board_view.ice_thawed.connect(func(_arrow: Arrow) -> void: _play_sound(Feedback.Sound.ICE_CRACK))
 	_board_view.twins_released.connect(func(_first: Arrow, _second: Arrow) -> void: _play_sound(Feedback.Sound.TWINS_RELEASE))
@@ -368,7 +369,7 @@ func pause() -> void:
 	_board_view.finish_intro()
 	_play_sound(Feedback.Sound.BUTTON)
 	var title := _challenge.pause_title() if is_daily() else "Level %d" % _level_number
-	_pause_panel.open(title, _board_view.get_board().arrow_count())
+	_pause_panel.open(title, _arrow_progress(), _move_budget.remaining(), _move_budget.limit if _move_budget.enabled else 0)
 
 
 func resume() -> void:
@@ -417,15 +418,10 @@ func get_board_view() -> BoardView:
 
 
 func set_arrow_theme(theme: Dictionary) -> void:
-	_board_view.arrow_metal = ArrowTheme.colors_of(theme)
-	_board_view.arrow_skin = ArrowTheme.skin_of(theme)
-	_board_view.arrow_rim = ArrowTheme.rim_of(theme)
-	_board_view.arrow_idle = ArrowTheme.idle_of(theme)
-	_board_view.arrow_lock = ArrowTheme.lock_of(theme)
-	_board_view.arrow_style = ArrowTheme.style_of(theme)
-	_board_view.arrow_entrance = ArrowTheme.entrance_of(theme)
-	_board_view.arrow_entrance_accent = ArrowTheme.accent_of(theme)
-	_board_view.arrow_entrance_burst = ArrowTheme.burst_of(theme)
+	if _feedback != null:
+		_feedback.arrow_theme = theme["id"]
+	_board_view.apply_theme(theme)
+	_twist_popup.set_arrow_theme(theme)
 
 
 func get_arrow_metal() -> PackedColorArray:
@@ -508,13 +504,7 @@ func get_wrong_flash() -> ColorRect:
 ## Out of hints: offer one for a short video (pauses play while open).
 func _open_hint_offer() -> void:
 	_state = State.PAUSED
-	var video_ready := _ads != null and _ads.is_available()
-	if not _hints.can_earn_from_ad():
-		_hint_offer.open(false, "You've used today's videos. More hints tomorrow.")
-	elif not video_ready:
-		_hint_offer.open(false, "No video available right now. Try again later.")
-	else:
-		_hint_offer.open(true)
+	_hint_offer.open(_hints.ad_hints_left(), _ads != null and _ads.is_available())
 	_play_sound(Feedback.Sound.BUTTON)
 
 
@@ -608,14 +598,18 @@ func _update_hint_button() -> void:
 	var available := _hints != null and not is_daily()
 	_hint_button.visible = available
 	if available:
-		_hint_count.text = str(_hints.get_hints())
-		_hint_count.modulate.a = 1.0 if _hints.get_hints() > 0 else 0.6
+		# Out of hints: "AD" (watch an ad for one) instead of a dead "0".
+		_hint_count.text = str(_hints.get_hints()) if _hints.get_hints() > 0 else "AD"
+		_hint_count.modulate.a = 1.0
 
 
 static func _badge_style() -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
 	box.bg_color = Palette.GOLD
 	box.set_corner_radius_all(20)
+	# A little room each side, so "AD" sits in a small pill.
+	box.content_margin_left = 6
+	box.content_margin_right = 6
 	box.anti_aliasing = true
 	return box
 
@@ -686,7 +680,14 @@ func _out_of_moves() -> void:
 
 func _open_out_of_moves_panel() -> void:
 	if _state == State.OUT_OF_MOVES:
-		_out_of_moves_panel.open(_move_budget.limit, _ads != null and _ads.is_available())
+		_out_of_moves_panel.open(_ads != null and _ads.is_available(), _arrow_progress())
+
+
+## (Arrows freed, arrows in the level).
+func _arrow_progress() -> Vector2i:
+	var left := _board_view.get_board().arrow_count()
+	var total := maxi(_current_level.build_board().arrow_count(), left) if _current_level != null else left
+	return Vector2i(total - left, total)
 
 
 func _on_key_snapped() -> void:
@@ -899,7 +900,7 @@ func _on_board_cleared() -> void:
 		_complete_panel.open_challenge(_challenge, _chains_broken, _wrong_taps)
 	else:
 		var upcoming := _levels.next_special_label(_level_number) if _levels != null else ""
-		_complete_panel.open(_level_number, _chains_broken, _wrong_taps, was_challenge, _master_released, ProgressStore.stars_for(_wrong_taps), upcoming, _points_earned)
+		_complete_panel.open(_level_number, _chains_broken, _wrong_taps, was_challenge, _master_released, ProgressStore.stars_for(_wrong_taps), upcoming, _points_earned, _progress.get_points() if _progress != null else -1)
 
 
 ## Points the last clear earned (first clears only).

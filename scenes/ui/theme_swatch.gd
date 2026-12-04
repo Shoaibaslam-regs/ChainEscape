@@ -1,8 +1,13 @@
 class_name ThemeSwatch
 extends Button
 ## One arrow theme in Settings: its gem picture (emerald, sapphire, ruby,
-## black, snowflake), or for Gold, the default, a polished gold arrow. A gold
-## ring marks the chosen one; a locked theme is dimmed with a small padlock.
+## black, snowflake), or for Gold, the default, a polished gold arrow. The one
+## last tapped stands on a gold-edged tile, locked or not; the theme in use has
+## a gold tick, and a locked one is dimmed with a small padlock.
+## Its name is below, or the points that unlock it.
+
+const CAPTION_SIZE := 21
+const CAPTION_HEIGHT := 38.0
 
 ## The gold arrow, pointing up, in units of the swatch's radius.
 const ARROW: Array[Vector2] = [
@@ -12,6 +17,8 @@ const ARROW: Array[Vector2] = [
 ]
 
 var theme_id: String = ""
+var caption: String = ""
+var points: int = 0
 var colors: PackedColorArray = PackedColorArray()
 ## The gem picture; null draws the gold arrow.
 var icon_texture: Texture2D
@@ -19,33 +26,74 @@ var is_locked: bool = false:
 	set(value):
 		is_locked = value
 		queue_redraw()
+## The gem last tapped.
+var is_focused: bool = false:
+	set(value):
+		is_focused = value
+		queue_redraw()
+## The theme in use.
 var is_selected: bool = false:
 	set(value):
 		is_selected = value
 		queue_redraw()
 
 
+const CHECK := preload("res://assets/icons/check.svg")
+
+## Grows the gem for a moment (a tap).
+var _gem_scale: float = 1.0:
+	set(value):
+		_gem_scale = value
+		queue_redraw()
+var _pop_tween: Tween
+
+
+## A little bounce: the tap was felt, locked or not.
+func pop() -> void:
+	if _pop_tween != null and _pop_tween.is_valid():
+		_pop_tween.kill()
+	_gem_scale = 0.85
+	_pop_tween = create_tween()
+	_pop_tween.tween_property(self, "_gem_scale", 1.0, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
 func _init() -> void:
 	flat = true
 	focus_mode = Control.FOCUS_NONE
-	custom_minimum_size = Vector2(88, 96)
+	custom_minimum_size = Vector2(88, 136)
+	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
 
 func _draw() -> void:
-	var center := size * 0.5
-	var radius := minf(size.x, size.y) * 0.4
-	if is_selected:
-		draw_arc(center, radius + 6.0, 0.0, TAU, 48, Palette.GOLD, 4.0, true)
-	var tint := Color(1, 1, 1, 0.45) if is_locked else Color.WHITE
+	var room := Vector2(size.x, size.y - CAPTION_HEIGHT)
+	var center := room * 0.5
+	var radius := minf(minf(room.x, room.y) * 0.42, 70.0)
+	if is_focused:
+		var tile := StyleBoxFlat.new()
+		tile.bg_color = Color(Palette.GOLD, 0.16)
+		tile.border_color = Palette.GOLD
+		tile.set_border_width_all(3)
+		tile.set_corner_radius_all(22)
+		draw_style_box(tile, Rect2(Vector2(2, 0), size - Vector2(4, 0)))
+	var font := GameTheme.font(800 if is_focused else 600)
+	var text := "%s points" % SkinUnlockPanel._thousands(points) if is_locked else caption
+	var color := Palette.for_mode(Palette.GOLD) if is_focused else Palette.TEXT_SECONDARY
+	draw_string(font, Vector2(0, size.y - 13.0), text, HORIZONTAL_ALIGNMENT_CENTER, size.x, CAPTION_SIZE, color)
+	var badge := center + Vector2(radius * 0.8, radius * 0.66)
+	var tint := Color(1, 1, 1, 0.6) if is_locked else Color.WHITE
 	if icon_texture != null:
-		var side := radius * 1.9
+		var side := radius * 1.9 * _gem_scale
 		draw_texture_rect(icon_texture, Rect2(center - Vector2.ONE * side * 0.5, Vector2.ONE * side), false, tint)
 	else:
-		_draw_gold_arrow(center, radius * 0.95, tint.a)
+		_draw_gold_arrow(center, radius * 0.95 * _gem_scale, tint.a)
 	if is_locked:
-		_draw_padlock(center + Vector2(radius * 0.7, radius * 0.7), radius / 20.0)
+		_draw_padlock(badge, minf(radius / 20.0, 1.9))
+	elif is_selected:
+		Stamp.draw_disc(self, badge, 17.0, Palette.GOLD_DARK)
+		Stamp.draw_disc(self, badge, 15.0, Palette.GOLD)
+		draw_texture_rect(CHECK, Rect2(badge - Vector2.ONE * 10.0, Vector2.ONE * 20.0), false)
 
 
 ## Gold: a polished gold arrow lit from the top, with a dark rim and a shine.

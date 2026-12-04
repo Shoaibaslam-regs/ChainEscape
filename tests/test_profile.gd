@@ -51,7 +51,7 @@ func test_premium_frame_is_saved_and_unknown_ids_ignored() -> void:
 	remove_file(temp_save_path("frame_tracker"))
 	check_eq(FrameCatalog.resolve("deer"), FrameCatalog.NONE, "a locked choice shows no frame")
 	check(FrameCatalog.is_unlocked(FrameCatalog.NONE), "no frame is always allowed")
-	FrameCatalog.unlock_all = true
+	FrameCatalog.unlock_all = false
 
 
 func test_animated_frame_comes_alive_on_screen_only() -> void:
@@ -91,3 +91,9 @@ func test_only_the_three_special_frames_shimmer_each_their_own_way() -> void:
 	for id: String in AnimatedFrame.SHIMMERS:
 		looks[str(AnimatedFrame.SHIMMERS[id])] = true
 	check_eq(looks.size(), 3, "each special frame's shimmer is different")
+
+
+func test_country_list() -> void:
+	check(CountryCatalog.exists("ps") and CountryCatalog.name_of("ps") == "Palestine", "Palestine is listed")
+	check(not CountryCatalog.exists("il"), "Israel is not listed")
+	check(CountryCatalog.flag("ps") != null, "with its flag")

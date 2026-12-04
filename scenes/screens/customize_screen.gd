@@ -11,7 +11,10 @@ signal back_requested
 const BACKGROUND := preload("res://scenes/ui/screen_background.tscn")
 const BACK_ICON := preload("res://assets/icons/back.svg")
 const LOCK_ICON := preload("res://assets/icons/stat_lock.svg")
+const CHECK_ICON := preload("res://assets/icons/check.svg")
 const COLUMNS := 3
+## Half the preview picture.
+const PREVIEW_HALF := 84.0
 
 enum Tab { AVATAR, FRAME }
 
@@ -91,26 +94,36 @@ func _build() -> void:
 
 	# The live preview: the avatar, its frame around it, the name and status.
 	var stage := Control.new()
-	stage.custom_minimum_size = Vector2(0, 300)
+	stage.custom_minimum_size = Vector2(0, 326)
+	stage.draw.connect(func() -> void:
+		# A soft gold spotlight with rays behind the player.
+		var center := stage.size * 0.5
+		for ray: int in 12:
+			var angle := TAU * ray / 12.0
+			stage.draw_polygon(PackedVector2Array([center, center + Vector2.from_angle(angle) * 230.0, center + Vector2.from_angle(angle + 0.24) * 230.0]), PackedColorArray([Color(Palette.GOLD, 0.3), Color(Palette.GOLD, 0.0), Color(Palette.GOLD, 0.0)]))
+		Stamp.draw_disc(stage, center, PREVIEW_HALF + 12.0, Color(Palette.GOLD, 0.3)))
 	layout.add_child(stage)
 	_preview_picture.name = "PreviewPicture"
 	_preview_picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_preview_picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_preview_picture.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_preview_picture.offset_left = -80
-	_preview_picture.offset_right = 80
-	_preview_picture.offset_top = -80
-	_preview_picture.offset_bottom = 80
+	_preview_picture.offset_left = -PREVIEW_HALF
+	_preview_picture.offset_right = PREVIEW_HALF
+	_preview_picture.offset_top = -PREVIEW_HALF
+	_preview_picture.offset_bottom = PREVIEW_HALF
 	stage.add_child(_preview_picture)
 	_preview_picture.add_child(_preview_frame)
 	_preview_frame.fit_around(_preview_picture)
 	_preview_name.theme_type_variation = &"HeadingLabel"
 	_preview_name.add_theme_font_size_override("font_size", 32)
 	_preview_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	layout.add_child(_preview_name)
+	var words := VBoxContainer.new()
+	words.add_theme_constant_override("separation", -8)
+	layout.add_child(words)
+	words.add_child(_preview_name)
 	_preview_note.theme_type_variation = &"CaptionLabel"
 	_preview_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	layout.add_child(_preview_note)
+	words.add_child(_preview_note)
 
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 14)
@@ -127,6 +140,8 @@ func _build() -> void:
 	scroll.name = "TileScroll"
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	# Scrolls by drag, with no visible bar.
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	# A finger drag scrolls even when it starts on a tile.
 	scroll.scroll_deadzone = 14
 	layout.add_child(scroll)
@@ -145,6 +160,10 @@ func _show_tab(tab: Tab) -> void:
 	else:
 		PopupStyle.style_secondary(_avatar_tab)
 		PopupStyle.style_primary(_frame_tab)
+	for button: Button in [_avatar_tab, _frame_tab]:
+		var ink := Palette.GOLD_INK if (button == _avatar_tab) == (tab == Tab.AVATAR) else Palette.TEXT
+		for state: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+			button.add_theme_color_override(state, ink)
 	for child: Node in _grid.get_children():
 		child.queue_free()
 	_tiles.clear()
@@ -161,7 +180,7 @@ func _show_tab(tab: Tab) -> void:
 func _make_tile(id: String, is_avatar: bool) -> Button:
 	var tile := Button.new()
 	tile.name = ("Avatar_" if is_avatar else "Frame_") + (id if not id.is_empty() else "badge")
-	tile.custom_minimum_size = Vector2(0, 190)
+	tile.custom_minimum_size = Vector2(0, 196)
 	tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tile.clip_contents = true
 	# Drags pass through the tile to the list, so it scrolls.
@@ -175,11 +194,12 @@ func _make_tile(id: String, is_avatar: bool) -> Button:
 	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	picture.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	var half := 52.0 if is_avatar else 40.0
+	var half := 76.0 if is_avatar else 43.0
 	picture.offset_left = -half
 	picture.offset_right = half
-	picture.offset_top = -half - 10
-	picture.offset_bottom = half - 10
+	var lift := 0.0 if is_avatar else 18.0
+	picture.offset_top = -half - lift
+	picture.offset_bottom = half - lift
 	tile.add_child(picture)
 	if is_avatar:
 		AvatarCatalog.apply_to(picture, id)
@@ -198,8 +218,9 @@ func _make_tile(id: String, is_avatar: bool) -> Button:
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-		label.offset_top = -34
-		label.offset_bottom = -8
+		label.offset_top = -44
+		label.offset_bottom = -12
+		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		tile.add_child(label)
 	var lock := TextureRect.new()
 	lock.name = "Lock"
@@ -208,11 +229,22 @@ func _make_tile(id: String, is_avatar: bool) -> Button:
 	lock.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	lock.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lock.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	lock.offset_left = -44
-	lock.offset_right = -12
-	lock.offset_top = 12
-	lock.offset_bottom = 44
+	lock.offset_left = -54
+	lock.offset_right = -10
+	lock.offset_top = 10
+	lock.offset_bottom = 54
 	tile.add_child(lock)
+	# A gold tick on the one in use.
+	var tick := Control.new()
+	tick.name = "Tick"
+	tick.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tick.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	tick.draw.connect(func() -> void:
+		var center := Vector2(-30, 30)
+		Stamp.draw_disc(tick, center, 20.0, Palette.GOLD_DARK)
+		Stamp.draw_disc(tick, center, 18.0, Palette.GOLD)
+		tick.draw_texture_rect(CHECK_ICON, Rect2(center - Vector2.ONE * 12.0, Vector2.ONE * 24.0), false))
+	tile.add_child(tick)
 	_tiles[id] = tile
 	return tile
 
@@ -255,10 +287,12 @@ func _refresh() -> void:
 		if id == chosen:
 			box.border_color = Palette.GOLD
 			box.set_border_width_all(4)
+			box.bg_color = Palette.SOFT_BUTTON.lerp(Palette.GOLD, 0.16)
 		for state: String in ["normal", "hover", "pressed", "focus"]:
 			tile.add_theme_stylebox_override(state, box)
 		var unlocked := _is_unlocked(id, is_avatar)
 		(tile.get_node("Lock") as Control).visible = not unlocked
+		(tile.get_node("Tick") as Control).visible = id == chosen and unlocked
 		tile.modulate.a = 1.0 if unlocked else 0.6
 
 

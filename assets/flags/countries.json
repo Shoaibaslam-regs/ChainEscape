@@ -436,10 +436,6 @@
 "name": "Isle of Man"
 },
 {
-"code": "il",
-"name": "Israel"
-},
-{
 "code": "it",
 "name": "Italy"
 },
@@ -672,6 +668,10 @@
 "name": "Palau"
 },
 {
+"code": "ps",
+"name": "Palestine"
+},
+{
 "code": "pa",
 "name": "Panama"
 },
@@ -838,10 +838,6 @@
 {
 "code": "lk",
 "name": "Sri Lanka"
-},
-{
-"code": "ps",
-"name": "State of Palestine"
 },
 {
 "code": "sd",

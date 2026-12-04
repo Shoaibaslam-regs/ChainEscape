@@ -56,16 +56,16 @@ const TWIST_NAMES: Dictionary[String, String] = {
 	TWIST_HIDDEN_LINKS: "Hidden links",
 }
 const TWIST_DESCRIPTIONS: Dictionary[String, String] = {
-	TWIST_SPINNERS: "Spinning arrows turn a quarter every time another arrow leaves. Release them when they point the way out.",
-	TWIST_FROZEN: "Frozen arrows are stuck in ice. Fly another arrow right past one to crack a layer; when its number reaches zero it can go.",
-	TWIST_TWINS: "Twin arrows leave together. Both of their paths must be clear at the same moment.",
-	TWIST_ROCKS: "A rock arrow crashes out and knocks a stone into the square in front of it. Arrows that need that square must go first.",
-	TWIST_BLACK_HOLES: "An arrow that flies into a black hole shoots out of its white twin and keeps going.",
-	TWIST_MIRRORS: "Mirrors turn a passing arrow sideways. Follow the bounce to see where it goes.",
-	TWIST_DOUBLE_LOCKS: "Some locks hang from two chains. Clear both keys to open them.",
-	TWIST_WALLS: "Solid walls block every path, for good. Find the way around them.",
-	TWIST_LONG_CHAINS: "Chains of four or more arrows that must open in order.",
-	TWIST_HIDDEN_LINKS: "Chains stay hidden. Tapping a lock shows what it waits for, but costs a move.",
+	TWIST_SPINNERS: "They turn each time another arrow leaves. Tap when the way is clear.",
+	TWIST_FROZEN: "Fly arrows right past the ice to crack it.",
+	TWIST_TWINS: "They leave together, so both ways must be clear.",
+	TWIST_ROCKS: "Its stone blocks the square in front. Free arrows that need it first.",
+	TWIST_BLACK_HOLES: "In through the black hole, out through the white one.",
+	TWIST_MIRRORS: "They turn a passing arrow sideways.",
+	TWIST_DOUBLE_LOCKS: "Two chains, two keys. Free both to open the lock.",
+	TWIST_WALLS: "No arrow can pass through one.",
+	TWIST_LONG_CHAINS: "Free the arrows one by one, in order.",
+	TWIST_HIDDEN_LINKS: "Tap a lock to see its chain. It costs a move.",
 }
 
 ## Optional display name; generated levels leave it empty.

@@ -11,7 +11,7 @@ extends Node2D
 const LINK_SPACING_CELLS := 0.13
 ## Chains stop this far (in cells) from each arrow's centre so they never
 ## cover the arrow itself.
-const END_INSET_CELLS := 0.36
+const END_INSET_CELLS := 0.34
 
 var cell_size: float = 64.0:
 	set(value):
@@ -22,6 +22,12 @@ var cell_size: float = 64.0:
 			chain.cell_size = value
 
 ## Each entry is [lock_point, key_point] in this node's coordinates.
+## The theme's chain metal (ArrowTheme.chain_of); [] is classic steel.
+var metal := PackedColorArray():
+	set(value):
+		metal = value
+		for chain: ChainSegment in _chains.values():
+			chain.metal = value
 var _segments: Array[PackedVector2Array] = []
 ## One drawn chain per segment, keyed by its end points.
 var _chains: Dictionary[String, ChainSegment] = {}
@@ -45,6 +51,7 @@ func set_segments(segments: Array[PackedVector2Array], forge_new: bool = false, 
 	for key: String in wanted:
 		if not _chains.has(key):
 			var chain := ChainSegment.new()
+			chain.metal = metal
 			chain.setup(wanted[key], cell_size)
 			add_child(chain)
 			_chains[key] = chain
@@ -108,8 +115,8 @@ static func link_positions(from: Vector2, to: Vector2, cell: float) -> Array[Vec
 ## One polished metal link (a soft shadow on the board, a dark rim, the
 ## steel link, a lit top edge and a shaded bottom edge), drawn as two stamps
 ## painted once (see Stamp): a few triangles instead of about 200.
-static func draw_link(canvas: CanvasItem, center: Vector2, angle: float, side_on: bool, cell: float, alpha: float = 1.0) -> void:
-	var texture := Stamp.link(side_on)
+static func draw_link(canvas: CanvasItem, center: Vector2, angle: float, side_on: bool, cell: float, alpha: float = 1.0, metal: PackedColorArray = PackedColorArray()) -> void:
+	var texture := Stamp.link(side_on, metal)
 	var half := texture.get_size() * 0.5 * (cell / Stamp.LINK_CELL)
 	var box := Rect2(-half, half * 2.0)
 	canvas.draw_set_transform(center + Vector2(0, cell * 0.03), angle)

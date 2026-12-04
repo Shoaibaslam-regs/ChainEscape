@@ -115,7 +115,7 @@ const CACHE_SIZE := 4
 ## per GENERATION_VERSION: raise it whenever level output changes (the
 ## fingerprint test in test_level_generator.gd fails until you do), and old
 ## folders are removed.
-const GENERATION_VERSION := 2
+const GENERATION_VERSION := 4
 var _disk_dir: String = ""
 
 

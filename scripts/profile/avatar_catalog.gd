@@ -1,12 +1,12 @@
 class_name AvatarCatalog
 extends RefCounted
-## The player's picture: the rank badge (default) or one of 12 avatars,
+## The player's picture: a plain player portrait (default) or one of 12 avatars,
 ## trimmed to a circle with nothing behind it. Avatars (and the
 ## 5 level frames) open once the player has cleared level 20.
 
 const BADGE := ""
 const UNLOCK_LEVEL := 20
-const BADGE_TEXTURE := preload("res://assets/icons/badge_gold.svg")
+const BADGE_TEXTURE := preload("res://assets/icons/avatar_default.svg")
 const CIRCLE := preload("res://assets/shaders/avatar_circle.gdshader")
 
 const AVATARS: Array[Dictionary] = [
@@ -24,9 +24,9 @@ const AVATARS: Array[Dictionary] = [
 	{"id": "girl_ponytail", "texture": "res://assets/avatars/12_girl_ponytail_purple.png"},
 ]
 
-## TEMPORARY, for testing: every avatar is open. TODO before release: set
-## this to false (avatars then open after level 20).
-static var unlock_all := true
+## For testing only: true opens every avatar. Keep false in anything players
+## get: avatars open after level 20.
+static var unlock_all := false
 
 
 static func exists(id: String) -> bool:
@@ -44,7 +44,7 @@ static func resolve(id: String, highest_level: int) -> String:
 	return id if is_unlocked(id, highest_level) else BADGE
 
 
-## Shows [param id] in [param rect]: the avatar in its circle, or the badge.
+## Shows [param id] in [param rect]: the avatar in its circle, or the default portrait.
 static func apply_to(rect: TextureRect, id: String) -> void:
 	for avatar: Dictionary in AVATARS:
 		if avatar["id"] == id:

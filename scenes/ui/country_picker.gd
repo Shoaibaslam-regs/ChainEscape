@@ -14,6 +14,10 @@ var _list := VBoxContainer.new()
 var _scroll := ScrollContainer.new()
 var _current: String = CountryCatalog.NONE
 var _scroll_at_press: int = 0
+## Rows by country code, built once; searching only shows and hides them.
+var _rows: Dictionary[String, Button] = {}
+## Waits for a short pause in typing before filtering.
+var _search_wait := Timer.new()
 
 
 func _ready() -> void:
@@ -51,12 +55,21 @@ func _ready() -> void:
 	_search.placeholder_text = "Search countries"
 	_search.custom_minimum_size = Vector2(0, 84)
 	_search.add_theme_font_size_override("font_size", 30)
+	_search.add_theme_color_override("font_color", Palette.TEXT)
+	_search.add_theme_color_override("font_placeholder_color", Palette.TEXT_SECONDARY)
+	_search.add_theme_color_override("caret_color", Palette.GOLD)
 	_search.add_theme_stylebox_override("normal", PopupStyle.secondary_box())
 	_search.add_theme_stylebox_override("focus", PopupStyle.secondary_box())
-	_search.text_changed.connect(func(_text: String) -> void: _fill())
+	_search_wait.one_shot = true
+	_search_wait.wait_time = 0.12
+	_search_wait.timeout.connect(_filter)
+	add_child(_search_wait)
+	_search.text_changed.connect(func(_text: String) -> void: _search_wait.start())
 	layout.add_child(_search)
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	# Scrolls by drag, with no visible bar.
+	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	_scroll.scroll_deadzone = 14
 	layout.add_child(_scroll)
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -68,8 +81,12 @@ func _ready() -> void:
 func open(current: String) -> void:
 	_current = current
 	_search.text = ""
-	_fill()
+	if _rows.is_empty():
+		_build_rows()
+	_filter()
+	_mark_current()
 	show()
+	_scroll.scroll_vertical = 0
 
 
 func close() -> void:
@@ -78,14 +95,38 @@ func close() -> void:
 		closed.emit()
 
 
-func _fill() -> void:
-	for child: Node in _list.get_children():
-		_list.remove_child(child)
-		child.queue_free()
-	if _search.text.strip_edges().is_empty():
-		_list.add_child(_row(CountryCatalog.NONE, "No flag"))
-	for row: Dictionary in CountryCatalog.search(_search.text):
-		_list.add_child(_row(row["code"], row["name"]))
+## Every row, once (the list never changes while the game runs).
+func _build_rows() -> void:
+	_add_row(CountryCatalog.NONE, "No flag")
+	for row: Dictionary in CountryCatalog.all():
+		_add_row(row["code"], row["name"])
+
+
+func _add_row(code: String, label_text: String) -> void:
+	var button := _row(code, label_text)
+	_rows[code] = button
+	_list.add_child(button)
+
+
+## Shows only the countries matching the search ("No flag" with no search).
+func _filter() -> void:
+	var wanted := _search.text.strip_edges().to_lower()
+	for code: String in _rows:
+		var button := _rows[code]
+		if code == CountryCatalog.NONE:
+			button.visible = wanted.is_empty()
+		else:
+			button.visible = wanted.is_empty() or String(button.get_meta("name")).contains(wanted)
+
+
+## The chosen country's row wears a thick gold edge.
+func _mark_current() -> void:
+	for code: String in _rows:
+		var button := _rows[code]
+		for state: String in ["normal", "hover", "focus"]:
+			var box := button.get_theme_stylebox(state) as StyleBoxFlat
+			box.border_color = Palette.GOLD if code == _current else Color(Palette.GOLD, 0.4)
+			box.set_border_width_all(4 if code == _current else 2)
 
 
 func _row(code: String, label_text: String) -> Button:
@@ -93,11 +134,10 @@ func _row(code: String, label_text: String) -> Button:
 	button.name = "Country_" + (code if code != CountryCatalog.NONE else "none")
 	button.custom_minimum_size = Vector2(0, 92)
 	PopupStyle.style_secondary(button)
-	if code == _current:
-		for state: String in ["normal", "hover", "focus"]:
-			var box := button.get_theme_stylebox(state) as StyleBoxFlat
-			box.border_color = Palette.GOLD
-			box.set_border_width_all(4)
+	for state: String in ["normal", "hover", "focus"]:
+		# Each row its own box, so marking one doesn't mark them all.
+		button.add_theme_stylebox_override(state, (button.get_theme_stylebox(state) as StyleBoxFlat).duplicate())
+	button.set_meta("name", label_text.to_lower())
 	button.mouse_filter = Control.MOUSE_FILTER_PASS
 	button.button_down.connect(func() -> void: _scroll_at_press = _scroll.scroll_vertical)
 	button.pressed.connect(func() -> void:
@@ -127,10 +167,12 @@ func _row(code: String, label_text: String) -> Button:
 	return button
 
 
+## The row for [param code] if it is showing.
 func get_row(code: String) -> Button:
-	return _list.get_node_or_null("Country_" + (code if code != CountryCatalog.NONE else "none")) as Button
+	var button: Button = _rows.get(code)
+	return button if button != null and button.visible else null
 
 
 func set_search(text: String) -> void:
 	_search.text = text
-	_fill()
+	_filter()

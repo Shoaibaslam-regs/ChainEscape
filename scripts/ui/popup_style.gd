@@ -93,6 +93,36 @@ static func style_secondary(button: Button, text_inset: float = 0.0) -> void:
 	button.add_theme_stylebox_override("pressed", pressed)
 
 
+## An icon beside a word (or above it), centred, on a secondary button
+## without text.
+static func add_icon_label(button: Button, icon: Texture2D, text: String, above: bool = false) -> void:
+	var row := BoxContainer.new()
+	row.vertical = above
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 2 if above else 16)
+	button.add_child(row)
+	var picture := TextureRect.new()
+	picture.texture = icon
+	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	picture.custom_minimum_size = Vector2.ONE * (46 if above else 38)
+	picture.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(picture)
+	var label := Label.new()
+	label.text = text
+	label.theme_type_variation = &"HeadingLabel"
+	label.add_theme_font_size_override("font_size", 27 if above else 32)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	row.add_child(label)
+	# Both follow light / dark (a switch redraws every node).
+	button.draw.connect(func() -> void:
+		picture.modulate = Palette.TEXT
+		label.add_theme_color_override("font_color", Palette.TEXT))
+
+
 ## Secondary buttons in [param content] (not the gold main one, not text-only
 ## ones) take the shared secondary style.
 static func soften_buttons(content: Node) -> void:

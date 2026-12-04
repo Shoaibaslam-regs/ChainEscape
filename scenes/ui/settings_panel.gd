@@ -20,7 +20,7 @@ var _swatches: Array[ThemeSwatch] = []
 @onready var _reset_button: Button = %ResetButton
 @onready var _confirm_card: Control = %ConfirmCard
 @onready var _version_label: Label = %VersionLabel
-@onready var _theme_row: HBoxContainer = %ThemeRow
+@onready var _theme_row: GridContainer = %ThemeRow
 @onready var _theme_caption: Label = %ThemeCaption
 
 
@@ -49,15 +49,19 @@ func _ready() -> void:
 	_music_toggle.toggled.connect(_on_toggle.bind("music_enabled"))
 	_motion_toggle.toggled.connect(_on_toggle.bind("reduced_motion"))
 	%LightModeToggle.toggled.connect(_on_toggle.bind("light_mode"))
-	# The appearance card holds one switch: a slimmer card keeps Settings
-	# on one screen.
-	var appearance := %LightModeToggle.get_parent() as PanelContainer
+	# One compact card: five switches, no line under the last.
 	var slim := (get_theme_stylebox("panel", &"CardPanel") as StyleBoxFlat).duplicate() as StyleBoxFlat
-	slim.content_margin_top = 6
-	slim.content_margin_bottom = 6
-	appearance.add_theme_stylebox_override("panel", slim)
-	_reset_button.pressed.connect(func() -> void: _confirm_card.show())
-	%CancelResetButton.pressed.connect(func() -> void: _confirm_card.hide())
+	slim.content_margin_top = 8
+	slim.content_margin_bottom = 8
+	(find_child("GameCard") as PanelContainer).add_theme_stylebox_override("panel", slim)
+	var roomy := slim.duplicate() as StyleBoxFlat
+	roomy.content_margin_top = 14
+	roomy.content_margin_bottom = 14
+	(find_child("ThemeCard") as PanelContainer).add_theme_stylebox_override("panel", roomy)
+	for state: String in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
+		(%LightModeToggle as CheckButton).add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	_reset_button.pressed.connect(_show_confirm.bind(true))
+	%CancelResetButton.pressed.connect(_show_confirm.bind(false))
 	%ConfirmResetButton.pressed.connect(_on_reset_confirmed)
 	var version: String = ProjectSettings.get_setting("application/config/version", "")
 	_version_label.text = "Chain Escape · version %s" % version
@@ -65,6 +69,8 @@ func _ready() -> void:
 	for theme: Dictionary in ArrowTheme.THEMES:
 		var swatch := ThemeSwatch.new()
 		swatch.theme_id = theme["id"]
+		swatch.caption = theme["name"]
+		swatch.points = theme["points"]
 		swatch.colors = ArrowTheme.colors_of(theme)
 		if theme.has("icon"):
 			swatch.icon_texture = load(theme["icon"])
@@ -89,7 +95,7 @@ func open(settings: SettingsStore, points: int = 0) -> void:
 	_music_toggle.set_pressed_no_signal(settings.music_enabled)
 	_motion_toggle.set_pressed_no_signal(settings.reduced_motion)
 	(%LightModeToggle as CheckButton).set_pressed_no_signal(settings.light_mode)
-	_confirm_card.hide()
+	_show_confirm(false)
 	show()
 	modulate.a = 0.0
 	create_tween().tween_property(self, "modulate:a", 1.0, 0.18)
@@ -127,7 +133,7 @@ func _refresh_themes() -> void:
 	for swatch: ThemeSwatch in _swatches:
 		swatch.is_locked = not ArrowTheme.is_unlocked(swatch.theme_id, _points)
 		swatch.is_selected = swatch.theme_id == current["id"]
-	_focused_theme = current["id"]
+	_focus_gem(current["id"])
 	_show_caption(current)
 
 
@@ -142,7 +148,10 @@ func _show_caption(theme: Dictionary) -> void:
 func _on_theme_pressed(id: String) -> void:
 	if _settings == null:
 		return
-	_focused_theme = id
+	_focus_gem(id)
+	for swatch: ThemeSwatch in _swatches:
+		if swatch.theme_id == id:
+			swatch.pop()
 	if not ArrowTheme.is_unlocked(id, _points):
 		_show_caption(ArrowTheme.find(id))
 		return
@@ -150,6 +159,13 @@ func _on_theme_pressed(id: String) -> void:
 	_settings.save_settings()
 	_refresh_themes()
 	settings_changed.emit()
+
+
+## Highlights the gem last tapped, locked or not (PREVIEW shows it).
+func _focus_gem(id: String) -> void:
+	_focused_theme = id
+	for swatch: ThemeSwatch in _swatches:
+		swatch.is_focused = swatch.theme_id == id
 
 
 func _on_toggle(pressed: bool, setting_name: String) -> void:
@@ -160,8 +176,15 @@ func _on_toggle(pressed: bool, setting_name: String) -> void:
 	settings_changed.emit()
 
 
+## The question takes the place of the rows below, so it always fits.
+func _show_confirm(asking: bool) -> void:
+	_confirm_card.visible = asking
+	for row: Control in [_reset_button, find_child("PrivacyNote") as Control, _version_label]:
+		row.visible = not asking
+
+
 func _on_reset_confirmed() -> void:
-	_confirm_card.hide()
+	_show_confirm(false)
 	reset_confirmed.emit()
 
 
@@ -173,9 +196,8 @@ var _focused_theme: String = ArrowTheme.DEFAULT_ID
 var _preview := ThemePreviewPanel.new()
 
 
-## The theme name's line: the name, a PREVIEW button for the gem last
-## tapped and (debug builds only) the skin pop-up test button. One line, so
-## Settings keeps its height.
+## The line under the gems: the tapped gem's name and points, and PREVIEW.
+## Debug builds also get the skin pop-up test button, beside the heading.
 func _build_caption_line() -> void:
 	var caption := %ThemeCaption as Label
 	var parent := caption.get_parent()
@@ -185,6 +207,7 @@ func _build_caption_line() -> void:
 	parent.move_child(line, caption.get_index())
 	caption.reparent(line)
 	caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	caption.size_flags_vertical = Control.SIZE_FILL
 	var preview := _slim_button("PreviewThemeButton", "PREVIEW")
 	preview.pressed.connect(preview_theme)
 	line.add_child(preview)
@@ -195,21 +218,29 @@ func _build_caption_line() -> void:
 			var theme: Dictionary = earnable[_test_skin_index % earnable.size()]
 			_test_skin_index += 1
 			test_skin_popup_requested.emit(theme["id"]))
-		line.add_child(test)
+		var heading := find_child("ThemeHeading") as Label
+		var row := HBoxContainer.new()
+		heading.add_sibling(row)
+		heading.reparent(row)
+		heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		test.add_theme_font_size_override("font_size", 17)
+		row.add_child(test)
 
 
 func _slim_button(button_name: String, text: String) -> Button:
 	var button := Button.new()
 	button.name = button_name
 	button.text = text
-	button.add_theme_font_size_override("font_size", 22)
+	button.add_theme_font_size_override("font_size", 23)
 	var slim := StyleBoxFlat.new()
 	slim.bg_color = Palette.SOFT_BUTTON
 	slim.set_corner_radius_all(GameTheme.BUTTON_RADIUS)
+	slim.border_color = Color(Palette.GOLD, 0.6)
+	slim.set_border_width_all(2)
 	slim.content_margin_left = 18
 	slim.content_margin_right = 18
-	slim.content_margin_top = 0
-	slim.content_margin_bottom = 0
+	slim.content_margin_top = 6
+	slim.content_margin_bottom = 6
 	for state: String in ["normal", "hover", "pressed", "focus"]:
 		button.add_theme_stylebox_override(state, slim)
 	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -220,7 +251,12 @@ func _slim_button(button_name: String, text: String) -> Button:
 func preview_theme() -> void:
 	var theme := ArrowTheme.find(_focused_theme)
 	var current := ArrowTheme.resolve(_settings.arrow_theme, _points) if _settings != null else ArrowTheme.THEMES[0]
-	_preview.open(theme, ArrowTheme.is_unlocked(theme["id"], _points), theme["id"] == current["id"])
+	_preview.open(theme, ArrowTheme.is_unlocked(theme["id"], _points), theme["id"] == current["id"], _points)
+
+
+## For the theme preview's sounds.
+func set_feedback(feedback: Feedback) -> void:
+	_preview.set_feedback(feedback)
 
 
 func get_preview_panel() -> ThemePreviewPanel:

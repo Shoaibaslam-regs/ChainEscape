@@ -1,9 +1,13 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://scenes/screens/daily_screen.gd" id="1_script"]
 [ext_resource type="PackedScene" path="res://scenes/ui/screen_background.tscn" id="2_background"]
 [ext_resource type="Texture2D" path="res://assets/icons/back.svg" id="3_back"]
 [ext_resource type="Script" path="res://scenes/board/board_view.gd" id="4_board"]
+[ext_resource type="Script" path="res://scenes/ui/week_chain.gd" id="5_week"]
+[ext_resource type="Texture2D" path="res://assets/icons/streak_flame.svg" id="6_flame"]
+[ext_resource type="Texture2D" path="res://assets/icons/stat_arrow.svg" id="7_arrow"]
+[ext_resource type="Texture2D" path="res://assets/icons/stat_lock.svg" id="8_lock"]
 
 [node name="DailyScreen" type="Control"]
 layout_mode = 3
@@ -66,6 +70,61 @@ layout_mode = 2
 theme_type_variation = &"CaptionLabel"
 text = "Tuesday, 24 November"
 
+[node name="StreakCard" type="PanelContainer" parent="Margin/Layout"]
+layout_mode = 2
+theme_type_variation = &"CardPanel"
+
+[node name="Content" type="VBoxContainer" parent="Margin/Layout/StreakCard"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="Header" type="HBoxContainer" parent="Margin/Layout/StreakCard/Content"]
+layout_mode = 2
+theme_override_constants/separation = 20
+
+[node name="Flame" type="TextureRect" parent="Margin/Layout/StreakCard/Content/Header"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(84, 96)
+layout_mode = 2
+texture_filter = 4
+texture = ExtResource("6_flame")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Text" type="VBoxContainer" parent="Margin/Layout/StreakCard/Content/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = -4
+alignment = 1
+
+[node name="StreakLabel" type="Label" parent="Margin/Layout/StreakCard/Content/Header/Text"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"TitleLabel"
+theme_override_font_sizes/font_size = 38
+text = "0-DAY STREAK"
+
+[node name="StreakNote" type="Label" parent="Margin/Layout/StreakCard/Content/Header/Text"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"CaptionLabel"
+theme_override_font_sizes/font_size = 23
+text = "Solve today to start one"
+
+[node name="BestLabel" type="Label" parent="Margin/Layout/StreakCard/Content/Header"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"OverlineLabel"
+theme_override_colors/font_color = Color(0.435, 0.839, 0.784, 1)
+text = "Best: 0"
+
+[node name="WeekChain" type="Control" parent="Margin/Layout/StreakCard/Content"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 108)
+layout_mode = 2
+script = ExtResource("5_week")
+
 [node name="PuzzleCard" type="PanelContainer" parent="Margin/Layout"]
 layout_mode = 2
 size_flags_vertical = 3
@@ -73,37 +132,80 @@ theme_type_variation = &"CardPanel"
 
 [node name="Content" type="VBoxContainer" parent="Margin/Layout/PuzzleCard"]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 10
+
+[node name="Stats" type="HBoxContainer" parent="Margin/Layout/PuzzleCard/Content"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="ArrowCountIcon" type="TextureRect" parent="Margin/Layout/PuzzleCard/Content/Stats"]
+custom_minimum_size = Vector2(34, 34)
+layout_mode = 2
+size_flags_vertical = 4
+texture = ExtResource("7_arrow")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="ArrowCount" type="Label" parent="Margin/Layout/PuzzleCard/Content/Stats"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"HeadingLabel"
+theme_override_font_sizes/font_size = 28
+
+[node name="LockCountIcon" type="TextureRect" parent="Margin/Layout/PuzzleCard/Content/Stats"]
+custom_minimum_size = Vector2(34, 34)
+layout_mode = 2
+size_flags_vertical = 4
+texture = ExtResource("8_lock")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="LockCount" type="Label" parent="Margin/Layout/PuzzleCard/Content/Stats"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"HeadingLabel"
+theme_override_font_sizes/font_size = 28
+
+[node name="TwistLabel" type="Label" parent="Margin/Layout/PuzzleCard/Content/Stats"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"OverlineLabel"
+text_overrun_behavior = 3
+horizontal_alignment = 2
 
 [node name="Preview" type="Control" parent="Margin/Layout/PuzzleCard/Content"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 200)
+custom_minimum_size = Vector2(0, 260)
 layout_mode = 2
 size_flags_vertical = 3
 mouse_filter = 2
 script = ExtResource("4_board")
 
-[node name="PuzzleTitle" type="Label" parent="Margin/Layout/PuzzleCard/Content"]
+[node name="Result" type="HBoxContainer" parent="Margin/Layout/PuzzleCard/Content"]
 layout_mode = 2
-theme_type_variation = &"HeadingLabel"
-text = "Today's puzzle"
-horizontal_alignment = 1
+theme_override_constants/separation = 18
+alignment = 1
 
-[node name="StatusLabel" type="Label" parent="Margin/Layout/PuzzleCard/Content"]
+[node name="Stars" type="HBoxContainer" parent="Margin/Layout/PuzzleCard/Content/Result"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="StatusLabel" type="Label" parent="Margin/Layout/PuzzleCard/Content/Result"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"CaptionLabel"
-text = "The same board for every player today."
+theme_override_font_sizes/font_size = 25
 horizontal_alignment = 1
-autowrap_mode = 3
 
-[node name="PlayButton" type="Button" parent="Margin/Layout/PuzzleCard/Content"]
+[node name="PlayButton" type="Button" parent="Margin/Layout"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 104)
+custom_minimum_size = Vector2(0, 116)
 layout_mode = 2
 theme_type_variation = &"PrimaryButton"
 
-[node name="PlayLabel" type="Label" parent="Margin/Layout/PuzzleCard/Content/PlayButton"]
+[node name="PlayLabel" type="Label" parent="Margin/Layout/PlayButton"]
 unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 15
@@ -118,69 +220,10 @@ text = "PLAY TODAY'S PUZZLE"
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="CountdownLabel" type="Label" parent="Margin/Layout/PuzzleCard/Content"]
+[node name="CountdownLabel" type="Label" parent="Margin/Layout"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"CaptionLabel"
+theme_override_font_sizes/font_size = 25
 theme_override_colors/font_color = Color(0.49, 0.529, 0.604, 1)
-text = "New puzzle in 9 h 12 min"
 horizontal_alignment = 1
-
-[node name="StreakCard" type="PanelContainer" parent="Margin/Layout"]
-layout_mode = 2
-theme_type_variation = &"CardPanel"
-
-[node name="Content" type="VBoxContainer" parent="Margin/Layout/StreakCard"]
-layout_mode = 2
-theme_override_constants/separation = 16
-
-[node name="Header" type="HBoxContainer" parent="Margin/Layout/StreakCard/Content"]
-layout_mode = 2
-
-[node name="StreakLabel" type="Label" parent="Margin/Layout/StreakCard/Content/Header"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-theme_type_variation = &"OverlineLabel"
-theme_override_colors/font_color = Color(0.933, 0.945, 0.965, 1)
-theme_override_font_sizes/font_size = 26
-text = "0-DAY STREAK"
-
-[node name="BestLabel" type="Label" parent="Margin/Layout/StreakCard/Content/Header"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_type_variation = &"OverlineLabel"
-theme_override_colors/font_color = Color(0.435, 0.839, 0.784, 1)
-text = "Best: 0"
-
-[node name="WeekRow" type="HBoxContainer" parent="Margin/Layout/StreakCard/Content"]
-unique_name_in_owner = true
-layout_mode = 2
-
-[node name="LeaderboardCard" type="PanelContainer" parent="Margin/Layout"]
-layout_mode = 2
-theme_type_variation = &"CardPanel"
-
-[node name="Content" type="VBoxContainer" parent="Margin/Layout/LeaderboardCard"]
-layout_mode = 2
-theme_override_constants/separation = 6
-
-[node name="Header" type="HBoxContainer" parent="Margin/Layout/LeaderboardCard/Content"]
-layout_mode = 2
-theme_override_constants/separation = 14
-
-[node name="Title" type="Label" parent="Margin/Layout/LeaderboardCard/Content/Header"]
-layout_mode = 2
-text = "Leaderboards"
-
-[node name="Tag" type="Label" parent="Margin/Layout/LeaderboardCard/Content/Header"]
-layout_mode = 2
-theme_type_variation = &"OverlineLabel"
-theme_override_colors/font_color = Color(0.788, 0.816, 0.863, 1)
-text = "LATER UPDATE"
-
-[node name="Caption" type="Label" parent="Margin/Layout/LeaderboardCard/Content"]
-layout_mode = 2
-theme_type_variation = &"CaptionLabel"
-text = "Compare results with players worldwide."
-autowrap_mode = 3

@@ -17,7 +17,7 @@ var path: String
 var player_name: String = DEFAULT_NAME
 ## The premium animated frame around the badge (FrameCatalog id).
 var frame_id: String = FrameCatalog.NONE
-## The player's picture (AvatarCatalog id; "" = the rank badge).
+## The player's picture (AvatarCatalog id; "" = the default portrait).
 var avatar_id: String = AvatarCatalog.BADGE
 ## The player's country (CountryCatalog code; "" = no flag).
 var country: String = CountryCatalog.NONE
@@ -112,7 +112,7 @@ func set_frame(id: String) -> void:
 	changed.emit()
 
 
-## Chooses the avatar ("" = the rank badge; unknown ids are ignored).
+## Chooses the avatar ("" = the default portrait; unknown ids are ignored).
 func set_avatar(id: String) -> void:
 	if not AvatarCatalog.exists(id) or id == avatar_id:
 		return

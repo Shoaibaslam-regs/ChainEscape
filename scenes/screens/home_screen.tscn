@@ -5,7 +5,7 @@
 [ext_resource type="Texture2D" path="res://assets/brand/escape/home_emblem.png" id="3_logo"]
 [ext_resource type="Script" path="res://scenes/ui/metal_label.gd" id="4_metal"]
 [ext_resource type="Texture2D" path="res://assets/icons/settings.svg" id="5_settings"]
-[ext_resource type="Texture2D" path="res://assets/icons/badge_gold.svg" id="6_badge"]
+[ext_resource type="Texture2D" path="res://assets/icons/avatar_default.svg" id="6_badge"]
 [ext_resource type="Texture2D" path="res://assets/icons/star_full.svg" id="7_star"]
 [ext_resource type="Script" path="res://scenes/ui/home_backdrop.gd" id="8_backdrop"]
 [ext_resource type="Script" path="res://scenes/ui/shine_sweep.gd" id="9_shine"]
@@ -196,7 +196,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-theme_override_constants/separation = -4
+theme_override_constants/separation = -14
 alignment = 1
 
 [node name="PlayLabel" type="Label" parent="Margin/Layout/PlayButton/PlayText"]

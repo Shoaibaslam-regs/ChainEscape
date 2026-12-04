@@ -499,3 +499,90 @@ func test_every_theme_entrance_ends_exactly_in_place() -> void:
 		_view.finish_intro()
 		check(view.position.is_equal_approx(home) and view.scale.is_equal_approx(Vector2.ONE) and is_equal_approx(view.rotation, turned) and view.modulate.is_equal_approx(Color.WHITE), "%s: a tap snaps every arrow home" % entrance)
 		await _teardown()
+
+
+func test_lightning_strikes_twist_arrows_on_snowflake_levels() -> void:
+	var board := BoardState.new(Vector2i(3, 3))
+	var spinner := board.add_arrow(Vector2i(1, 1), Arrow.Direction.UP)
+	board.set_spinner(spinner)
+	board.add_arrow(Vector2i(0, 0), Arrow.Direction.UP)
+	await _setup(board)
+	_view.arrow_entrance = "snowfall"
+	var view := _view.get_arrow_view(spinner)
+	var home := view.position
+	_view.play_intro()
+	var struck := false
+	for i in 120:
+		await wait_frames(1)
+		if view._bolt > 0.0:
+			struck = true
+			break
+	check(struck, "lightning strikes the twist arrow's cell")
+	_view.finish_intro()
+	check(view.position.is_equal_approx(home) and view.modulate.is_equal_approx(Color.WHITE) and view._bolt == 0.0 and is_equal_approx(view.special_reveal, 1.0), "a tap ends it cleanly, the arrow in place")
+	await _teardown()
+
+
+func test_a_rocket_fires_its_engine_as_it_leaves() -> void:
+	await _setup()
+	_view.arrow_style = "rocket"
+	var view := _view.get_arrow_view(_free_id)
+	var finished := [false]
+	view.exit_finished.connect(func() -> void: finished[0] = true)
+	_view.tap_at(_view.cell_to_local(Vector2i(2, 1)))
+	await wait_frames(2)
+	check(view.is_processing(), "the flame flickers while it flies")
+	await wait_seconds(1.0)
+	check(finished[0], "and it still flies off the board")
+	await _teardown()
+
+
+func test_every_theme_has_its_own_chain_and_padlock() -> void:
+	var seen := {}
+	for theme: Dictionary in ArrowTheme.THEMES:
+		var chain := ArrowTheme.chain_of(theme)
+		var padlock := ArrowTheme.padlock_of(theme)
+		check(chain.size() == 3 and padlock.size() == 4, "%s has a chain and a padlock metal" % theme["id"])
+		var key := chain[0].to_html() + padlock[0].to_html()
+		check(not seen.has(key), "%s's set differs from the others" % theme["id"])
+		seen[key] = true
+		# The chain stands apart from the theme's free arrows.
+		var arrow := ArrowTheme.colors_of(theme)[1]
+		var gap := Vector3(chain[0].r - arrow.r, chain[0].g - arrow.g, chain[0].b - arrow.b).length()
+		check(gap > 0.2, "%s's chain stands apart from its arrows (%.2f)" % [theme["id"], gap])
+	check(Stamp.link(false, ArrowTheme.chain_of(ArrowTheme.find("onyx"))) != Stamp.link(false), "each metal is painted as its own link")
+	await _setup()
+	_view.arrow_chain = ArrowTheme.chain_of(ArrowTheme.find("ruby"))
+	_view.arrow_padlock = ArrowTheme.padlock_of(ArrowTheme.find("ruby"))
+	check(_view.get_chain_layer().metal == _view.arrow_chain, "the board's chains take the theme's metal")
+	await _teardown()
+
+
+func test_a_released_arrow_streams_its_themes_trail() -> void:
+	await _setup()
+	_view.arrow_exit_trail = "ember"
+	var view := _view.get_arrow_view(_free_id)
+	check(view._trail.is_empty(), "no trail before release")
+	_view.tap_at(_view.cell_to_local(Vector2i(2, 1)))
+	await wait_frames(4)
+	check(view._trail_kind == "ember" and view._trail.size() > 1, "embers stream from its tail as it flies off")
+	await _teardown()
+
+
+func test_taps_are_forgiving_but_never_free() -> void:
+	var board := BoardState.new(Vector2i(5, 3))
+	var stuck := board.add_arrow(Vector2i(1, 1), Arrow.Direction.RIGHT)
+	var free := board.add_arrow(Vector2i(2, 1), Arrow.Direction.UP)
+	await _setup(board)
+	var cell := _view.cell_to_local(Vector2i(2, 1)).x - _view.cell_to_local(Vector2i(1, 1)).x
+	var stuck_at := _view.cell_to_local(Vector2i(1, 1))
+	check_eq(_view.touched_cell(stuck_at), Vector2i(1, 1), "a tap on an arrow means that arrow, free or not")
+	check_eq(_view.touched_cell(stuck_at + Vector2(cell * 0.3, 0)), Vector2i(1, 1), "even toward its free neighbour")
+	check_eq(_view.touched_cell(stuck_at + Vector2(cell * 0.45, 0)), Vector2i(2, 1), "right between two, the one that can move")
+	check_eq(_view.touched_cell(stuck_at - Vector2(cell * 0.65, 0)), Vector2i(1, 1), "just outside its cell still counts")
+	check(board.get_arrow_at(_view.touched_cell(_view.cell_to_local(Vector2i(4, 1)))) == null, "a tap far from any arrow does nothing")
+	var at := _view.cell_to_local(Vector2i(2, 1))
+	_view.press_at(at + Vector2(cell * 0.4, 0))
+	_view.release_at(at + Vector2(cell * 0.7, 0))
+	check(board.get_arrow(free) == null and board.get_arrow(stuck) != null, "a small slip of the finger still releases it")
+	await _teardown()

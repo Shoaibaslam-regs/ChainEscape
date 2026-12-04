@@ -99,9 +99,14 @@ func levels_until_free_hint(highest_cleared: int) -> int:
 	return FREE_HINT_EVERY - (highest_cleared % FREE_HINT_EVERY)
 
 
+## How many more hints rewarded videos can give today.
+func ad_hints_left(today: String = DailyDate.today_key()) -> int:
+	return maxi(MAX_AD_HINTS_PER_DAY - _ads_today(today), 0)
+
+
 ## Whether another rewarded video may give a hint today.
 func can_earn_from_ad(today: String = DailyDate.today_key()) -> bool:
-	return _ads_today(today) < MAX_AD_HINTS_PER_DAY
+	return ad_hints_left(today) > 0
 
 
 ## A rewarded video was fully watched: one more hint (only on a completed

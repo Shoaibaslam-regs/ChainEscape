@@ -21,9 +21,9 @@ const FRAMES: Array[Dictionary] = [
 	{"id": "dragon", "name": "Frost Dragon", "premium": true, "achievement": "frost_lord", "texture": "res://assets/frames/dragon_frame.png", "hole": Vector3(0.49, 0.53, 0.27)},
 ]
 
-## TEMPORARY, for testing: every premium frame is open. TODO before release:
-## set this to false: frames are then earned by their achievement.
-static var unlock_all := true
+## For testing only: true opens every frame. Keep false in anything players
+## get: frames are earned (by achievement or level).
+static var unlock_all := false
 
 
 static func find(id: String) -> Dictionary:

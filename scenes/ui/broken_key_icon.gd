@@ -22,7 +22,8 @@ func _ready() -> void:
 
 func _layout() -> void:
 	var length := minf(size.x / 1.2, size.y * 1.6)
-	var center := size * 0.5
+	# The head is the heavier half: nudged right so the pair looks centred.
+	var center := size * 0.5 + Vector2(length * 0.095, 0)
 	_head.length = length
 	_blade.length = length
 	_head.position = center + Vector2(-length * 0.06, -length * 0.02)

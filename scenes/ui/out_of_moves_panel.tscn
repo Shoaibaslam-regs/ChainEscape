@@ -1,7 +1,9 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scenes/ui/out_of_moves_panel.gd" id="1_script"]
 [ext_resource type="Script" path="res://scenes/ui/metal_label.gd" id="2_metal"]
+[ext_resource type="Script" path="res://scenes/ui/watch_button.gd" id="3_watch"]
+[ext_resource type="Script" path="res://scenes/ui/arrow_progress.gd" id="4_progress"]
 
 [node name="OutOfMovesPanel" type="Control"]
 layout_mode = 3
@@ -39,18 +41,12 @@ layout_mode = 2
 layout_mode = 2
 theme_override_constants/separation = 22
 
-[node name="Overline" type="Label" parent="Center/Card/Content"]
-layout_mode = 2
-theme_type_variation = &"OverlineLabel"
-theme_override_colors/font_color = Color(0.91, 0.69, 0.29, 1)
-text = "OUT OF MOVES"
-horizontal_alignment = 1
-
 [node name="Title" type="Label" parent="Center/Card/Content"]
+unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"TitleLabel"
 theme_override_font_sizes/font_size = 54
-text = "SO CLOSE"
+text = "OUT OF MOVES"
 horizontal_alignment = 1
 script = ExtResource("2_metal")
 
@@ -59,26 +55,34 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"CaptionLabel"
 theme_override_font_sizes/font_size = 30
-text = "You used all 3 wrong moves on this level."
+text = "Only 5 arrows left to free!"
 horizontal_alignment = 1
 autowrap_mode = 3
 
+[node name="Progress" type="PanelContainer" parent="Center/Card/Content"]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("4_progress")
+
 [node name="WatchButton" type="Button" parent="Center/Card/Content"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 116)
 layout_mode = 2
-theme_type_variation = &"PrimaryButton"
-text = "WATCH AD · +1 MOVE"
+script = ExtResource("3_watch")
+reward = "GET +1 MOVE"
+note = "Watch a short ad to keep going"
 
-[node name="RestartButton" type="Button" parent="Center/Card/Content"]
+[node name="BottomRow" type="HBoxContainer" parent="Center/Card/Content"]
+layout_mode = 2
+theme_override_constants/separation = 20
+
+[node name="RestartButton" type="Button" parent="Center/Card/Content/BottomRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 104)
 layout_mode = 2
-text = "Restart level"
+size_flags_horizontal = 3
 
-[node name="HomeButton" type="Button" parent="Center/Card/Content"]
+[node name="HomeButton" type="Button" parent="Center/Card/Content/BottomRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 88)
+custom_minimum_size = Vector2(0, 104)
 layout_mode = 2
-theme_type_variation = &"FlatButton"
-text = "Home"
+size_flags_horizontal = 3

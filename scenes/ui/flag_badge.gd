@@ -14,19 +14,27 @@ var country: String = CountryCatalog.NONE:
 		queue_redraw()
 
 var _flag := TextureRect.new()
+## One circle effect shared by every badge (the country list shows 248).
+static var _shared_circle: ShaderMaterial
+
+
+static func _circle() -> ShaderMaterial:
+	if _shared_circle == null:
+		_shared_circle = ShaderMaterial.new()
+		_shared_circle.shader = CIRCLE
+		_shared_circle.set_shader_parameter("zoom", 1.0)
+		_shared_circle.set_shader_parameter("focus", Vector2(0.5, 0.5))
+	return _shared_circle
 
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_flag.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_flag.stretch_mode = TextureRect.STRETCH_SCALE
 	_flag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_flag.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	var circle := ShaderMaterial.new()
-	circle.shader = CIRCLE
-	circle.set_shader_parameter("zoom", 1.0)
-	circle.set_shader_parameter("focus", Vector2(0.5, 0.5))
-	_flag.material = circle
+	_flag.material = _circle()
 	add_child(_flag)
 	resized.connect(_layout)
 	visible = false
@@ -44,9 +52,10 @@ func _draw() -> void:
 		return
 	var center := size * 0.5
 	var radius := minf(size.x, size.y) * 0.5
-	draw_circle(center + Vector2(0, radius * 0.06), radius, Color(0, 0, 0, 0.18), true, -1.0, true)
-	draw_circle(center, radius, Palette.GOLD_DARK, true, -1.0, true)
-	draw_circle(center, radius * 0.94, Palette.GOLD, true, -1.0, true)
+	# Stamps, not smooth circles: a list shows many badges at once.
+	Stamp.draw_disc(self, center + Vector2(0, radius * 0.06), radius, Color(0, 0, 0, 0.18))
+	Stamp.draw_disc(self, center, radius, Palette.GOLD_DARK)
+	Stamp.draw_disc(self, center, radius * 0.94, Palette.GOLD)
 	draw_arc(center, radius * 0.86, PI * 1.15, PI * 1.85, 16, Color(Palette.GOLD_LIGHT, 0.9), radius * 0.08, true)
 
 

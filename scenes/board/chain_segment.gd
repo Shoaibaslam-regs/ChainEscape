@@ -19,6 +19,11 @@ var reveal: float = 1.0:
 		reveal = value
 		queue_redraw()
 
+var metal := PackedColorArray():
+	set(value):
+		metal = value
+		queue_redraw()
+
 var _from: Vector2
 var _to: Vector2
 
@@ -65,7 +70,7 @@ func _draw() -> void:
 		if index >= ceili(shown):
 			break
 		var grow := clampf(shown - index, 0.0, 1.0)
-		ChainLayer.draw_link(self, points[index], angle, index % 2 == 1, cell_size * (0.6 + 0.4 * grow), grow)
+		ChainLayer.draw_link(self, points[index], angle, index % 2 == 1, cell_size * (0.6 + 0.4 * grow), grow, metal)
 	# While forging, a golden spark rides the growing tip.
 	if reveal < 1.0:
 		var tip := points[clampi(ceili(shown) - 1, 0, points.size() - 1)]
