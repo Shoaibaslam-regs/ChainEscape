@@ -1,0 +1,24 @@
+<svg width="42" height="56" viewBox="0 0 42 56" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Flame" clip-path="url(#clip0_0_15)">
+<path id="Ice Glow" d="M21 56C32.598 56 42 47.9411 42 38C42 28.0589 32.598 20 21 20C9.40202 20 0 28.0589 0 38C0 47.9411 9.40202 56 21 56Z" fill="url(#paint0_radial_0_15)"/>
+<path id="Ice Flame" d="M21 2C27 13 38 20 38 36C38 47 30 54 21 54C12 54 4 47 4 36C4 28 9 22 13 18C14 25 16 28 19 29C17 19 18 10 21 2Z" fill="url(#paint1_linear_0_15)" stroke-width="1.2" stroke="#F2C766"/>
+<path id="Ice Core" d="M21 34C24 39 28 41 28 46C28 50 25 53 21 53C17 53 14 50 14 46C14 42 18 39 21 34Z" fill="white" fill-opacity="0.85"/>
+<g id="Snowflake">
+<path d="M21 38V50ZM15.8 41L26.2 47ZM15.8 47L26.2 41Z" fill="black"/>
+<path d="M21 38V50M15.8 41L26.2 47M15.8 47L26.2 41" stroke-width="1.5" stroke-linecap="round" stroke="#2F7FC4"/>
+</g>
+</g>
+<defs>
+<radialGradient id="paint0_radial_0_15" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(21 45.2) scale(21 18)">
+<stop stop-color="#8FD3FF" stop-opacity="0.5"/>
+<stop offset="1" stop-color="#8FD3FF" stop-opacity="0"/>
+</radialGradient>
+<linearGradient id="paint1_linear_0_15" x1="4" y1="2" x2="4" y2="54" gradientUnits="userSpaceOnUse">
+<stop stop-color="#DFF4FF"/>
+<stop offset="1" stop-color="#5FB0EA"/>
+</linearGradient>
+<clipPath id="clip0_0_15">
+<rect width="42" height="56" fill="white"/>
+</clipPath>
+</defs>
+</svg>

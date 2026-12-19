@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Original sounds for the premium arrow themes: Ruby (embers and crystal),
-Black (rocket) and Snowflake (ice and thunder). Two each: the level start and a
+Black (rocket) and Snowflake (ice and thunder; Ember Forge: see generate_ember_sounds.py). Two each: the level start and a
 twist arrow arriving.
 Run from the project root:  python3 tools/generate_theme_sounds.py
 Timed to BoardView: arrows land about 0.75 s into the level start; a twist

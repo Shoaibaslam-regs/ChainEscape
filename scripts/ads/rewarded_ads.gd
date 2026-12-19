@@ -21,10 +21,6 @@ func is_available() -> bool:
 	return OS.is_debug_build()
 
 
-func is_showing() -> bool:
-	return _showing
-
-
 ## Shows an ad; emits [signal finished] with whether the reward was earned.
 func show_ad() -> void:
 	if _showing:

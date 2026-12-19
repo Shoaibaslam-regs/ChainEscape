@@ -127,10 +127,15 @@ static func _inside_test(shape: Dictionary, rng: RandomNumberGenerator) -> Calla
 						return false
 				return true
 		"isles":
-			# Two or three round islands that touch, mirrored left to right.
+			# Two or three round islands that touch, mirrored left to right,
+			# spread from top to bottom so the shape fills the board's height
+			# (never all bunched at one end, which left half the board empty).
 			var spots: Array[Vector3] = []
-			for index: int in rng.randi_range(2, 3):
-				spots.append(Vector3(rng.randf_range(0.2, 0.5), rng.randf_range(-0.55, 0.55), rng.randf_range(0.5, 0.68)))
+			var count := rng.randi_range(2, 3)
+			for index: int in count:
+				var x := rng.randf_range(0.2, 0.5)
+				var y := lerpf(-0.5, 0.5, float(index) / float(count - 1)) + rng.randf_range(-0.06, 0.06)
+				spots.append(Vector3(x, y, rng.randf_range(0.5, 0.68)))
 			return func(u: float, v: float) -> bool:
 				for spot: Vector3 in spots:
 					if Vector2(absf(u) - spot.x, v - spot.y).length() <= spot.z:

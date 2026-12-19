@@ -1,0 +1,44 @@
+<svg width="256" height="256" viewBox="0 0 256 256" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect width="256" height="256" fill="#F5F5F5"/>
+<g id="BOMB ARROW / VFX / Explosion">
+<g id="Explosion">
+<path id="Vector" d="M48 145C36 134.333 32.3333 122 37 108L17 113L29 95L18 83L43 88L39 66L59 79L64 57L78 82C60 84.6667 49.3333 93.3333 46 108L29 122C32.3333 131.333 38.6667 139 48 145Z" fill="url(#paint0_linear_29_5906)"/>
+<path id="Vector_2" d="M57 165C65 175.667 77.3333 181 94 181L105 168L114 183L136 173L129 190L149 187L132 202L112 199L101 217L91 198L74 207L71 191H50L55 176L36 172L42 153L57 165Z" fill="url(#paint1_linear_29_5906)"/>
+<path id="Vector_3" d="M78 76L79 53L87 62L96 37L102 61L112 52L110 76L101 67L95 79L89 65L78 76Z" fill="url(#paint2_linear_29_5906)"/>
+<path id="Vector_4" d="M137 92L140 73L158 65L151 83L163 86L145 98L137 92Z" fill="url(#paint3_linear_29_5906)"/>
+<path id="Vector_5" d="M30 143L7 138L18 130L6 119L28 123L20 132L30 143Z" fill="url(#paint4_linear_29_5906)"/>
+<path id="Vector_6" d="M39 97C32.3333 104.333 29.6666 110.667 31 116M60 180C68 188 76.6666 192 86 192M117 191L125 187" stroke-width="2" stroke-linecap="round" stroke="#FFDF80" stroke-opacity="0.8"/>
+<path id="Vector_7" d="M52 67L48 54L55 60L52 67ZM25 158L16 163L20 152L25 158ZM133 55L139 48L138 58L133 55ZM62 210L57 204L64 205L62 210Z" fill="#FFD77A"/>
+<path id="Vector_8" d="M164 185L173 190L162 192L164 185ZM29 69L24 65L30 63L29 69ZM118 211L122 207L125 212L118 211Z" fill="#FFAD38"/>
+</g>
+</g>
+<defs>
+<linearGradient id="paint0_linear_29_5906" x1="17" y1="145" x2="82.5569" y2="80.0817" gradientUnits="userSpaceOnUse">
+<stop stop-color="#E95514" stop-opacity="0.12"/>
+<stop offset="0.35" stop-color="#FF8A20" stop-opacity="0.8"/>
+<stop offset="0.7" stop-color="#FFC34B"/>
+<stop offset="1" stop-color="#FFF1A8"/>
+</linearGradient>
+<linearGradient id="paint1_linear_29_5906" x1="36" y1="217" x2="68.6712" y2="134.593" gradientUnits="userSpaceOnUse">
+<stop stop-color="#E95514" stop-opacity="0.12"/>
+<stop offset="0.35" stop-color="#FF8A20" stop-opacity="0.8"/>
+<stop offset="0.7" stop-color="#FFC34B"/>
+<stop offset="1" stop-color="#FFF1A8"/>
+</linearGradient>
+<linearGradient id="paint2_linear_29_5906" x1="78" y1="79" x2="78" y2="37" gradientUnits="userSpaceOnUse">
+<stop stop-color="#FF5C1C" stop-opacity="0"/>
+<stop offset="0.55" stop-color="#FFA327" stop-opacity="0.85"/>
+<stop offset="1" stop-color="#FFE88B"/>
+</linearGradient>
+<linearGradient id="paint3_linear_29_5906" x1="137" y1="98" x2="137" y2="65" gradientUnits="userSpaceOnUse">
+<stop stop-color="#FF5C1C" stop-opacity="0"/>
+<stop offset="0.55" stop-color="#FFA327" stop-opacity="0.85"/>
+<stop offset="1" stop-color="#FFE88B"/>
+</linearGradient>
+<linearGradient id="paint4_linear_29_5906" x1="6" y1="143" x2="6" y2="119" gradientUnits="userSpaceOnUse">
+<stop stop-color="#FF5C1C" stop-opacity="0"/>
+<stop offset="0.55" stop-color="#FFA327" stop-opacity="0.85"/>
+<stop offset="1" stop-color="#FFE88B"/>
+</linearGradient>
+</defs>
+</svg>

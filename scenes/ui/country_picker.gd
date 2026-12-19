@@ -1,7 +1,9 @@
 class_name CountryPicker
 extends Control
 ## Profile → Country: a searchable list of every country (flag and name)
-## plus "No flag". Tapping one chooses it and closes. Built in code.
+## plus "No flag". Tapping one chooses it and closes. Built in code. Only the
+## rows on screen exist: scrolling moves them along and gives them new
+## countries, so the long list opens at once.
 
 signal chosen(code: String)
 signal closed
@@ -10,12 +12,17 @@ const BACKGROUND := preload("res://scenes/ui/screen_background.tscn")
 const BACK_ICON := preload("res://assets/icons/back.svg")
 
 var _search := LineEdit.new()
-var _list := VBoxContainer.new()
+const ROW_HEIGHT := 92.0
+const ROW_STEP := 102.0
+
+var _list := Control.new()
 var _scroll := ScrollContainer.new()
 var _current: String = CountryCatalog.NONE
 var _scroll_at_press: int = 0
-## Rows by country code, built once; searching only shows and hides them.
-var _rows: Dictionary[String, Button] = {}
+## The countries that match the search, in order: [code, name].
+var _found: Array[Array] = []
+## The rows on screen, reused; each carries its place in the list ("at").
+var _rows: Array[Button] = []
 ## Waits for a short pause in typing before filtering.
 var _search_wait := Timer.new()
 
@@ -73,20 +80,18 @@ func _ready() -> void:
 	_scroll.scroll_deadzone = 14
 	layout.add_child(_scroll)
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_list.add_theme_constant_override("separation", 10)
+	_list.mouse_filter = Control.MOUSE_FILTER_PASS
 	_scroll.add_child(_list)
+	_scroll.get_v_scroll_bar().value_changed.connect(_place_rows.unbind(1))
+	_scroll.resized.connect(_place_rows)
 	hide()
 
 
 func open(current: String) -> void:
 	_current = current
 	_search.text = ""
-	if _rows.is_empty():
-		_build_rows()
-	_filter()
-	_mark_current()
 	show()
-	_scroll.scroll_vertical = 0
+	_filter()
 
 
 func close() -> void:
@@ -95,54 +100,69 @@ func close() -> void:
 		closed.emit()
 
 
-## Every row, once (the list never changes while the game runs).
-func _build_rows() -> void:
-	_add_row(CountryCatalog.NONE, "No flag")
-	for row: Dictionary in CountryCatalog.all():
-		_add_row(row["code"], row["name"])
-
-
-func _add_row(code: String, label_text: String) -> void:
-	var button := _row(code, label_text)
-	_rows[code] = button
-	_list.add_child(button)
-
-
-## Shows only the countries matching the search ("No flag" with no search).
+## Finds the countries matching the search ("No flag" with no search).
 func _filter() -> void:
-	var wanted := _search.text.strip_edges().to_lower()
-	for code: String in _rows:
-		var button := _rows[code]
-		if code == CountryCatalog.NONE:
-			button.visible = wanted.is_empty()
-		else:
-			button.visible = wanted.is_empty() or String(button.get_meta("name")).contains(wanted)
+	_found.clear()
+	if _search.text.strip_edges().is_empty():
+		_found.append([CountryCatalog.NONE, "No flag"])
+	for row: Dictionary in CountryCatalog.search(_search.text):
+		_found.append([row["code"], row["name"]])
+	_list.custom_minimum_size.y = maxf(_found.size() * ROW_STEP - (ROW_STEP - ROW_HEIGHT), 0.0)
+	_scroll.scroll_vertical = 0
+	for row: Button in _rows:
+		row.set_meta("at", -1)
+	_place_rows()
 
 
-## The chosen country's row wears a thick gold edge.
-func _mark_current() -> void:
-	for code: String in _rows:
-		var button := _rows[code]
-		for state: String in ["normal", "hover", "focus"]:
-			var box := button.get_theme_stylebox(state) as StyleBoxFlat
-			box.border_color = Palette.GOLD if code == _current else Color(Palette.GOLD, 0.4)
-			box.set_border_width_all(4 if code == _current else 2)
+## Puts a row at every place on screen; a row scrolled away takes the place
+## coming in on the other side.
+func _place_rows() -> void:
+	if not visible:
+		return
+	var count := int(ceilf(_scroll.size.y / ROW_STEP)) + 1
+	while _rows.size() < count:
+		var made := _row()
+		_rows.append(made)
+		_list.add_child(made)
+	var first := maxi(int(_scroll.scroll_vertical / ROW_STEP), 0)
+	for at: int in range(first, first + _rows.size()):
+		var row := _rows[at % _rows.size()]
+		row.visible = at < _found.size()
+		if not row.visible or int(row.get_meta("at")) == at:
+			continue
+		row.set_meta("at", at)
+		_fill_row(row, at)
 
 
-func _row(code: String, label_text: String) -> Button:
+## Row [param row] becomes the country at [param at]; the chosen one wears a
+## thick gold edge.
+func _fill_row(row: Button, at: int) -> void:
+	var code: String = _found[at][0]
+	row.name = "Country_" + (code if code != CountryCatalog.NONE else "none")
+	row.set_meta("code", code)
+	row.offset_top = at * ROW_STEP
+	row.offset_bottom = row.offset_top + ROW_HEIGHT
+	(row.get_meta("badge") as FlagBadge).country = code
+	(row.get_meta("label") as Label).text = _found[at][1]
+	for state: String in ["normal", "hover", "focus"]:
+		var box := row.get_theme_stylebox(state) as StyleBoxFlat
+		box.border_color = Palette.GOLD if code == _current else Color(Palette.GOLD, 0.4)
+		box.set_border_width_all(4 if code == _current else 2)
+
+
+func _row() -> Button:
 	var button := Button.new()
-	button.name = "Country_" + (code if code != CountryCatalog.NONE else "none")
-	button.custom_minimum_size = Vector2(0, 92)
+	button.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	button.set_meta("at", -1)
 	PopupStyle.style_secondary(button)
 	for state: String in ["normal", "hover", "focus"]:
 		# Each row its own box, so marking one doesn't mark them all.
 		button.add_theme_stylebox_override(state, (button.get_theme_stylebox(state) as StyleBoxFlat).duplicate())
-	button.set_meta("name", label_text.to_lower())
 	button.mouse_filter = Control.MOUSE_FILTER_PASS
 	button.button_down.connect(func() -> void: _scroll_at_press = _scroll.scroll_vertical)
 	button.pressed.connect(func() -> void:
 		if absi(_scroll.scroll_vertical - _scroll_at_press) <= 8:
-			chosen.emit(code)
+			chosen.emit(String(button.get_meta("code")))
 			close())
 	var row := HBoxContainer.new()
 	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -154,12 +174,13 @@ func _row(code: String, label_text: String) -> Button:
 	var badge := FlagBadge.new()
 	badge.custom_minimum_size = Vector2(56, 56)
 	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	badge.country = code
+	badge.load_in_background = true
+	button.set_meta("badge", badge)
 	row.add_child(badge)
 	var name_label := Label.new()
 	name_label.theme_type_variation = &"HeadingLabel"
 	name_label.add_theme_font_size_override("font_size", 28)
-	name_label.text = label_text
+	button.set_meta("label", name_label)
 	name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -167,10 +188,12 @@ func _row(code: String, label_text: String) -> Button:
 	return button
 
 
-## The row for [param code] if it is showing.
+## The row showing [param code], if it is on screen.
 func get_row(code: String) -> Button:
-	var button: Button = _rows.get(code)
-	return button if button != null and button.visible else null
+	for row: Button in _rows:
+		if row.visible and String(row.get_meta("code", "-")) == code:
+			return row
+	return null
 
 
 func set_search(text: String) -> void:

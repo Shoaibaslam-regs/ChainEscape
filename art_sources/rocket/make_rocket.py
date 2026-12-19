@@ -15,6 +15,10 @@ LOCKED = dict(
     inlay="#8E80E2", glow="#4A3CA0", spark="#C4B9FF")
 
 
+## The diamond nose's size (1: as first drawn, wider than the body).
+NOSE_SCALE = 0.8
+
+
 def both(shape):
     """A right-side shape and its mirror image."""
     return shape + f'<g transform="translate(260 0) scale(-1 1)">{shape}</g>'
@@ -43,9 +47,10 @@ def rocket(c):
             f'<path d="M99 336 L130 312 L161 336" fill="none" stroke="url(#gold)" stroke-width="9" stroke-linejoin="round"/>'
             f'<path d="M102 366 L130 344 L158 366" fill="none" stroke="url(#gold)" stroke-width="7" stroke-linejoin="round"/>')
     # The reactor window: an amethyst in a gold ring.
-    window = (f'<circle cx="130" cy="230" r="31" fill="{c["ink"]}"/>'
+    up = 168 * (1 - NOSE_SCALE) * 0.5
+    window = (f'<g transform="translate(0 {-up:g})"><circle cx="130" cy="230" r="31" fill="{c["ink"]}"/>'
               f'<circle cx="130" cy="230" r="27" fill="url(#core)" stroke="url(#gold)" stroke-width="9"/>'
-              f'<ellipse cx="121" cy="220" rx="8" ry="5" fill="{c["spark"]}" fill-opacity="0.85"/>')
+              f'<ellipse cx="121" cy="220" rx="8" ry="5" fill="{c["spark"]}" fill-opacity="0.85"/></g>')
     # The black diamond nose: cut facets, light from the upper left.
     nose = (f'<path d="M130 10 L216 140 L166 178 H94 L44 140 Z" fill="{f[3]}" stroke="url(#gold)" stroke-width="15" stroke-linejoin="round"/>'
             f'<path d="M130 14 L50 138 L102 122 Z" fill="{f[1]}"/>'
@@ -56,7 +61,11 @@ def rocket(c):
             f'<path d="M102 122 L130 130 L130 174 H96 Z" fill="{f[5]}"/>'
             f'<path d="M130 130 L158 122 L164 174 H130 Z" fill="{f[3]}"/>'
             f'<path d="M158 122 L210 138 L164 174 Z" fill="{f[1]}" fill-opacity="0.55"/>')
-    collar = (f'<path d="M90 172 H170 L166 194 H94 Z" fill="url(#goldx)" stroke="{c["ink"]}" stroke-width="3" stroke-linejoin="round"/>')
+    # The nose at NOSE_SCALE about its tip (a shorter head, same length).
+    nose = f'<g transform="translate(130 10) scale({NOSE_SCALE}) translate(-130 -10)">{nose}</g>'
+    # The collar sits under the nose's base.
+    lift = 168 * (1 - NOSE_SCALE)
+    collar = (f'<g transform="translate(0 {-lift:g})"><path d="M94 172 H166 L162 194 H98 Z" fill="url(#goldx)" stroke="{c["ink"]}" stroke-width="3" stroke-linejoin="round"/></g>')
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="260" height="416" viewBox="0 0 260 416">'
             f'{defs}<g transform="translate(0 -44)">{fins}{bell}{boosters}{hull}</g>{window}{nose}{collar}</svg>\n')
 

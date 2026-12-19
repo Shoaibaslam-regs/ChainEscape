@@ -7,22 +7,16 @@ extends RefCounted
 ## across the main button, and an entrance where the card springs up and its
 ## contents cascade in.
 
-const CORNER_RADIUS := 44
 const OPEN_SECONDS := 0.45
 const CASCADE_START := 0.1
 const CASCADE_STEP := 0.05
 
 
-## The card's panel: deep surface, no border, no shadow.
-static func card_box(accent: Color) -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = Palette.CARD
-	box.set_corner_radius_all(CORNER_RADIUS)
-	box.content_margin_left = 44
-	box.content_margin_right = 44
+## The card's panel: the premium pop-up card (PremiumCard FRAME: a soft
+## fill and a bold gold edge, no shadow).
+static func card_box(_accent: Color) -> StyleBoxTexture:
+	var box := PremiumCard.box(PremiumCard.Kind.FRAME, 44.0, 44.0)
 	box.content_margin_top = 48
-	box.content_margin_bottom = 44
-	box.anti_aliasing = true
 	return box
 
 
@@ -45,12 +39,10 @@ const PRIMARY_RADIUS := 40
 const SECONDARY_RADIUS := 30
 
 
-## The main button: a gold pill with a darker gold bottom edge.
+## The main button: a flat gold pill.
 static func primary_box(pressed: bool = false) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
 	box.bg_color = Palette.GOLD.darkened(0.08) if pressed else Palette.GOLD
-	box.border_color = Palette.GOLD_DARK
-	box.border_width_bottom = 5
 	box.set_corner_radius_all(PRIMARY_RADIUS)
 	box.content_margin_left = 32
 	box.content_margin_right = 32
@@ -194,3 +186,18 @@ static func stop(rays: CelebrationFx, shine: ShineSweep) -> void:
 		rays.clear()
 	if shine != null:
 		shine.stop()
+
+
+## A button inside [param scroll] that never blocks scrolling: a drag that
+## starts on it still scrolls the list (the touch passes through), and
+## [param on_tap] runs only for a real tap, when the list did not move
+## between press and release.
+static func tap_in_scroll(button: BaseButton, scroll: ScrollContainer, on_tap: Callable) -> void:
+	button.mouse_filter = Control.MOUSE_FILTER_PASS
+	button.button_down.connect(func() -> void:
+		button.set_meta("scroll_at", Vector2i(scroll.scroll_horizontal, scroll.scroll_vertical)))
+	button.pressed.connect(func() -> void:
+		var at: Vector2i = button.get_meta("scroll_at", Vector2i(scroll.scroll_horizontal, scroll.scroll_vertical))
+		button.remove_meta("scroll_at")
+		if absi(scroll.scroll_horizontal - at.x) <= 8 and absi(scroll.scroll_vertical - at.y) <= 8:
+			on_tap.call())

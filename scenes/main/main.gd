@@ -17,14 +17,34 @@ extends Control
 @export var settings_path: String = SettingsStore.DEFAULT_PATH
 @export var achievements_path: String = AchievementTracker.DEFAULT_PATH
 @export var daily_path: String = DailyStore.DEFAULT_PATH
-@export var weekly_path: String = WeeklyStore.DEFAULT_PATH
 @export var hints_path: String = HintStore.DEFAULT_PATH
 @export var profile_path: String = ProfileStore.DEFAULT_PATH
+@export var shop_path: String = ShopStore.DEFAULT_PATH
+@export var leaderboard_path: String = LeaderboardStore.DEFAULT_PATH
 ## Where generated levels are saved after their first build ("" = don't).
 @export var level_cache_dir: String = "user://level_cache"
+## Set by Boot, which has already played the splash: Main sets up without
+## showing anything, and Boot then calls show_home.
+var external_splash: bool = false
 @export var profile_screen_scene: PackedScene
 @export var customize_screen_scene: PackedScene
-@export var weekly_screen_scene: PackedScene
+@export var shop_screen_scene: PackedScene
+@export var leaderboard_screen_scene: PackedScene
+
+## Screens loaded in the background while the splash plays (only the splash
+## is loaded before the first frame, so it appears at once). A screen still
+## loading when it is first needed is waited for then.
+const LAZY_SCENES: Dictionary[String, String] = {
+	"home_screen_scene": "res://scenes/screens/home_screen.tscn",
+	"game_screen_scene": "res://scenes/screens/game_screen.tscn",
+	"settings_panel_scene": "res://scenes/ui/settings_panel.tscn",
+	"daily_screen_scene": "res://scenes/screens/daily_screen.tscn",
+	"achievements_screen_scene": "res://scenes/screens/achievements_screen.tscn",
+	"profile_screen_scene": "res://scenes/screens/profile_screen.tscn",
+	"customize_screen_scene": "res://scenes/screens/customize_screen.tscn",
+	"shop_screen_scene": "res://scenes/screens/shop_screen.tscn",
+	"leaderboard_screen_scene": "res://scenes/screens/leaderboard_screen.tscn",
+}
 ## Pins "today" for tests (e.g. "2026-11-24"); empty means the device date.
 @export var daily_date_override: String = ""
 
@@ -44,14 +64,22 @@ var _settings: SettingsStore
 var _achievements: AchievementTracker
 var _feedback: Feedback
 var _daily: DailyStore
-var _weekly: WeeklyStore
+## The Daily boards, built once.
+var _challenges := ChallengeCache.new()
 var _hints: HintStore
 var _profile: ProfileStore
 var _ads: RewardedAds
+var _shop: ShopStore
+var _ranking: LeaderboardStore
+## DEMO players for now; the online ranking takes its place later.
+var _ranking_source: LeaderboardSource = DemoLeaderboard.new()
 
 
 func _ready() -> void:
 	theme = GameTheme.get_theme()
+	add_child(FramePacer.new())
+	# The splash plays at full speed.
+	FramePacer.wake(8.0)
 	# Paint the board's stamps (dots, chain links, badges) before any level.
 	Stamp.warm_up()
 	_progress = ProgressStore.new(save_path)
@@ -60,6 +88,8 @@ func _ready() -> void:
 	_settings.load_settings()
 	_apply_light_mode()
 	AnimatedFrame.animate = not _settings.reduced_motion
+	GiftBadge.store = _progress
+	GiftBadge.calm = _settings.reduced_motion
 	# Scenes are saved in dark colours: each node that appears is recoloured
 	# for light mode.
 	get_tree().node_added.connect(_on_node_added)
@@ -67,14 +97,23 @@ func _ready() -> void:
 	_achievements.load_achievements()
 	# Points earned before the points achievements existed count too.
 	_achievements.sync_points(_progress.get_points())
-	_weekly = WeeklyStore.new(weekly_path)
-	_weekly.load_results()
+	_achievements.sync_highest_level(_progress.get_highest_completed_level())
 	_hints = HintStore.new(hints_path)
 	_hints.load_hints()
 	_profile = ProfileStore.new(profile_path)
 	_profile.load_profile()
+	_profile.changed.connect(_note_premium)
 	_daily = DailyStore.new(daily_path)
 	_daily.load_results()
+	_shop = ShopStore.new(shop_path)
+	_shop.load_shop()
+	_shop.daily = _daily
+	ShopStore.current = _shop
+	_shop.changed.connect(_note_premium)
+	_note_premium()
+	_ranking = LeaderboardStore.new(leaderboard_path)
+	_ranking.load_board()
+	_note_ranking()
 	_feedback = Feedback.new()
 	add_child(_feedback)
 	_ads = RewardedAds.new()
@@ -90,6 +129,9 @@ func _ready() -> void:
 	# Start preparing the next level now, so it is ready by the time the
 	# splash ends and Play is pressed.
 	_levels.prefetch(_progress.get_next_level_number())
+	_load_screens_in_background()
+	if external_splash:
+		return
 	if splash_screen_scene != null:
 		show_splash()
 	else:
@@ -105,39 +147,54 @@ func show_splash() -> void:
 
 
 func show_home() -> void:
-	var screen := _show_screen(home_screen_scene) as HomeScreen
+	var screen := _show_screen(_scene("home_screen_scene")) as HomeScreen
 	if screen == null:
 		return
 	_music.apply_settings(_settings)
+	_note_ranking()
 	var next_level := _progress.get_next_level_number()
 	_levels.prefetch(next_level)
+	# PLAY says what's coming ("LEVEL 121  ·  VAULT IN 16"), as in the design.
 	screen.set_next_level(next_level, _levels.upcoming_label(next_level))
+	var cleared := _progress.get_vaults_cleared()
+	var next_vault := VaultTrack.vault_level(cleared + 1)
+	var last_vault := VaultTrack.vault_level(cleared) if cleared > 0 else 0
+	screen.set_vault(next_vault - next_level, _progress.get_chests_to_open())
+	screen.set_vault_progress(next_level - 1 - last_vault, next_vault - last_vault, _progress.get_chests_opened())
+	screen.vault_requested.connect(open_vault)
 	screen.set_stars(_progress.total_stars())
 	screen.set_reduced_motion(_settings.reduced_motion)
+	_count_home_gifts()
 	screen.set_points(_progress.get_points())
+	var today := get_today()
+	screen.set_daily_week(_daily.week(today), _daily.is_solved(today))
+	screen.set_daily_streak(_daily.current_streak(today))
 	screen.set_daily_status(_daily_status())
-	var week := WeeklyChallenge.week_key(get_today())
-	screen.set_weekly_progress(_weekly.solved_count(week), WeeklyChallenge.PUZZLES)
-	screen.weekly_requested.connect(show_weekly)
 	screen.set_rewards(_achievements)
 	screen.set_profile(_profile.player_name)
-	screen.set_frame(FrameCatalog.resolve(_profile.frame_id, _achievements, _progress.get_highest_completed_level()))
+	screen.set_frame(FrameCatalog.resolve(_profile.frame_id, _achievements, _progress.get_highest_completed_level(), _wearable_vault_prizes()))
 	screen.set_avatar(AvatarCatalog.resolve(_profile.avatar_id, _progress.get_highest_completed_level()))
 	screen.set_country(_profile.country)
 	screen.profile_requested.connect(show_profile)
+	screen.customize_requested.connect(show_customize)
 	screen.play_requested.connect(show_game)
 	screen.settings_requested.connect(open_settings)
 	screen.daily_requested.connect(show_daily)
+	screen.shop_requested.connect(show_shop)
+	screen.leaderboard_requested.connect(show_leaderboard)
+	screen.set_leaderboard_rank(_week_rank())
+	screen.set_shop_gift(func() -> bool: return _shop.gift_ready(get_today()))
 
 
 func _exit_tree() -> void:
 	# Background level generation must finish before the app closes.
 	if _levels != null:
 		_levels.finish_prefetch()
+	_challenges.finish()
 
 
 func show_achievements() -> void:
-	var screen := _show_screen(achievements_screen_scene) as AchievementsScreen
+	var screen := _show_screen(_scene("achievements_screen_scene")) as AchievementsScreen
 	if screen == null:
 		return
 	screen.setup(_achievements, AvatarCatalog.resolve(_profile.avatar_id, _progress.get_highest_completed_level()))
@@ -146,21 +203,21 @@ func show_achievements() -> void:
 
 ## Name, rank, Achievements and social login.
 func show_profile() -> void:
-	var screen := _show_screen(profile_screen_scene) as ProfileScreen
+	var screen := _show_screen(_scene("profile_screen_scene")) as ProfileScreen
 	if screen == null:
 		return
-	screen.setup(_profile, _progress.get_points(), _achievements, _progress.total_stars())
+	screen.setup(_profile, _progress.get_points(), _achievements, _progress.total_stars(), _progress.get_highest_completed_level(), _wearable_vault_prizes())
 	screen.back_requested.connect(show_home)
 	screen.achievements_requested.connect(show_achievements)
 	screen.customize_requested.connect(show_customize)
 
 
-## Profile → CUSTOMIZE: avatars and frames, with a live preview.
+## Profile → CUSTOMIZE: avatars, frames and name plates, with a live preview.
 func show_customize() -> void:
-	var screen := _show_screen(customize_screen_scene) as CustomizeScreen
+	var screen := _show_screen(_scene("customize_screen_scene")) as CustomizeScreen
 	if screen == null:
 		return
-	screen.setup(_profile, _achievements, _progress.get_highest_completed_level())
+	screen.setup(_profile, _achievements, _progress.get_highest_completed_level(), _wearable_vault_prizes())
 	screen.back_requested.connect(show_profile)
 
 
@@ -169,48 +226,166 @@ func get_profile() -> ProfileStore:
 
 
 func show_daily() -> void:
-	var screen := _show_screen(daily_screen_scene) as DailyScreen
+	var screen := _show_screen(_scene("daily_screen_scene")) as DailyScreen
 	if screen == null:
 		return
 	var today := get_today()
-	screen.setup(today, _daily, DailyChallenge.level_for(today), get_arrow_theme())
+	_challenges.known_twists = _progress.get_known_twists()
+	screen.set_feedback(_feedback, _settings.reduced_motion)
+	screen.setup(today, _daily, _challenges.daily(today), get_arrow_theme(), _hints)
 	screen.back_requested.connect(show_home)
 	screen.play_requested.connect(show_daily_game)
+	screen.crown_requested.connect(show_crown_from_daily)
+	screen.crown_equip_requested.connect(func() -> void: _equip_shop_item(ShopStore.SOVEREIGN_CROWN))
 
 
-func show_weekly() -> void:
-	var screen := _show_screen(weekly_screen_scene) as WeeklyScreen
+## The Daily's crown card: the Shop's Sovereign Crown page (locked with
+## PREVIEW, or owned); back returns to the Daily.
+func show_crown_from_daily() -> void:
+	show_shop()
+	var screen := _current_screen as ShopScreen if _current_screen is ShopScreen else null
 	if screen == null:
 		return
-	screen.setup(get_today(), _weekly)
+	screen.back_requested.disconnect(show_home)
+	screen.back_requested.connect(show_daily)
+	screen.open_crown_locked(true)
+
+
+## Home → the Shop bag.
+func show_shop() -> void:
+	var screen := _show_screen(_scene("shop_screen_scene")) as ShopScreen
+	if screen == null:
+		return
+	screen.setup(_shop, _hints, _daily, get_today(), _profile.player_name, _settings.reduced_motion, AvatarCatalog.resolve(_profile.avatar_id, _progress.get_highest_completed_level()))
+	screen.set_worn(get_arrow_theme(), get_chain_skin(), _feedback)
+	screen.equip_requested.connect(func(item: String) -> void:
+		_equip_shop_item(item)
+		screen.set_worn(get_arrow_theme(), get_chain_skin()))
 	screen.back_requested.connect(show_home)
-	screen.puzzle_requested.connect(show_weekly_game)
 
 
-func show_weekly_game(index: int) -> void:
-	var screen := _show_screen(game_screen_scene) as GameScreen
+## Home → the leaderboard.
+func show_leaderboard() -> void:
+	_note_ranking()
+	var screen := _show_screen(_scene("leaderboard_screen_scene")) as LeaderboardScreen
 	if screen == null:
 		return
-	screen.home_requested.connect(show_home)
-	screen.settings_requested.connect(open_settings)
-	screen.challenge_finished.connect(show_weekly)
-	screen.setup(_levels, _progress, _achievements, _feedback, _settings.reduced_motion, _ads)
-	screen.set_arrow_theme(get_arrow_theme())
-	var week := WeeklyChallenge.week_key(get_today())
-	screen.play_challenge(WeeklyMode.new(week, index, _weekly), WeeklyChallenge.level_for(week, index))
+	screen.back_requested.connect(show_home)
+	screen.play_requested.connect(show_game)
+	screen.shop_requested.connect(_show_shop_from_leaderboard)
+	screen.setup(_ranking, _ranking_source, _profile, _ranked_player, _feedback, _settings.reduced_motion)
+
+
+## "See in Shop" on a player's card; back returns to the leaderboard.
+func _show_shop_from_leaderboard(item: String) -> void:
+	show_shop()
+	var screen := _current_screen as ShopScreen
+	if screen == null:
+		return
+	screen.back_requested.disconnect(show_home)
+	screen.back_requested.connect(show_leaderboard)
+	if item == ShopStore.SOVEREIGN_CROWN:
+		screen.open_crown_locked(true)
+
+
+## The player as the leaderboard shows them, with their points for
+## [param period].
+func _ranked_player(period: String) -> Dictionary:
+	var level := _progress.get_highest_completed_level()
+	var points := _progress.get_points()
+	if period == LeaderboardSource.WEEK:
+		points = _ranking.week_points()
+	elif period == LeaderboardSource.LAST_WEEK:
+		points = int(_ranking.get_results().get("points", 0))
+	var found := _progress.get_vault_prizes()
+	return {
+		"id": "me",
+		"me": true,
+		"name": _profile.player_name if not _profile.player_name.is_empty() else "Player",
+		"country": _profile.country,
+		"avatar": AvatarCatalog.resolve(_profile.avatar_id, level),
+		"frame": FrameCatalog.resolve(_profile.frame_id, _achievements, level, _wearable_vault_prizes()),
+		"plate": _profile.plate_id if NamePlate.is_unlocked(_profile.plate_id, _wearable_vault_prizes()) else "",
+		"points": points,
+		"all_points": _progress.get_points(),
+		"level": level,
+		"streak": _daily.current_streak(get_today()),
+		"prizes": VaultTrack.collection().filter(func(entry: Dictionary) -> bool: return found.has(entry["id"])).size(),
+		"prizes_total": VaultTrack.collection().size(),
+	}
+
+
+func _note_ranking() -> void:
+	_ranking.note_points(_progress.get_points(), LeaderboardWeek.now())
+
+
+## This week's place in the world for Home's badge (0: not joined, or no
+## points yet).
+func _week_rank() -> int:
+	var demo := _ranking_source as DemoLeaderboard
+	if not _ranking.joined or demo == null:
+		return _ranking.last_seen(LeaderboardSource.key(LeaderboardSource.GLOBAL, LeaderboardSource.WEEK))
+	var points := _ranking.week_points()
+	return DemoLeaderboard.rank_for(LeaderboardSource.key(LeaderboardSource.GLOBAL, LeaderboardSource.WEEK), points) if points > 0 else 0
+
+
+## TEST: each page of the leaderboard, on a saved file of its own.
+func show_test_leaderboard(kind: String) -> void:
+	var screen := _show_screen(_scene("leaderboard_screen_scene")) as LeaderboardScreen
+	var store := LeaderboardStore.new("user://leaderboard_test.cfg")
+	var source := DemoLeaderboard.new()
+	source.offline = kind == "ranking_offline"
+	var points := maxi(_progress.get_points(), 365)
+	var now := LeaderboardWeek.now()
+	if kind != "ranking_join":
+		store.join()
+	store.note_points(points, now - LeaderboardWeek.SECONDS if kind == "ranking_results" else now)
+	store.note_points(points, now)
+	screen.back_requested.connect(show_home)
+	screen.play_requested.connect(show_game)
+	screen.shop_requested.connect(_show_shop_from_leaderboard)
+	screen.setup(store, source, _profile, func(period: String) -> Dictionary:
+		var me := _ranked_player(period)
+		me["points"] = points
+		return me, _feedback, _settings.reduced_motion)
+
+
+func get_ranking() -> LeaderboardStore:
+	return _ranking
+
+
+func get_ranking_source() -> LeaderboardSource:
+	return _ranking_source
+
+
+## Wears a Shop item the player owns: the crown or the name plate on the
+## profile, an arrow theme or a chain skin on the board.
+func _equip_shop_item(item: String) -> void:
+	if not _shop.holds(item):
+		return
+	var theme := ArrowTheme.of_shop_item(item)
+	if not theme.is_empty():
+		_choose_arrow_theme(String(theme["id"]))
+	elif not ChainSkin.of_shop_item(item).is_empty():
+		_profile.set_chain_skin(ChainSkin.of_shop_item(item))
+		_apply_arrow_theme()
+	elif item == ShopStore.SOVEREIGN_CROWN:
+		_profile.set_frame(FrameCatalog.SOVEREIGN)
+	elif item == ShopStore.ROYAL_PLATE:
+		_profile.set_plate(ShopStore.ROYAL_PLATE)
+
+
+func get_shop() -> ShopStore:
+	return _shop
 
 
 func get_hints() -> HintStore:
 	return _hints
 
 
-func get_weekly() -> WeeklyStore:
-	return _weekly
-
-
 ## Second line of the Daily card.
 func show_daily_game() -> void:
-	var screen := _show_screen(game_screen_scene) as GameScreen
+	var screen := _show_screen(_scene("game_screen_scene")) as GameScreen
 	if screen == null:
 		return
 	screen.home_requested.connect(show_home)
@@ -219,7 +394,8 @@ func show_daily_game() -> void:
 	screen.setup(_levels, _progress, _achievements, _feedback, _settings.reduced_motion, _ads)
 	screen.set_arrow_theme(get_arrow_theme())
 	var today := get_today()
-	screen.play_daily(today, DailyChallenge.level_for(today), _daily)
+	_challenges.known_twists = _progress.get_known_twists()
+	screen.play_daily(today, _challenges.daily(today), _daily)
 
 
 func get_today() -> String:
@@ -240,36 +416,202 @@ func _daily_status() -> String:
 
 ## Opens gameplay at the level after the highest one completed.
 func show_game() -> void:
-	var screen := _show_screen(game_screen_scene) as GameScreen
+	var screen := _show_screen(_scene("game_screen_scene")) as GameScreen
 	if screen == null:
 		return
 	screen.home_requested.connect(show_home)
 	screen.settings_requested.connect(open_settings)
 	screen.arrow_theme_chosen.connect(_choose_arrow_theme)
+	screen.vault_requested.connect(open_vault)
 	screen.setup(_levels, _progress, _achievements, _feedback, _settings.reduced_motion, _ads)
 	screen.set_arrow_theme(get_arrow_theme())
 	screen.set_hint_store(_hints)
 	screen.play_level(_progress.get_next_level_number())
 
 
+## The Vault: the next Vault challenge and the chest track.
+var _vault_sheet: VaultSheet
+
+
+func open_vault() -> void:
+	if _vault_sheet == null:
+		_vault_sheet = VaultSheet.new()
+		_overlay_container.add_child(_vault_sheet)
+		_vault_sheet.open_requested.connect(_open_vault_chest)
+		_vault_sheet.closed.connect(_on_vault_closed)
+		_vault_sheet.rewards_requested.connect(open_rewards)
+	_overlay_container.move_child(_vault_sheet, -1)
+	if _feedback != null:
+		_feedback.play(Feedback.Sound.BUTTON)
+	_vault_sheet.open(_progress.get_highest_completed_level(), _progress.get_vault_prizes(), _progress.get_chests_to_open())
+
+
+## The Rewards screen (over the Vault): every prize to browse and preview;
+## [param focus_id] opens straight on one. Its OPEN CHEST goes back to the
+## Vault underneath.
+var _rewards: RewardsScreen
+
+
+func open_rewards(focus_id: String = "") -> void:
+	if _rewards == null:
+		_rewards = RewardsScreen.new()
+		_overlay_container.add_child(_rewards)
+		_rewards.visibility_changed.connect(_rest_covered_screen)
+		_rewards.closed.connect(func() -> void:
+			if is_vault_open():
+				_vault_sheet.open(_progress.get_highest_completed_level(), _progress.get_vault_prizes(), _progress.get_chests_to_open(), false))
+	_overlay_container.move_child(_rewards, -1)
+	if _feedback != null:
+		_feedback.play(Feedback.Sound.BUTTON)
+	_rewards.open(_progress.get_vault_prizes(), _profile, _progress.get_chests_to_open(), focus_id)
+
+
+func get_rewards_screen() -> RewardsScreen:
+	return _rewards
+
+
+## The Vault's OPEN CHEST: the prize is drawn and saved at once, then the
+## chest opens over the Vault and reveals it.
+func _open_vault_chest() -> void:
+	var prize := _progress.open_vault_chest()
+	if prize.is_empty():
+		return
+	if prize["kind"] == VaultTrack.KIND_HINTS:
+		_hints.add_hints(int(prize["hints"]))
+	_testing_chest = false
+	_show_chest_opening(prize)
+
+
+## TEST (debug builds): plays the chest opening for [param id] without
+## saving anything; COLLECT returns to Settings.
+var _testing_chest := false
+
+
+func _show_test_chest(id: String) -> void:
+	_testing_chest = true
+	_show_chest_opening(VaultTrack.prize(id))
+
+
+func _show_chest_opening(prize: Dictionary) -> void:
+	if _vault_opening == null:
+		_vault_opening = VaultChestPanel.new()
+		_overlay_container.add_child(_vault_opening)
+		_vault_opening.set_feedback(_feedback)
+		_vault_opening.collected.connect(func() -> void:
+			if not _testing_chest:
+				_vault_sheet.open(_progress.get_highest_completed_level(), _progress.get_vault_prizes(), _progress.get_chests_to_open(), false))
+	_overlay_container.move_child(_vault_opening, -1)
+	_vault_opening.reveal(prize, _settings.reduced_motion)
+
+
+## The Vault prizes the player can wear: all of them in a TEST build.
+func _wearable_vault_prizes() -> PackedStringArray:
+	if not VaultTrack.unlock_all:
+		return _progress.get_vault_prizes()
+	var all := PackedStringArray()
+	for entry: Dictionary in VaultTrack.PRIZES:
+		all.append(String(entry["id"]))
+	return all
+
+
+## Home shows the new points, title and chest count.
+## Home's gifts: new prizes down the Profile path, and in Settings.
+func _count_home_gifts() -> void:
+	var home := _current_screen as HomeScreen
+	if home != null:
+		home.set_new_prizes(_progress.new_prize_count(ProgressStore.NEW_ON_PROFILE), _progress.new_prize_count(ProgressStore.NEW_IN_SETTINGS))
+
+
+func _on_vault_closed() -> void:
+	if _current_screen is HomeScreen:
+		show_home()
+
+
+func get_vault_opening() -> VaultChestPanel:
+	return _vault_opening
+
+
+var _vault_opening: VaultChestPanel
+
+
+func is_vault_open() -> bool:
+	return _vault_sheet != null and _vault_sheet.visible
+
+
+func get_vault_sheet() -> VaultSheet:
+	return _vault_sheet
+
+
 func open_settings() -> void:
 	if _settings_panel == null:
-		_settings_panel = settings_panel_scene.instantiate() as SettingsPanel
+		_settings_panel = _scene("settings_panel_scene").instantiate() as SettingsPanel
 		_overlay_container.add_child(_settings_panel)
 		_settings_panel.set_feedback(_feedback)
 		_settings_panel.settings_changed.connect(_feedback.apply_settings.bind(_settings))
 		_settings_panel.settings_changed.connect(_music.apply_settings.bind(_settings))
 		_settings_panel.settings_changed.connect(_apply_arrow_theme)
 		_settings_panel.settings_changed.connect(_apply_light_mode)
-		_settings_panel.settings_changed.connect(func() -> void: AnimatedFrame.animate = not _settings.reduced_motion)
+		_settings_panel.settings_changed.connect(func() -> void:
+			AnimatedFrame.animate = not _settings.reduced_motion
+			GiftBadge.calm = _settings.reduced_motion)
+		_settings_panel.closed.connect(_count_home_gifts)
+		_settings_panel.visibility_changed.connect(_rest_covered_screen)
+		_settings_panel.covered.connect(_rest_covered_screen)
 		_settings_panel.reset_confirmed.connect(_on_reset_confirmed)
 		_settings_panel.test_skin_popup_requested.connect(_show_test_skin_popup)
-	_settings_panel.open(_settings, _progress.get_points())
+		_settings_panel.test_chest_requested.connect(_show_test_chest)
+		_settings_panel.test_screen_requested.connect(show_test_screen)
+	_settings_panel.open(_settings, _progress.get_points(), _profile, _wearable_vault_prizes())
 
 
 ## The chosen theme if unlocked, otherwise Gold.
+## The chosen theme, wearing the player's Vault exit trail and chain skin if
+## they chose them.
 func get_arrow_theme() -> Dictionary:
-	return ArrowTheme.resolve(_settings.arrow_theme, _progress.get_points())
+	var theme := ArrowTheme.resolve(_settings.arrow_theme, _progress.get_points())
+	var trail := get_exit_trail()
+	if not trail.is_empty():
+		theme = theme.duplicate()
+		theme["exit_trail"] = trail
+	theme = ChainSkin.dress(theme, get_chain_skin())
+	_profile.premium_worn = ChainSkin.is_premium(ArrowTheme.chain_of(theme))
+	var lock_break := get_lock_break()
+	if not lock_break.is_empty():
+		theme = theme.duplicate()
+		theme["lock_break"] = lock_break
+	return theme
+
+
+## Keeps the profile told whether the worn chains are premium (they remember
+## their own lock break choice).
+func _note_premium() -> void:
+	if _progress != null and _settings != null:
+		get_arrow_theme()
+
+
+## The Vault lock break effect the player wears ("" = the usual opening, or
+## a premium chain skin's own break).
+func get_lock_break() -> String:
+	if _profile == null or _profile.lock_choice().is_empty():
+		return ""
+	return _profile.lock_choice() if _progress.owns_vault_prize(_profile.lock_choice()) else ""
+
+
+## The Vault or Shop chain & lock skin the player wears ("" = the theme's own, or
+## not opened yet).
+func get_chain_skin() -> String:
+	if _profile == null or _profile.chain_skin_id.is_empty():
+		return ""
+	var id := _profile.chain_skin_id
+	var owned := ChainSkin.is_bought(id) if ChainSkin.is_shop(id) else _progress.owns_vault_prize(id)
+	return id if owned else ""
+
+
+## The Vault trail the player wears ("" = the theme's own, or not opened yet).
+func get_exit_trail() -> String:
+	if _profile == null or _profile.trail_id.is_empty():
+		return ""
+	return _profile.trail_id if _progress.owns_vault_prize(_profile.trail_id) else ""
 
 
 ## TEST (debug builds only): the "New arrow skin" pop-up over Settings.
@@ -281,10 +623,11 @@ func _show_test_skin_popup(theme_id: String) -> void:
 		_test_skin_panel = SkinUnlockPanel.new()
 		_overlay_container.add_child(_test_skin_panel)
 		_test_skin_panel.set_feedback(_feedback)
+		_test_skin_panel.reduced_motion = _settings.reduced_motion
 		_test_skin_panel.use_requested.connect(func(id: String) -> void:
 			_test_skin_panel.close()
 			_choose_arrow_theme(id)
-			_settings_panel.open(_settings, _progress.get_points()))
+			_settings_panel.open(_settings, _progress.get_points(), _profile, _wearable_vault_prizes()))
 		_test_skin_panel.later_requested.connect(_test_skin_panel.close)
 	_overlay_container.move_child(_test_skin_panel, -1)
 	_test_skin_panel.open(ArrowTheme.find(theme_id))
@@ -292,6 +635,46 @@ func _show_test_skin_popup(theme_id: String) -> void:
 
 func get_test_skin_panel() -> SkinUnlockPanel:
 	return _test_skin_panel
+
+
+## TEMPORARY (debug builds only): the Test screen, opened from Settings.
+## Remove with scenes/ui/test_screen.gd when testing is done.
+var _test_screen: TestScreen
+
+
+func show_test_screen() -> void:
+	if is_settings_open():
+		_settings_panel.close()
+	if _test_screen == null:
+		_test_screen = TestScreen.new()
+		_test_screen.setup(self)
+		_overlay_container.add_child(_test_screen)
+	_test_screen.open()
+
+
+func get_test_screen() -> TestScreen:
+	return _test_screen
+
+
+## A sandbox level for the Test screen: plays like any level but saves
+## nothing (GameScreen.test_mode); Home goes back to the Test screen.
+func show_test_level(number: int) -> GameScreen:
+	if is_settings_open():
+		_settings_panel.close()
+	var screen := _show_screen(_scene("game_screen_scene")) as GameScreen
+	if screen == null:
+		return null
+	screen.test_mode = true
+	screen.home_requested.connect(func() -> void:
+		show_home()
+		show_test_screen())
+	screen.settings_requested.connect(open_settings)
+	screen.arrow_theme_chosen.connect(_choose_arrow_theme)
+	screen.setup(_levels, _progress, _achievements, _feedback, _settings.reduced_motion, _ads)
+	screen.set_arrow_theme(get_arrow_theme())
+	screen.set_hint_store(_hints)
+	screen.play_level(number)
+	return screen
 
 
 ## Switches the whole game between light and dark mode when the setting
@@ -315,6 +698,7 @@ func _on_node_added(node: Node) -> void:
 func _choose_arrow_theme(theme_id: String) -> void:
 	_settings.arrow_theme = theme_id
 	_settings.save_settings()
+	_note_premium()
 	_apply_arrow_theme()
 
 
@@ -324,6 +708,16 @@ func _apply_arrow_theme() -> void:
 		game.set_arrow_theme(get_arrow_theme())
 
 
+## Settings and Rewards cover the whole screen: what is under them is not
+## drawn meanwhile.
+func _rest_covered_screen() -> void:
+	var rewards := _rewards != null and _rewards.visible
+	_screen_container.visible = not rewards and not (_settings_panel != null and _settings_panel.is_covering())
+	if _vault_sheet != null:
+		# (Still open, as is_vault_open says; only not drawn.)
+		_vault_sheet.visibility_layer = 0 if rewards else 1
+
+
 func is_settings_open() -> bool:
 	return _settings_panel != null and _settings_panel.visible
 
@@ -331,8 +725,20 @@ func is_settings_open() -> bool:
 ## Android back: closes Settings, otherwise lets the current screen handle
 ## it; if nothing does (Home), the app exits.
 func handle_back() -> void:
+	if _rewards != null and _rewards.visible:
+		_rewards.handle_back()
+		return
+	if is_vault_open():
+		_vault_sheet.close()
+		return
 	if _test_skin_panel != null and _test_skin_panel.visible:
 		_test_skin_panel.close()
+		return
+	if _vault_opening != null and _vault_opening.visible and _testing_chest:
+		_vault_opening.close()
+		return
+	if _test_screen != null and _test_screen.visible:
+		_test_screen.close()
 		return
 	if is_settings_open():
 		if not _settings_panel.handle_back():
@@ -392,8 +798,8 @@ func _on_reset_confirmed() -> void:
 	_progress.reset()
 	_achievements.reset()
 	_daily.reset()
-	_weekly.reset()
 	_hints.reset()
+	_ranking.reset()
 	_settings_panel.close()
 	show_home()
 
@@ -407,10 +813,33 @@ func _show_screen(screen_scene: PackedScene, fade_in: bool = true) -> Node:
 		if _current_screen.has_method("dismiss"):
 			_current_screen.dismiss()
 		_current_screen.queue_free()
+	FramePacer.wake(3.0)
 	_current_screen = screen_scene.instantiate()
+	if _current_screen is GameScreen:
+		# A level needs none of the crown's or the chest's pictures.
+		SovereignFrame.free_sheets()
 	_screen_container.add_child(_current_screen)
 	var canvas_item := _current_screen as CanvasItem
 	if fade_in and canvas_item != null:
 		canvas_item.modulate.a = 0.0
 		canvas_item.create_tween().tween_property(canvas_item, "modulate:a", 1.0, SCREEN_FADE_SECONDS)
 	return _current_screen
+
+
+func _load_screens_in_background() -> void:
+	for property: String in LAZY_SCENES:
+		if get(property) == null:
+			ResourceLoader.load_threaded_request(LAZY_SCENES[property], "PackedScene")
+
+
+## The scene in [param property], finishing its background load if needed.
+func _scene(property: String) -> PackedScene:
+	var scene := get(property) as PackedScene
+	if scene == null and LAZY_SCENES.has(property):
+		var path := LAZY_SCENES[property]
+		if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+			scene = load(path) as PackedScene
+		else:
+			scene = ResourceLoader.load_threaded_get(path) as PackedScene
+		set(property, scene)
+	return scene

@@ -32,11 +32,17 @@ static func name_of(code: String) -> String:
 	return ""
 
 
-static func flag(code: String) -> Texture2D:
+## The flag's picture, "" when there is none.
+static func flag_path(code: String) -> String:
 	if code == NONE:
-		return null
+		return ""
 	var path := "res://assets/flags/%s.png" % code
-	return load(path) if ResourceLoader.exists(path) else null
+	return path if ResourceLoader.exists(path) else ""
+
+
+static func flag(code: String) -> Texture2D:
+	var path := flag_path(code)
+	return load(path) if not path.is_empty() else null
 
 
 ## Countries whose name contains [param text] (any case); all for "".

@@ -4,7 +4,7 @@ extends Button
 ## black, snowflake), or for Gold, the default, a polished gold arrow. The one
 ## last tapped stands on a gold-edged tile, locked or not; the theme in use has
 ## a gold tick, and a locked one is dimmed with a small padlock.
-## Its name is below, or the points that unlock it.
+## Its name is below, or what unlocks it (points, or "In the Shop").
 
 const CAPTION_SIZE := 21
 const CAPTION_HEIGHT := 38.0
@@ -19,6 +19,8 @@ const ARROW: Array[Vector2] = [
 var theme_id: String = ""
 var caption: String = ""
 var points: int = 0
+## Bought in the Shop, never earned with points.
+var in_shop: bool = false
 var colors: PackedColorArray = PackedColorArray()
 ## The gem picture; null draws the gold arrow.
 var icon_texture: Texture2D
@@ -26,6 +28,8 @@ var is_locked: bool = false:
 	set(value):
 		is_locked = value
 		queue_redraw()
+## Only the picture, filling the swatch: no name, marks or tile (Arrow style).
+var art_only: bool = false
 ## The gem last tapped.
 var is_focused: bool = false:
 	set(value):
@@ -67,9 +71,12 @@ func _init() -> void:
 
 
 func _draw() -> void:
-	var room := Vector2(size.x, size.y - CAPTION_HEIGHT)
+	var room := Vector2(size.x, size.y - (0.0 if art_only else CAPTION_HEIGHT))
 	var center := room * 0.5
-	var radius := minf(minf(room.x, room.y) * 0.42, 70.0)
+	var radius := minf(minf(room.x, room.y) * 0.42, 140.0 if art_only else 70.0)
+	if art_only:
+		_draw_picture(center, radius, Color.WHITE)
+		return
 	if is_focused:
 		var tile := StyleBoxFlat.new()
 		tile.bg_color = Color(Palette.GOLD, 0.16)
@@ -78,22 +85,34 @@ func _draw() -> void:
 		tile.set_corner_radius_all(22)
 		draw_style_box(tile, Rect2(Vector2(2, 0), size - Vector2(4, 0)))
 	var font := GameTheme.font(800 if is_focused else 600)
-	var text := "%s points" % SkinUnlockPanel._thousands(points) if is_locked else caption
+	var text := caption
+	if is_locked:
+		text = "In the Shop" if in_shop else "%s points" % SkinUnlockPanel._thousands(points)
 	var color := Palette.for_mode(Palette.GOLD) if is_focused else Palette.TEXT_SECONDARY
-	draw_string(font, Vector2(0, size.y - 13.0), text, HORIZONTAL_ALIGNMENT_CENTER, size.x, CAPTION_SIZE, color)
+	# Long captions shrink to stay on the swatch.
+	var wide := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, CAPTION_SIZE).x
+	var caption_size := mini(CAPTION_SIZE, floori(CAPTION_SIZE * (size.x - 8.0) / maxf(wide, 1.0)))
+	draw_string(font, Vector2(0, size.y - 13.0), text, HORIZONTAL_ALIGNMENT_CENTER, size.x, caption_size, color)
 	var badge := center + Vector2(radius * 0.8, radius * 0.66)
 	var tint := Color(1, 1, 1, 0.6) if is_locked else Color.WHITE
-	if icon_texture != null:
-		var side := radius * 1.9 * _gem_scale
-		draw_texture_rect(icon_texture, Rect2(center - Vector2.ONE * side * 0.5, Vector2.ONE * side), false, tint)
-	else:
-		_draw_gold_arrow(center, radius * 0.95 * _gem_scale, tint.a)
+	_draw_picture(center, radius, tint)
 	if is_locked:
 		_draw_padlock(badge, minf(radius / 20.0, 1.9))
 	elif is_selected:
 		Stamp.draw_disc(self, badge, 17.0, Palette.GOLD_DARK)
 		Stamp.draw_disc(self, badge, 15.0, Palette.GOLD)
 		draw_texture_rect(CHECK, Rect2(badge - Vector2.ONE * 10.0, Vector2.ONE * 20.0), false)
+
+
+func _draw_picture(center: Vector2, radius: float, tint: Color) -> void:
+	if icon_texture != null:
+		var side := radius * 1.9 * _gem_scale
+		# Whole, in its own proportions (the Shop's arrows are tall).
+		var art := icon_texture.get_size()
+		var box := art * (side / maxf(art.x, art.y))
+		draw_texture_rect(icon_texture, Rect2(center - box * 0.5, box), false, tint)
+	else:
+		_draw_gold_arrow(center, radius * 0.95 * _gem_scale, tint.a)
 
 
 ## Gold: a polished gold arrow lit from the top, with a dark rim and a shine.

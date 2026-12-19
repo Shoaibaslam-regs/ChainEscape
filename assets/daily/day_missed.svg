@@ -1,0 +1,7 @@
+<svg width="42" height="56" viewBox="0 0 42 56" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Flame">
+<path id="Smoke" opacity="0.8" d="M22 14C17 10 25 6 20 1" stroke-width="2" stroke-linecap="round" stroke="#CFC6B6"/>
+<path id="Faded Flame (light)" d="M21 2C27 13 38 20 38 36C38 47 30 54 21 54C12 54 4 47 4 36C4 28 9 22 13 18C14 25 16 28 19 29C17 19 18 10 21 2Z" fill="#F6EEDF" stroke-width="1.5" stroke="#E4D8C2"/>
+<path id="Faded Core" d="M21 34C24 39 28 41 28 46C28 50 25 53 21 53C17 53 14 50 14 46C14 42 18 39 21 34Z" fill="#FBF6EC"/>
+</g>
+</svg>

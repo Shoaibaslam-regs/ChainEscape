@@ -1,0 +1,24 @@
+<svg width="120" height="120" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Icon/Remove Ads">
+<path id="Halo" d="M60 120C93.1371 120 120 93.1371 120 60C120 26.8629 93.1371 0 60 0C26.8629 0 0 26.8629 0 60C0 93.1371 26.8629 120 60 120Z" fill="url(#paint0_radial_201_2)"/>
+<path id="Shield" d="M60 10L100 24V56C100 82 82 98 60 108C38 98 20 82 20 56V24L60 10Z" fill="#232A45" stroke-width="6" stroke-linejoin="round" stroke="url(#paint1_linear_201_2)"/>
+<path id="Screen" d="M44 40H76C79.3137 40 82 42.6863 82 46V66C82 69.3137 79.3137 72 76 72H44C40.6863 72 38 69.3137 38 66V46C38 42.6863 40.6863 40 44 40Z" stroke-width="4" stroke="#F2C766"/>
+<path id="AD" d="M46 64L50.5 48L55 64M47.5 58.5H53.5M60 48V64H64C68.5 64 71 60.5 71 56C71 51.5 68.5 48 64 48H60Z" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke="#F2C766"/>
+<g id="Strike">
+<path d="M34 80L86 34Z" fill="black"/>
+<path d="M34 80L86 34" stroke-width="6" stroke-linecap="round" stroke="#E0461A"/>
+</g>
+<path id="Sparkle" d="M98 8L100.4 14.6L107 17L100.4 19.4L98 26L95.6 19.4L89 17L95.6 14.6L98 8Z" fill="#FFF6D6"/>
+</g>
+<defs>
+<radialGradient id="paint0_radial_201_2" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(60 60) scale(60)">
+<stop stop-color="#F2C766" stop-opacity="0.45"/>
+<stop offset="1" stop-color="#F2C766" stop-opacity="0"/>
+</radialGradient>
+<linearGradient id="paint1_linear_201_2" x1="20" y1="10" x2="20" y2="108" gradientUnits="userSpaceOnUse">
+<stop stop-color="#FFE9A8"/>
+<stop offset="0.55" stop-color="#E8B04A"/>
+<stop offset="1" stop-color="#B07A2A"/>
+</linearGradient>
+</defs>
+</svg>

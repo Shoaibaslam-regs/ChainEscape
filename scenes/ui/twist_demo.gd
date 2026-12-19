@@ -1,13 +1,25 @@
 class_name TwistDemo
 extends PanelContainer
-## A tiny live board that plays one twist by itself, over and over, so the
-## rule is seen rather than read (the New twist pop-up). Takes no touches.
+## A tiny live board that plays one twist (or one first-levels lesson) by
+## itself, over and over, so the rule is seen rather than read (the New
+## twist and How to play pop-ups). Takes no touches.
 
 const MASTER := "master"
+## The first levels' lessons.
+const LESSON_TAP := "lesson_tap"
+const LESSON_PATH := "lesson_path"
+const LESSON_KEY := "lesson_key"
+const LESSON_CHAIN := "lesson_chain"
+const LESSON_CHAINS_BLOCK := "lesson_chains_block"
+## Lessons whose first tap is refused on purpose (it shows what is wrong).
+const BLOCKED_FIRST: Array[String] = [LESSON_PATH, LESSON_KEY, LESSON_CHAINS_BLOCK]
 const START_DELAY := 1.0
 const TAP_EVERY := 1.15
 const END_PAUSE := 0.3
 const FADE_SECONDS := 0.25
+## The burning demo's fire: it lights its link between the second and
+## third taps.
+const DEMO_FIRE_DELAY := 1.7
 ## The arrows each demo taps, in order (by cell).
 const TAPS: Dictionary[String, Array] = {
 	LevelData.TWIST_DOUBLE_LOCKS: [Vector2i(0, 0), Vector2i(2, 0), Vector2i(1, 2)],
@@ -17,11 +29,33 @@ const TAPS: Dictionary[String, Array] = {
 	LevelData.TWIST_HIDDEN_LINKS: [Vector2i(2, 2), Vector2i(0, 0), Vector2i(2, 2)],
 	LevelData.TWIST_BLACK_HOLES: [Vector2i(0, 0)],
 	LevelData.TWIST_MIRRORS: [Vector2i(0, 1)],
-	LevelData.TWIST_SPINNERS: [Vector2i(2, 0), Vector2i(2, 2), Vector2i(1, 1)],
-	LevelData.TWIST_FROZEN: [Vector2i(0, 0), Vector2i(0, 2), Vector2i(1, 1)],
+	# Walled in; an arrow flies left, the wind turns it left; it goes.
+	LevelData.TWIST_WIND: [Vector2i(1, 1), Vector2i(0, 2), Vector2i(1, 1), Vector2i(2, 2)],
+	# Refused while its clock runs; two moves tick it to 0; it goes.
+	LevelData.TWIST_TIME_FREEZE: [Vector2i(1, 1), Vector2i(0, 0), Vector2i(2, 0), Vector2i(1, 1)],
+	# Blocked by the solid ghost; one move fades it; fly through; it goes.
+	LevelData.TWIST_GHOST: [Vector2i(0, 1), Vector2i(2, 2), Vector2i(0, 1), Vector2i(1, 1)],
+	# Walled in; the magnet leaves and pulls it into the open; it goes.
+	LevelData.TWIST_MAGNETIC: [Vector2i(0, 1), Vector2i(1, 1), Vector2i(1, 1)],
+	# The bolt flies through the chain and breaks it; the lock goes free.
+	LevelData.TWIST_ELECTRIC: [Vector2i(0, 1), Vector2i(2, 0), Vector2i(2, 2)],
 	LevelData.TWIST_TWINS: [Vector2i(2, 2), Vector2i(0, 1)],
 	LevelData.TWIST_ROCKS: [Vector2i(1, 2), Vector2i(0, 1)],
+	LevelData.TWIST_BOMBS: [Vector2i(2, 1), Vector2i(0, 1), Vector2i(1, 2)],
+	# Held: the first tap is refused; its two supports leave; then it goes.
+	LevelData.TWIST_HEAVY: [Vector2i(1, 1), Vector2i(0, 0), Vector2i(0, 2), Vector2i(1, 1)],
+	# The fire's way is cleared; its embers light the next arrow; the
+	# burning arrow gets out (its fire goes out), then the one it lit.
+	LevelData.TWIST_BURNING: [Vector2i(1, 0), Vector2i(1, 1), Vector2i(2, 2)],
 	MASTER: [Vector2i(1, 1)],
+	LESSON_TAP: [Vector2i(1, 0), Vector2i(0, 1), Vector2i(2, 2)],
+	# Blocked by the arrow in front; that one leaves, then the way is clear.
+	LESSON_PATH: [Vector2i(0, 1), Vector2i(2, 1), Vector2i(0, 1)],
+	# The lock refuses; its key leaves and breaks the chain; the lock goes.
+	LESSON_KEY: [Vector2i(2, 2), Vector2i(0, 2), Vector2i(2, 2)],
+	LESSON_CHAIN: [Vector2i(0, 0), Vector2i(2, 0), Vector2i(2, 2)],
+	# The chain across its path stops the arrow until the key breaks it.
+	LESSON_CHAINS_BLOCK: [Vector2i(1, 2), Vector2i(0, 0), Vector2i(1, 2), Vector2i(2, 0)],
 }
 
 var twist: String = ""
@@ -38,6 +72,9 @@ func _init(p_twist: String = "", theme_of_arrows: Dictionary = ArrowTheme.THEMES
 	_board.idle_animations = false
 	_board.apply_theme(theme_of_arrows)
 	_board.hide_links = twist == LevelData.TWIST_HIDDEN_LINKS
+	# The bomb demo's countdown runs (it is defused long before zero).
+	_board.bomb_clock_running = twist == LevelData.TWIST_BOMBS
+	_board.fire_clock_running = twist == LevelData.TWIST_BURNING
 	add_child(_board)
 
 
@@ -106,20 +143,68 @@ static func board_for(which: String) -> BoardState:
 		LevelData.TWIST_MIRRORS:
 			board.add_arrow(Vector2i(0, 1), RIGHT)
 			board.add_mirror(Vector2i(2, 1), PathTracer.MIRROR_SLASH)
-		LevelData.TWIST_SPINNERS:
-			board.set_spinner(board.add_arrow(Vector2i(1, 1), UP))
-			board.add_arrow(Vector2i(2, 0), RIGHT)
-			board.add_arrow(Vector2i(2, 2), RIGHT)
+		LevelData.TWIST_WIND:
+			board.set_wind(board.add_arrow(Vector2i(1, 1), UP))
 			board.add_wall(Vector2i(1, 0))
-		LevelData.TWIST_FROZEN:
+			board.add_arrow(Vector2i(0, 2), LEFT)
+			board.add_arrow(Vector2i(2, 2), RIGHT)
+		LevelData.TWIST_TIME_FREEZE:
 			board.set_frozen(board.add_arrow(Vector2i(1, 1), DOWN), 2)
-			board.add_arrow(Vector2i(0, 0), RIGHT)
-			board.add_arrow(Vector2i(0, 2), RIGHT)
+			board.add_arrow(Vector2i(0, 0), UP)
+			board.add_arrow(Vector2i(2, 0), UP)
+		LevelData.TWIST_GHOST:
+			board.set_ghost(board.add_arrow(Vector2i(1, 1), UP))
+			board.add_arrow(Vector2i(0, 1), RIGHT)
+			board.add_arrow(Vector2i(2, 2), DOWN)
+		LevelData.TWIST_MAGNETIC:
+			board.set_magnet(board.add_arrow(Vector2i(1, 1), RIGHT))
+			board.add_arrow(Vector2i(0, 1), UP)
+			board.add_wall(Vector2i(0, 0))
+		LevelData.TWIST_ELECTRIC:
+			var key := board.add_arrow(Vector2i(2, 2), DOWN)
+			board.add_dependency(board.add_arrow(Vector2i(2, 0), UP), key)
+			board.set_electric(board.add_arrow(Vector2i(0, 1), RIGHT))
 		LevelData.TWIST_TWINS:
 			board.set_twins(board.add_arrow(Vector2i(0, 1), UP), board.add_arrow(Vector2i(2, 1), DOWN))
 			board.add_arrow(Vector2i(2, 2), RIGHT)
 		LevelData.TWIST_ROCKS:
 			board.set_rock(board.add_arrow(Vector2i(0, 1), RIGHT))
+			board.add_arrow(Vector2i(1, 2), UP)
+		LevelData.TWIST_BOMBS:
+			board.set_bomb(board.add_arrow(Vector2i(0, 1), RIGHT), 9)
+			board.add_arrow(Vector2i(2, 1), UP)
+			board.add_arrow(Vector2i(1, 2), DOWN)
+		LevelData.TWIST_HEAVY:
+			var heavy := board.add_arrow(Vector2i(1, 1), RIGHT)
+			board.add_support(heavy, board.add_arrow(Vector2i(0, 0), UP))
+			board.add_support(heavy, board.add_arrow(Vector2i(0, 2), DOWN))
+		LevelData.TWIST_BURNING:
+			var lit := board.add_arrow(Vector2i(1, 1), UP)
+			board.set_burning(lit)
+			board.add_arrow(Vector2i(1, 0), LEFT)
+			board.add_fire_link(lit, board.add_arrow(Vector2i(2, 2), DOWN))
+			# Quick enough to see it spread before the burning arrow leaves.
+			board.fire_rules.delay = DEMO_FIRE_DELAY
+			board.fire_rules.stages = Vector2(0.8, 99.0)
+			board.fire_rules.limit = 9
+		LESSON_TAP:
+			board.add_arrow(Vector2i(1, 0), UP)
+			board.add_arrow(Vector2i(0, 1), LEFT)
+			board.add_arrow(Vector2i(2, 2), RIGHT)
+		LESSON_PATH:
+			board.add_arrow(Vector2i(0, 1), RIGHT)
+			board.add_arrow(Vector2i(2, 1), UP)
+		LESSON_KEY:
+			var key := board.add_arrow(Vector2i(0, 2), UP)
+			board.add_dependency(board.add_arrow(Vector2i(2, 2), UP), key)
+		LESSON_CHAIN:
+			var first := board.add_arrow(Vector2i(0, 0), UP)
+			var second := board.add_arrow(Vector2i(2, 0), RIGHT)
+			board.add_dependency(second, first)
+			board.add_dependency(board.add_arrow(Vector2i(2, 2), DOWN), second)
+		LESSON_CHAINS_BLOCK:
+			var key := board.add_arrow(Vector2i(0, 0), LEFT)
+			board.add_dependency(board.add_arrow(Vector2i(2, 0), RIGHT), key)
 			board.add_arrow(Vector2i(1, 2), UP)
 		MASTER:
 			board.set_master(board.add_arrow(Vector2i(1, 1), UP))

@@ -1,0 +1,20 @@
+<svg width="256" height="256" viewBox="0 0 256 256" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect width="256" height="256" fill="#F5F5F5"/>
+<g id="BOMB ARROW / VFX / Fuse sparks">
+<g id="Fuse sparks">
+<path id="Vector" d="M123 76C129.627 76 135 70.6274 135 64C135 57.3726 129.627 52 123 52C116.373 52 111 57.3726 111 64C111 70.6274 116.373 76 123 76Z" fill="url(#paint0_radial_29_5906)"/>
+<path id="Vector_2" d="M122 59L123.5 62.3L127 63L123.8 65L123 68L121.8 65L119 64L121.5 62.6L122 59Z" fill="#FFF4BC"/>
+<path id="Vector_3" d="M119 54L120 57M128 56L126.5 59M130 63L134 62M128 69L131 72M113 61L116 62" stroke-width="1.5" stroke-linecap="round" stroke="#FFD273"/>
+<path id="Vector_4" d="M132 54C132.552 54 133 53.5523 133 53C133 52.4477 132.552 52 132 52C131.448 52 131 52.4477 131 53C131 53.5523 131.448 54 132 54Z" fill="#FFB54B"/>
+<path id="Vector_5" d="M136 68.8C136.442 68.8 136.8 68.4418 136.8 68C136.8 67.5581 136.442 67.2 136 67.2C135.558 67.2 135.2 67.5581 135.2 68C135.2 68.4418 135.558 68.8 136 68.8Z" fill="#FFE6A0"/>
+<path id="Vector_6" d="M113 54.7001C113.387 54.7001 113.7 54.3866 113.7 54C113.7 53.6135 113.387 53.3 113 53.3C112.613 53.3 112.3 53.6135 112.3 54C112.3 54.3866 112.613 54.7001 113 54.7001Z" fill="#FBA144"/>
+</g>
+</g>
+<defs>
+<radialGradient id="paint0_radial_29_5906" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(123 64) scale(12)">
+<stop stop-color="#FFF3A9" stop-opacity="0.85"/>
+<stop offset="0.25" stop-color="#FFBC41" stop-opacity="0.4"/>
+<stop offset="1" stop-color="#FF9C20" stop-opacity="0"/>
+</radialGradient>
+</defs>
+</svg>

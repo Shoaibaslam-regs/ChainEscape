@@ -1,0 +1,18 @@
+<svg width="120" height="120" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+<path d="M60 120C93.1371 120 120 93.1371 120 60C120 26.8629 93.1371 0 60 0C26.8629 0 0 26.8629 0 60C0 93.1371 26.8629 120 60 120Z" fill="url(#a)"/>
+<path d="M60 10L101 34V86L60 110L19 86V34L60 10Z" fill="url(#b)" stroke-width="3" stroke-linejoin="round" stroke="#A9AFBB"/>
+<path d="M60 10V40M60 40L78 48M60 40L42 48M101 34L78 48M78 48V72M101 86L78 72M78 72L60 82M60 110V82M60 82L42 72M19 86L42 72M42 72V48M19 34L42 48" stroke-width="2" stroke-linejoin="round" stroke="white" stroke-opacity="0.5"/>
+<path d="M60 44C65 52 72 56 72 66C72 74 67 79 60 79C53 79 48 74 48 66C48 61 51 57 54 54C55 58 57 60 58 61C57 54 58 49 60 44Z" fill="url(#c)"/>
+<path d="M96 12L98.5 18.5L105 21L98.5 23.5L96 30L93.5 23.5L87 21L93.5 18.5L96 12Z" fill="white" fill-opacity="0.4"/>
+<defs>
+<radialGradient id="a" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(60 60) scale(60)">
+<stop stop-color="#C3C8D2" stop-opacity="0.5"/><stop offset="1" stop-color="#C3C8D2" stop-opacity="0"/>
+</radialGradient>
+<linearGradient id="b" x1="35.4" y1="10" x2="100.212" y2="98.5765" gradientUnits="userSpaceOnUse">
+<stop stop-color="#EEF0F4"/><stop offset="0.5" stop-color="#C3C8D2"/><stop offset="1" stop-color="#8A92A3"/>
+</linearGradient>
+<linearGradient id="c" x1="48" y1="44" x2="48" y2="79" gradientUnits="userSpaceOnUse">
+<stop stop-color="#D9DCE2"/><stop offset="1" stop-color="#A3A9B5"/>
+</linearGradient>
+</defs>
+</svg>

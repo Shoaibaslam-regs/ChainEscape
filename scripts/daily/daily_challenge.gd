@@ -1,23 +1,23 @@
 class_name DailyChallenge
 extends RefCounted
 ## Today's puzzle: generated from the date, so every player gets the same
-## board on the same day, offline. Some days carry a twist on a weekly rotation.
+## board on the same day, offline. Some days carry twists on a weekly rotation,
+## picked only from the twists the player has already met (a new player gets
+## a plain board).
 
 const SEED_SALT := "chain-escape-daily-v1"
 const DIFFICULTY := 0.7
-## Twists by weekday, Sunday first ("" = none).
-const WEEKDAY_TWISTS: Array[String] = [
-	LevelData.TWIST_LONG_CHAINS,
-	"",
-	LevelData.TWIST_DOUBLE_LOCKS,
-	"",
-	LevelData.TWIST_WALLS,
-	"",
-	LevelData.TWIST_HIDDEN_LINKS,
-]
+## How many twists each weekday mixes, Sunday first.
+const WEEKDAY_TWIST_COUNTS: Array[int] = [2, 0, 1, 0, 1, 0, 1]
 
 
-static func level_for(date_key: String) -> LevelData:
-	var twist := WEEKDAY_TWISTS[DailyDate.weekday(date_key)]
-	var twists := PackedStringArray([twist]) if not twist.is_empty() else PackedStringArray()
-	return LevelGenerator.generate_from_seed("%s:%s" % [SEED_SALT, date_key], DIFFICULTY, twists)
+## [param known]: the twists the player has met (in LevelSequence.TWIST_ORDER).
+static func twists_for(date_key: String, known: Array[String] = LevelSequence.TWIST_ORDER) -> PackedStringArray:
+	var count := mini(WEEKDAY_TWIST_COUNTS[DailyDate.weekday(date_key)], known.size())
+	var rng := RandomNumberGenerator.new()
+	rng.seed = ("%s:%s:twists" % [SEED_SALT, date_key]).hash()
+	return LevelSequence.pick_distinct(known, count, rng)
+
+
+static func level_for(date_key: String, known: Array[String] = LevelSequence.TWIST_ORDER) -> LevelData:
+	return LevelGenerator.generate_from_seed("%s:%s" % [SEED_SALT, date_key], DIFFICULTY, twists_for(date_key, known))

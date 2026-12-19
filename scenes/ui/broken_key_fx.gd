@@ -99,10 +99,6 @@ func stop() -> void:
 	hide()
 
 
-func get_halves() -> Array[KeyShape]:
-	return [_head, _blade]
-
-
 func _strain(amount: float, center: Vector2) -> void:
 	var tremble := Vector2(sin(amount * 90.0), cos(amount * 70.0)) * 4.0 * amount
 	for half: KeyShape in [_head, _blade]:

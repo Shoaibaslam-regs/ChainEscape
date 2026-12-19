@@ -8,6 +8,8 @@ signal back_requested
 
 const MEDAL_SIDE := 132.0
 const REWARD_SIDE := 200.0
+## The medal in an in-progress row.
+const ROW_MEDAL_SIDE := 84.0
 
 var _avatar_id: String = AvatarCatalog.BADGE
 
@@ -39,7 +41,7 @@ func setup(tracker: AchievementTracker, avatar_id: String = AvatarCatalog.BADGE)
 	in_progress.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return tracker.get_progress(a) > tracker.get_progress(b))
 	# The best medals first.
 	unlocked.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["tier"] > b["tier"])
-	_add_section("IN PROGRESS", in_progress, tracker)
+	_add_rows("IN PROGRESS", in_progress, tracker)
 	_add_section("EARNED", unlocked, tracker)
 
 
@@ -75,6 +77,39 @@ func _add_heading(text: String) -> void:
 	label.text = text
 	_calm(label)
 	_list.add_child(label)
+
+
+## In progress: one short row each (medal, name, goal and bar), closest
+## first, so more fit on screen.
+func _add_rows(heading: String, definitions: Array[Dictionary], tracker: AchievementTracker) -> void:
+	if definitions.is_empty():
+		return
+	_add_heading(heading)
+	for definition: Dictionary in definitions:
+		_list.add_child(_make_row(definition, tracker))
+
+
+func _make_row(definition: Dictionary, tracker: AchievementTracker) -> Control:
+	var card := _card_panel(definition, tracker.is_unlocked(definition["id"]))
+	(card.get_theme_stylebox("panel") as StyleBox).content_margin_top = 14
+	(card.get_theme_stylebox("panel") as StyleBox).content_margin_bottom = 14
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 18)
+	_calm(row)
+	card.add_child(row)
+	var medal := MedalView.create(definition["id"], false, ROW_MEDAL_SIDE)
+	medal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(medal)
+	var column := VBoxContainer.new()
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.alignment = BoxContainer.ALIGNMENT_CENTER
+	column.add_theme_constant_override("separation", 2)
+	_calm(column)
+	row.add_child(column)
+	column.add_child(_text(definition["title"], 26, Palette.TEXT, true, HORIZONTAL_ALIGNMENT_LEFT))
+	column.add_child(_text(definition["description"], 20, Palette.TEXT_SECONDARY, false, HORIZONTAL_ALIGNMENT_LEFT))
+	column.add_child(_progress(definition, tracker, false))
+	return card
 
 
 ## Medals two to a row.
@@ -164,11 +199,8 @@ func _card_panel(definition: Dictionary, earned: bool) -> PanelContainer:
 	var card := PanelContainer.new()
 	card.name = "Row_%s" % definition["id"]
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var box := PopupStyle.soft_box()
-	box.set_content_margin_all(20)
-	if earned:
-		box.set_border_width_all(2)
-		box.border_color = Color(Palette.GOLD, 0.75)
+	# Earned: the gold-edged card; still to earn: the same card, steel edged.
+	var box := PremiumCard.box(PremiumCard.Kind.CARD if earned else PremiumCard.Kind.QUIET, 20.0, 20.0)
 	card.add_theme_stylebox_override("panel", box)
 	_calm(card)
 	return card

@@ -5,25 +5,33 @@ extends RefCounted
 ## AnimatedFrame. "hole" is the round opening in the painting where the
 ## badge sits: centre x, centre y and radius, in 0..1 picture space.
 ## "achievement": the achievement that earns it (AchievementTracker);
-## "level": the level to clear to open it (the five everyday frames, 20).
+## "level": the level to clear to open it (the everyday frames, 20).
+## "shop": the Shop item that gives it (the Sovereign Crown).
+## "vault": found in a Vault chest (the three square crest frames, Emerald
+## Crest, Royal Crown and Mystic Crest: VaultTrack.CREST_CHANCE a chest).
 
 const NONE := "none"
 
+## The Mythic Shop frame, played by SovereignFrame (AnimatedFrame wears it).
+const SOVEREIGN := "sovereign_crown"
+
 const FRAMES: Array[Dictionary] = [
 	{"id": NONE, "name": "No frame"},
-	{"id": "royal_gold", "name": "Royal Gold", "level": 20, "texture": "res://assets/frames/frame_1_royal_gold.png", "hole": Vector3(0.5, 0.52, 0.32)},
 	{"id": "neon_glow", "name": "Neon Glow", "level": 20, "texture": "res://assets/frames/frame_2_neon_glow.png", "hole": Vector3(0.498, 0.518, 0.32)},
 	{"id": "galaxy", "name": "Galaxy Stars", "level": 20, "texture": "res://assets/frames/frame_3_galaxy_stars.png", "hole": Vector3(0.5, 0.52, 0.325)},
-	{"id": "laurel", "name": "Laurel Champion", "level": 20, "texture": "res://assets/frames/frame_4_laurel_champion.png", "hole": Vector3(0.5, 0.518, 0.325)},
-	{"id": "fire_ring", "name": "Fire Ring", "level": 20, "texture": "res://assets/frames/frame_5_fire_ring.png", "hole": Vector3(0.5, 0.52, 0.325)},
-	{"id": "deer", "name": "Crystal Deer", "premium": true, "achievement": "ruby_keeper", "texture": "res://assets/frames/deer_frame.png", "hole": Vector3(0.5, 0.47, 0.32)},
-	{"id": "owl", "name": "Onyx Owl", "premium": true, "achievement": "night_watch", "texture": "res://assets/frames/owl_frame.png", "hole": Vector3(0.5, 0.46, 0.31)},
-	{"id": "dragon", "name": "Frost Dragon", "premium": true, "achievement": "frost_lord", "texture": "res://assets/frames/dragon_frame.png", "hole": Vector3(0.49, 0.53, 0.27)},
+	{"id": "nature_emerald", "name": "Emerald Crest", "premium": true, "vault": true, "texture": "res://assets/frames/5_nature_emerald.png", "hole": Vector3(0.5, 0.566, 0.334)},
+	{"id": "golden_royal", "name": "Royal Crown", "premium": true, "vault": true, "texture": "res://assets/frames/1_golden_royal.png", "hole": Vector3(0.5, 0.566, 0.334)},
+	{"id": "mystic_magic", "name": "Mystic Crest", "premium": true, "vault": true, "texture": "res://assets/frames/3_mystic_magic.png", "hole": Vector3(0.5, 0.566, 0.334)},
+	{"id": "bronze_warrior", "name": "Bronze Warrior", "premium": true, "vault": true, "texture": "res://assets/frames/1_bronze_warrior.png", "hole": Vector3(0.5, 0.566, 0.334)},
+	{"id": "golden_champion", "name": "Golden Champion", "premium": true, "vault": true, "texture": "res://assets/frames/3_golden_champion.png", "hole": Vector3(0.5, 0.566, 0.334)},
+	{"id": "ruby_crown", "name": "Crimsonite Crown", "premium": true, "achievement": "ruby_keeper", "texture": "res://assets/frames/ruby_crown.png", "hole": Vector3(0.5, 0.566, 0.334)},
+	{"id": "sapphire_star", "name": "Marblite Star", "premium": true, "achievement": "frost_lord", "texture": "res://assets/frames/sapphire_star.png", "hole": Vector3(0.5, 0.566, 0.334)},
+	{"id": SOVEREIGN, "name": "Sovereign Crown", "premium": true, "shop": ShopStore.SOVEREIGN_CROWN, "texture": "res://assets/frames/sovereign/frame.png", "hole": Vector3(0.5, 0.5443, 0.259)},
 ]
 
-## For testing only: true opens every frame. Keep false in anything players
-## get: frames are earned (by achievement or level).
-static var unlock_all := false
+## For testing only: true opens every frame. On only in the tester's
+## build (BuildKind): frames are earned (by achievement or level).
+static var unlock_all := BuildKind.is_unlocked()
 
 
 static func find(id: String) -> Dictionary:
@@ -33,31 +41,44 @@ static func find(id: String) -> Dictionary:
 	return FRAMES[0]
 
 
-## A theme frame is earned by its achievement (Crystal Deer: Ruby Keeper;
-## Onyx Owl: Night Watch; Frost Dragon: Frost Lord); the everyday frames
-## open after level 20. "No frame" is always allowed.
-static func is_unlocked(id: String, tracker: AchievementTracker = null, highest_level: int = 0) -> bool:
+## A theme frame is earned by its achievement (Ruby Crown: Ruby Keeper;
+## Sapphire Star: Frost Lord); the everyday frames
+## open after level 20; the crest frames once found in a Vault chest
+## ([param vault_prizes]). "No frame" is always allowed.
+static func is_unlocked(id: String, tracker: AchievementTracker = null, highest_level: int = 0, vault_prizes: PackedStringArray = PackedStringArray()) -> bool:
 	var frame := find(id)
 	if frame["id"] != id:
 		return false
-	if unlock_all or (not frame.has("achievement") and not frame.has("level")):
+	# Shop frames are only ever the player's (testing flags don't open them).
+	if frame.has("shop"):
+		return ShopStore.player_has(String(frame["shop"]))
+	if unlock_all or (not frame.has("achievement") and not frame.has("level") and not frame.has("vault")):
 		return true
+	if frame.has("vault"):
+		return vault_prizes.has(id)
 	if frame.has("level"):
 		return highest_level >= int(frame["level"])
 	return tracker != null and tracker.is_unlocked(String(frame["achievement"]))
 
 
 ## The frame to show: the chosen one if it is unlocked, else none.
-static func resolve(id: String, tracker: AchievementTracker = null, highest_level: int = 0) -> String:
-	return id if is_unlocked(id, tracker, highest_level) else NONE
+static func resolve(id: String, tracker: AchievementTracker = null, highest_level: int = 0, vault_prizes: PackedStringArray = PackedStringArray()) -> String:
+	# A frame no longer in the game (e.g. Black Crystal, removed) is no frame.
+	if find(id)["id"] != id:
+		return NONE
+	return id if is_unlocked(id, tracker, highest_level, vault_prizes) else NONE
 
 
 ## What opens [param id], for a locked tile: "Clear level 20" or
-## "Earn Night Watch".
+## "Earn Crimsonite Keeper".
 static func unlock_hint(id: String) -> String:
 	var frame := find(id)
 	if frame.has("level"):
 		return "Clear level %d" % int(frame["level"])
+	if frame.has("shop"):
+		return "In the Shop, or a %d-day streak" % ShopStore.CROWN_STREAK
+	if frame.has("vault"):
+		return "Find in a Vault chest"
 	var earn := achievement_for(id)
 	return "Earn %s" % earn["title"] if not earn.is_empty() else ""
 

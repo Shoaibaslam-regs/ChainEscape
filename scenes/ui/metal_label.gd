@@ -12,6 +12,12 @@ var glint: float = -0.3:
 		if _material != null:
 			_material.set_shader_parameter("glint_position", value)
 
+## Fixed top, middle and bottom colours (any mode); empty follows the mode.
+var colors: Array[Color] = []:
+	set(value):
+		colors = value
+		queue_redraw()
+
 var _material: ShaderMaterial
 
 
@@ -41,6 +47,11 @@ func _sync_size() -> void:
 ## (Re-checked on every redraw; switching modes redraws every node.)
 func _draw() -> void:
 	if _material == null:
+		return
+	if colors.size() == 3:
+		_material.set_shader_parameter("top_color", colors[0])
+		_material.set_shader_parameter("middle_color", colors[1])
+		_material.set_shader_parameter("bottom_color", colors[2])
 		return
 	var light := Palette.is_light
 	_material.set_shader_parameter("top_color", Color("E8B04A") if light else Color("FFF0BF"))

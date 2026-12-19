@@ -16,7 +16,7 @@ func _initialize() -> void:
 func _run() -> void:
 	var main := (load(MAIN_SCENE) as PackedScene).instantiate() as Main
 	# Never the player's real saves.
-	var stores := ["save", "settings", "achievements", "daily", "weekly", "hints", "profile"]
+	var stores := ["save", "settings", "achievements", "daily", "hints", "profile"]
 	for store: String in stores:
 		main.set("%s_path" % store, "user://boot_check_%s.cfg" % store)
 	main.level_cache_dir = ""

@@ -21,9 +21,8 @@ const LOCK_SCALE := 0.4 / 260.0
 const DESATURATE := "shader_type canvas_item;
 uniform float amount : hint_range(0.0, 1.0) = 1.0;
 void fragment() {
-	vec4 c = texture(TEXTURE, UV);
-	float grey = dot(c.rgb, vec3(0.3, 0.59, 0.11)) * 0.55;
-	COLOR = vec4(mix(vec3(grey), c.rgb, amount), c.a) * COLOR;
+	float grey = dot(COLOR.rgb, vec3(0.3, 0.59, 0.11)) * 0.55;
+	COLOR.rgb = mix(vec3(grey), COLOR.rgb, amount);
 }"
 
 var accent: Color = Palette.GOLD
@@ -75,6 +74,7 @@ func set_gem(texture: Texture2D, p_accent: Color) -> void:
 
 ## The whole moment, from grey and locked to coloured and free.
 func play() -> void:
+	FramePacer.wake(6.0)
 	_kill()
 	_layout()
 	_colour = 0.0
@@ -95,6 +95,21 @@ func play() -> void:
 	_tween.tween_property(_gem, "scale", Vector2.ONE * 1.12, 0.18).set_delay(SNAP_AT + 0.05).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	_tween.tween_property(_gem, "scale", Vector2.ONE, 0.35).set_delay(SNAP_AT + 0.23).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_tween.tween_callback(revealed.emit).set_delay(SNAP_AT + 0.1)
+
+
+## Back to the start: grey and locked, still.
+func reset() -> void:
+	_kill()
+	_layout()
+	_colour = 0.0
+	_shake = 0.0
+	_open = 0.0
+	_fall = 0.0
+	_flash = 0.0
+	_sparks.clear()
+	_twinkle = -1.0
+	_gem.scale = Vector2.ONE * 0.9
+	_overlay.queue_redraw()
 
 
 ## Jumps to the end (coloured, padlock gone).
@@ -188,8 +203,8 @@ func _draw_padlock(center: Vector2, side: float) -> void:
 	var wobble := sin(_time * 42.0) * 0.14 * _shake * _shake
 	var at := center + Vector2(side * 0.12 * _fall, side * 0.08 + side * 0.9 * _fall * _fall)
 	var lock := Transform2D(wobble + 1.1 * _fall, Vector2.ONE * side * LOCK_SCALE, 0.0, at)
-	var leg := UnlockSeal.SHACKLE_PIVOT - LOCK_CENTER
-	var swing := Transform2D(UnlockSeal.SHACKLE_OPEN_ANGLE * _open, leg) * Transform2D(0.0, -leg)
+	var leg := LockIcon.SHACKLE_PIVOT - LOCK_CENTER
+	var swing := Transform2D(LockIcon.SHACKLE_OPEN_ANGLE * _open, leg) * Transform2D(0.0, -leg)
 	_overlay.draw_set_transform_matrix(lock * swing)
 	_overlay.draw_texture(LOCK_SHACKLE, -LOCK_CENTER, tint)
 	_overlay.draw_set_transform_matrix(lock)

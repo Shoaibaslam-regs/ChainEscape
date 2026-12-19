@@ -312,44 +312,92 @@ func test_hidden_chains_do_not_block() -> void:
 	check(board.can_exit(runner), "invisible chains (hidden links) never block")
 
 
-func test_spinner_turns_with_each_release_and_when_tapped() -> void:
-	var board := BoardState.new(Vector2i(4, 1))
-	var spinner := board.add_arrow(Vector2i(1, 0), Arrow.Direction.UP)
-	var other := board.add_arrow(Vector2i(3, 0), Arrow.Direction.RIGHT)
-	check(board.set_spinner(spinner), "spinner set")
-	check(board.can_exit(spinner), "pointing up off a 1-row board: free")
-	check(board.try_exit(other), "another arrow leaves")
-	check_eq(board.get_arrow(spinner).direction, Arrow.Direction.RIGHT, "the spinner turned a quarter clockwise")
-	check(board.turn_spinner(spinner), "tapping turns it too")
-	check_eq(board.get_arrow(spinner).direction, Arrow.Direction.DOWN, "another quarter")
+func test_wind_arrow_faces_the_way_each_arrow_flew() -> void:
+	var board := BoardState.new(Vector2i(4, 3))
+	var wind := board.add_arrow(Vector2i(1, 1), Arrow.Direction.UP)
+	board.add_wall(Vector2i(1, 0))
+	var lefty := board.add_arrow(Vector2i(2, 2), Arrow.Direction.LEFT)
+	var downer := board.add_arrow(Vector2i(3, 0), Arrow.Direction.DOWN)
+	check(board.set_wind(wind), "wind arrow set")
+	check(not board.can_exit(wind), "walled in pointing up")
+	check(board.try_exit(downer), "an arrow flies down")
+	check_eq(board.get_arrow(wind).direction, Arrow.Direction.DOWN, "the wind turns it down")
+	check(board.try_exit(lefty), "an arrow flies left")
+	check_eq(board.get_arrow(wind).direction, Arrow.Direction.LEFT, "the wind turns it left")
+	check(board.can_exit(wind), "free along its new way")
 
 
-func test_spinner_path_follows_its_direction() -> void:
-	var board := BoardState.new(Vector2i(3, 3))
-	var spinner := board.add_arrow(Vector2i(1, 1), Arrow.Direction.RIGHT)
-	board.add_arrow(Vector2i(2, 1), Arrow.Direction.UP)
-	board.set_spinner(spinner)
-	check(not board.can_exit(spinner), "blocked to the right")
-	board.turn_spinner(spinner)
-	check(board.can_exit(spinner), "free once it points down")
-
-
-func test_frozen_arrow_cracks_when_arrows_fly_past() -> void:
-	# The frozen arrow at (2,1) needs two fly-pasts.
+func test_time_freeze_clock_ticks_every_move() -> void:
 	var board := BoardState.new(Vector2i(5, 3))
 	var cold := board.add_arrow(Vector2i(2, 1), Arrow.Direction.UP)
-	var far_away := board.add_arrow(Vector2i(4, 1), Arrow.Direction.RIGHT)
-	var over := board.add_arrow(Vector2i(0, 0), Arrow.Direction.RIGHT)
-	var under := board.add_arrow(Vector2i(0, 2), Arrow.Direction.RIGHT)
-	check(board.set_frozen(cold, 2), "frozen in two layers")
+	var first := board.add_arrow(Vector2i(4, 1), Arrow.Direction.RIGHT)
+	var second := board.add_arrow(Vector2i(0, 2), Arrow.Direction.DOWN)
+	check(board.set_frozen(cold, 2), "a two-move clock")
 	check(not board.can_exit(cold), "frozen arrows can't leave")
-	board.try_exit(far_away)
-	check_eq(board.thaw_remaining(cold), 2, "an arrow leaving far away cracks nothing")
-	board.try_exit(over)
-	check_eq(board.thaw_remaining(cold), 1, "an arrow flying right past cracks one layer")
-	board.try_exit(under)
-	check_eq(board.thaw_remaining(cold), 0, "a second fly-past breaks the ice")
+	board.try_exit(first)
+	check_eq(board.thaw_remaining(cold), 1, "any move anywhere ticks it down")
+	check(not board.can_exit(cold), "still frozen")
+	board.try_exit(second)
+	check_eq(board.thaw_remaining(cold), 0, "at 0 the ice cracks")
 	check(board.can_exit(cold), "and it can go")
+
+
+func test_ghost_flips_every_move() -> void:
+	var board := BoardState.new(Vector2i(3, 3))
+	var ghost := board.add_arrow(Vector2i(1, 1), Arrow.Direction.UP)
+	var runner := board.add_arrow(Vector2i(0, 1), Arrow.Direction.RIGHT)
+	var other := board.add_arrow(Vector2i(2, 2), Arrow.Direction.DOWN)
+	var spare := board.add_arrow(Vector2i(0, 2), Arrow.Direction.DOWN)
+	check(board.set_ghost(ghost), "ghost set")
+	check(not board.is_faded(ghost) and board.can_exit(ghost), "solid at the start: it can leave")
+	check(not board.can_exit(runner), "and it blocks")
+	board.try_exit(other)
+	check(board.is_faded(ghost), "one move: faded")
+	check(not board.can_exit(ghost), "a faded ghost can't be tapped")
+	check(board.can_exit(runner), "arrows fly through it")
+	board.try_exit(spare)
+	check(not board.is_faded(ghost), "solid again after the next move")
+	check(not board.can_exit(runner), "and it blocks again")
+
+
+func test_magnet_pulls_the_arrow_behind_it() -> void:
+	var board := BoardState.new(Vector2i(4, 3))
+	var magnet := board.add_arrow(Vector2i(2, 1), Arrow.Direction.RIGHT)
+	var behind := board.add_arrow(Vector2i(0, 1), Arrow.Direction.UP)
+	board.add_wall(Vector2i(0, 0))
+	check(board.set_magnet(magnet), "magnet set")
+	check(not board.can_exit(behind), "walled in")
+	check_eq(board.magnet_target(magnet), board.get_arrow(behind), "the nearest arrow straight behind it")
+	check(board.try_exit(magnet), "the magnet leaves")
+	check_eq(board.get_arrow(behind).cell, Vector2i(2, 1), "and pulls it into the square it left")
+	check_eq(board.get_arrow_at(Vector2i(2, 1)), board.get_arrow(behind), "the board knows where it is")
+	check(board.get_arrow_at(Vector2i(0, 1)) == null, "its old square is empty")
+	check_eq(board.last_pulls().size(), 1, "the pull is reported for the animation")
+	check(board.can_exit(behind), "free along its new column")
+
+
+func test_magnet_stops_at_tiles() -> void:
+	var board := BoardState.new(Vector2i(4, 1))
+	var magnet := board.add_arrow(Vector2i(3, 0), Arrow.Direction.RIGHT)
+	board.add_wall(Vector2i(2, 0))
+	board.add_arrow(Vector2i(0, 0), Arrow.Direction.UP)
+	board.set_magnet(magnet)
+	check(board.magnet_target(magnet) == null, "a wall between: nothing to pull")
+
+
+func test_electric_arrow_breaks_chains_it_crosses() -> void:
+	var board := BoardState.new(Vector2i(4, 3))
+	var bolt := board.add_arrow(Vector2i(0, 1), Arrow.Direction.RIGHT)
+	var lock := board.add_arrow(Vector2i(2, 0), Arrow.Direction.UP)
+	var key := board.add_arrow(Vector2i(2, 2), Arrow.Direction.DOWN)
+	board.add_dependency(lock, key)
+	check(not board.can_exit(bolt), "a plain arrow is stopped by the chain")
+	check(board.set_electric(bolt), "electric set")
+	check(board.can_exit(bolt), "an electric arrow flies through chains")
+	board.try_exit(bolt)
+	check(not board.is_locked(lock), "the chain it crossed broke")
+	check_eq(board.last_cuts(), [Vector2i(lock, key)] as Array[Vector2i], "reported for the animation")
+	check(board.get_arrow(key) != null, "the key arrow stays")
 
 
 func test_twins_leave_together_and_need_both_paths() -> void:
@@ -375,10 +423,12 @@ func test_twins_ignore_each_other_as_obstacles() -> void:
 
 func test_solver_handles_special_arrows() -> void:
 	var board := BoardState.new(Vector2i(4, 1))
-	var spinner := board.add_arrow(Vector2i(1, 0), Arrow.Direction.LEFT)
+	# The wind arrow points left into an arrow; once that one has gone up
+	# the wind turns it up, so it can go.
+	var wind := board.add_arrow(Vector2i(1, 0), Arrow.Direction.LEFT)
 	board.add_arrow(Vector2i(0, 0), Arrow.Direction.UP)
 	board.add_arrow(Vector2i(3, 0), Arrow.Direction.UP)
-	board.set_spinner(spinner)
+	board.set_wind(wind)
 	check(BoardSolver.is_solvable(board.duplicate_state()), "solvable")
 	var order := BoardSolver.solve_sequence(board)
 	check_eq(order.size(), 3, "three releases")
@@ -412,3 +462,69 @@ func test_rock_drops_a_stone_in_front_of_it() -> void:
 	check(not BoardSolver.is_solvable(early), "released too early, it seals the other arrow in")
 	check(BoardSolver.is_solvable(board.duplicate_state()), "but in the right order the board is solvable")
 	check_eq(HintFinder.best_arrow(board), needs, "and the hint points at the arrow that must go first")
+
+
+func test_heavy_arrow_waits_for_every_support() -> void:
+	var board := BoardState.new(Vector2i(3, 3))
+	var heavy := board.add_arrow(Vector2i(1, 1), Arrow.Direction.RIGHT)
+	var top := board.add_arrow(Vector2i(0, 0), Arrow.Direction.UP)
+	var bottom := board.add_arrow(Vector2i(0, 2), Arrow.Direction.DOWN)
+	check(board.can_exit(heavy), "a plain arrow with a clear way can go")
+	check(board.add_support(heavy, top), "a support is added")
+	check(board.add_support(heavy, bottom), "a second support is added")
+	check(not board.add_support(heavy, top), "no duplicate supports")
+	check(not board.add_support(heavy, heavy), "it can't support itself")
+	check(board.is_heavy(heavy) and board.is_braced(heavy), "it is heavy and held")
+	check(not board.can_exit(heavy), "held: it can't move even with a clear way")
+	check(not board.try_exit(heavy), "and a release is refused")
+	board.try_exit(top)
+	check_eq(board.get_pending_supports(heavy).size(), 1, "one support left")
+	check(not board.can_exit(heavy), "still held by the other")
+	board.try_exit(bottom)
+	check(not board.is_braced(heavy), "all supports gone")
+	check(board.can_exit(heavy), "now it can move")
+	check(board.try_exit(heavy) and board.is_cleared(), "and it leaves")
+
+
+func test_heavy_arrow_still_needs_a_clear_way() -> void:
+	var board := BoardState.new(Vector2i(3, 1))
+	var heavy := board.add_arrow(Vector2i(0, 0), Arrow.Direction.RIGHT)
+	var support := board.add_arrow(Vector2i(2, 0), Arrow.Direction.UP)
+	var blocker := board.add_arrow(Vector2i(1, 0), Arrow.Direction.UP)
+	board.add_support(heavy, support)
+	board.try_exit(support)
+	check(not board.is_braced(heavy), "free of its support")
+	check(not board.can_exit(heavy), "but the arrow in front still blocks it")
+	board.try_exit(blocker)
+	check(board.can_exit(heavy), "normal escape rules: clear way, it goes")
+
+
+func test_heavy_supports_reject_cycles_and_the_master() -> void:
+	var board := BoardState.new(Vector2i(3, 3))
+	var heavy := board.add_arrow(Vector2i(1, 1), Arrow.Direction.RIGHT)
+	var key := board.add_arrow(Vector2i(0, 0), Arrow.Direction.UP)
+	# The would-be support waits for the heavy arrow itself (a chain).
+	board.add_dependency(key, heavy)
+	check(not board.add_support(heavy, key), "a support that waits on the heavy arrow would never let it go")
+	var other := board.add_arrow(Vector2i(2, 2), Arrow.Direction.DOWN)
+	board.add_support(heavy, other)
+	check(not board.add_dependency(other, heavy), "nor can a support be chained to wait for it afterwards")
+	var master := board.add_arrow(Vector2i(0, 2), Arrow.Direction.DOWN)
+	board.set_master(master)
+	check(not board.add_support(master, other), "the master arrow is never heavy")
+
+
+func test_heavy_supports_come_from_the_level_data() -> void:
+	var level := LevelData.new()
+	level.layout = ">.^\n...\n..v"
+	level.heavies = [Vector4i(0, 0, 2, 0), Vector4i(0, 0, 2, 2)]
+	var board := level.build_board()
+	check(board != null, "a level with heavy supports builds")
+	var heavy := board.get_arrow_at(Vector2i(0, 0))
+	check_eq(heavy.supports.size(), 2, "both supports listed")
+	check(board.is_braced(heavy.id), "held at the start")
+	var bad := LevelData.new()
+	bad.layout = ">.."
+	bad.heavies = [Vector4i(0, 0, 2, 0)]
+	var errors := PackedStringArray()
+	check(bad.build_board(errors) == null and not errors.is_empty(), "a support on an empty cell is an error")

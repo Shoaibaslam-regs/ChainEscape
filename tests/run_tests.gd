@@ -5,14 +5,18 @@ extends SceneTree
 const SUITE_PATHS: Array[String] = [
 	"res://tests/test_board_state.gd",
 	"res://tests/test_board_view.gd",
+	"res://tests/test_burning.gd",
 	"res://tests/test_levels.gd",
 	"res://tests/test_level_generator.gd",
 	"res://tests/test_progress.gd",
 	"res://tests/test_settings_and_achievements.gd",
 	"res://tests/test_daily.gd",
-	"res://tests/test_weekly.gd",
+	"res://tests/test_shop.gd",
+	"res://tests/test_leaderboard.gd",
+	"res://tests/test_sovereign_frame.gd",
 	"res://tests/test_profile.gd",
 	"res://tests/test_splash_and_theme.gd",
+	"res://tests/test_performance.gd",
 	"res://tests/test_app_flow.gd",
 ]
 
@@ -24,6 +28,7 @@ func _initialize() -> void:
 func _run() -> void:
 	# Tests check the real point thresholds, not the temporary unlock-all.
 	ArrowTheme.unlock_all = false
+	VaultTrack.unlock_all = false
 	var failures: PackedStringArray = []
 	var test_count: int = 0
 	for path: String in SUITE_PATHS:

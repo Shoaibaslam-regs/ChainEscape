@@ -7,12 +7,12 @@ func test_arrow_themes_unlock_by_points() -> void:
 	check(not ArrowTheme.is_unlocked("emerald", 495), "Emerald locked below 500")
 	check(ArrowTheme.is_unlocked("emerald", 500), "Emerald at 500")
 	check(ArrowTheme.is_unlocked("sapphire", 1200) and not ArrowTheme.is_unlocked("ruby", 4995), "Sapphire at 1200, Ruby not before 5000")
-	check(ArrowTheme.is_unlocked("onyx", 7500) and not ArrowTheme.is_unlocked("onyx", 7495), "Black at 7500")
+	check(ArrowTheme.is_shop(ArrowTheme.find("onyx")), "Black is sold in the Shop, never earned with points")
 	check(ArrowTheme.is_unlocked("snowflake", 10000) and not ArrowTheme.is_unlocked("snowflake", 9995), "Snowflake at 10000")
 	var order: Array[String] = []
 	for theme: Dictionary in ArrowTheme.THEMES:
 		order.append(theme["id"])
-	check_eq(order, ["gold", "emerald", "sapphire", "ruby", "onyx", "snowflake"], "Gold first (default), then the gems, Snowflake last")
+	check_eq(order, ["gold", "emerald", "sapphire", "ruby", "snowflake", "ember_forge", "moonlit", "coral_reef", "onyx"], "Gold first (default), then the gems, Snowflake, then the Shop's")
 	check_eq(ArrowTheme.skin_of(ArrowTheme.find("snowflake")), "ice", "Snowflake arrows are ice")
 	check_eq(ArrowTheme.skin_of(ArrowTheme.find("gold")), "metal", "the others are metal")
 	for theme: Dictionary in ArrowTheme.THEMES.slice(1):
@@ -24,8 +24,30 @@ func test_arrow_themes_unlock_by_points() -> void:
 	check(ArrowTheme.next_locked(999999).is_empty(), "all unlocked eventually")
 	var last := 0
 	for theme: Dictionary in ArrowTheme.THEMES:
+		if ArrowTheme.is_shop(theme):
+			continue
 		check(int(theme["points"]) >= last, "themes ordered by cost")
 		last = theme["points"]
+
+
+func test_shop_themes_open_only_when_bought() -> void:
+	var path := temp_save_path("theme_shop")
+	var before := ShopStore.current
+	ShopStore.current = null
+	check(not ArrowTheme.is_unlocked("moonlit", 999999), "points never open a Shop theme")
+	var shop := ShopStore.new(path)
+	ShopStore.current = shop
+	check_eq(ArrowTheme.resolve("moonlit", 999999)["id"], "gold", "not bought: Gold")
+	shop.buy(ShopStore.THEME_MOONLIT, null, null)
+	check_eq(ArrowTheme.resolve("moonlit", 0)["id"], "moonlit", "bought: worn")
+	check(not ArrowTheme.is_unlocked("coral_reef", 0), "the others stay shut")
+	check_eq(ArrowTheme.board_of(ArrowTheme.find("moonlit")).size(), 3, "with its own board")
+	check(ArrowTheme.board_of(ArrowTheme.find("ruby")).is_empty(), "the earned themes keep the open board")
+	check(not ArrowTheme.is_unlocked("onyx", 999999), "Black is not earned with points")
+	for item: String in [ShopStore.THEME_EMBER, ShopStore.THEME_MOONLIT, ShopStore.THEME_CORAL, ShopStore.THEME_BLACK]:
+		check_eq(ArrowTheme.of_shop_item(item).get("shop", ""), item, "%s is built" % item)
+	ShopStore.current = before
+	remove_file(path)
 
 
 func test_arrow_theme_setting_saved() -> void:
@@ -201,11 +223,11 @@ func test_points_achievements_catch_up_and_reward_frames() -> void:
 	var tracker := AchievementTracker.new(path)
 	var earned := tracker.sync_points(6000)
 	var ids := earned.map(func(d: Dictionary) -> String: return d["id"])
-	check(ids.has("emerald_finder") and ids.has("ruby_keeper"), "a player with 6,000 points already has Emerald Finder and Ruby Keeper")
+	check(ids.has("emerald_finder") and ids.has("ruby_keeper"), "a player with 6,000 points already has Emerald Finder and Crimsonite Keeper")
 	check(not ids.has("frost_lord"), "but not Frost Lord yet")
 	check(tracker.sync_points(6000).is_empty(), "syncing again changes nothing")
 	var rewards := AchievementTracker.DEFINITIONS.filter(func(d: Dictionary) -> bool: return d.has("frame"))
-	check_eq(rewards.map(func(d: Dictionary) -> String: return "%s>%s" % [d["id"], d["frame"]]), ["ruby_keeper>deer", "night_watch>owl", "frost_lord>dragon"], "Ruby Keeper earns the deer frame, Night Watch the owl, Frost Lord the dragon")
+	check_eq(rewards.map(func(d: Dictionary) -> String: return "%s>%s" % [d["id"], d["frame"]]), ["ruby_keeper>ruby_crown", "frost_lord>sapphire_star"], "each premium frame has its achievement")
 	check_eq(AchievementTracker.DEFINITIONS.size(), 21, "21 achievements")
 	remove_file(path)
 
@@ -244,7 +266,7 @@ func test_every_achievement_has_its_own_medal_and_the_best_are_shown_first() -> 
 func test_premium_themes_have_their_own_sounds() -> void:
 	var feedback := Feedback.new()
 	var own: Array[Feedback.Sound] = [Feedback.Sound.LEVEL_START, Feedback.Sound.TWIST_ARRIVE]
-	for theme: String in ["ruby", "onyx", "snowflake"]:
+	for theme: String in ["ruby", "onyx", "snowflake", "ember_forge"]:
 		feedback.arrow_theme = theme
 		check_eq(ArrowTheme.find(theme)["id"], theme, "%s is a real theme" % theme)
 		for sound: Feedback.Sound in own:
@@ -252,4 +274,25 @@ func test_premium_themes_have_their_own_sounds() -> void:
 		check_eq(feedback.stream_for(Feedback.Sound.EXIT), Feedback.STREAMS[Feedback.Sound.EXIT], "arrows leave with the same sound in every theme")
 	feedback.arrow_theme = "gold"
 	check(feedback.stream_for(Feedback.Sound.TWIST_ARRIVE) == null, "Gold has no twist sound")
+	feedback.free()
+
+
+func test_premium_breaks_have_light_sounds_of_their_own() -> void:
+	var feedback := Feedback.new()
+	Engine.get_main_loop().root.add_child(feedback)
+	var streams: Array = []
+	for style: String in PremiumChain.LINKS:
+		check(Feedback.BREAK_STREAMS.has(style), "%s has its sounds" % style)
+		for stream: AudioStream in Feedback.BREAK_STREAMS[style]:
+			check(not streams.has(stream), "%s shares none of them" % style)
+			streams.append(stream)
+	feedback.play_break("phoenix", false)
+	check_eq(feedback.last_break, "phoenix chain", "a chain")
+	feedback.play_break("phoenix", true)
+	check_eq(feedback.last_break, "phoenix lock", "then its lock")
+	feedback.play_break("phoenix", false)
+	check_eq(feedback.last_break, "phoenix lock", "chains broken together sound once")
+	feedback.sound_enabled = false
+	feedback.play_break("inferno", true)
+	check_eq(feedback.last_break, "phoenix lock", "silent when sound is off")
 	feedback.free()

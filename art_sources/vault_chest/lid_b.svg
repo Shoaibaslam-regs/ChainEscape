@@ -1,0 +1,23 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="322.683" height="169.707" viewBox="0 0 322.683 169.707" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Purple panel">
+<path id="Vector" d="M8.36585 1.19512H314.317C319.098 1.19512 321.488 3.85095 321.488 9.1626V160.545C321.488 165.856 318.832 168.512 313.52 168.512H9.1626C3.85095 168.512 1.19512 165.856 1.19512 160.545V9.1626C1.19512 3.85095 3.58537 1.19512 8.36585 1.19512Z" fill="url(#paint0_radial_0_45)" stroke-width="2.39024" stroke="url(#paint1_linear_0_45)"/>
+<path id="Vector_2" opacity="0.7" d="M317.504 30.6748V10.7561C317.504 6.50677 315.645 4.38211 311.927 4.38211H10.7561C7.03796 4.38211 5.17888 6.50677 5.17888 10.7561V30.6748" stroke-width="1.19512" stroke-linecap="round" stroke="#C07AD9"/>
+<path id="Vector_3" opacity="0.55" d="M4.38213 150.187V158.154C4.38213 162.935 7.30354 165.325 13.1464 165.325H309.537C315.379 165.325 318.301 162.935 318.301 158.154V150.187" stroke-width="3.18699" stroke="#1E1037"/>
+<path id="Vector_4" opacity="0.4" d="M17.9268 154.171H304.756" stroke-width="0.796748" stroke="#A15AC2"/>
+</g>
+<defs>
+<radialGradient id="paint0_radial_0_45" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(138.921 39.678) scale(265.843 138.873)">
+<stop stop-color="#9853CA"/>
+<stop offset="0.32" stop-color="#6C2E9E"/>
+<stop offset="0.66" stop-color="#451C70"/>
+<stop offset="0.88" stop-color="#2B124B"/>
+<stop offset="1" stop-color="#190E2E"/>
+</radialGradient>
+<linearGradient id="paint1_linear_0_45" x1="1.19512" y1="1.19512" x2="1.19512" y2="168.512" gradientUnits="userSpaceOnUse">
+<stop stop-color="#D78EF0"/>
+<stop offset="0.25" stop-color="#8F4CB8"/>
+<stop offset="0.62" stop-color="#502579"/>
+<stop offset="1" stop-color="#23103D"/>
+</linearGradient>
+</defs>
+</svg>

@@ -9,13 +9,24 @@ signal home_requested
 signal settings_requested
 ## The player chose USE IT on a newly earned arrow skin.
 signal arrow_theme_chosen(theme_id: String)
-## A Daily or Weekly puzzle was solved and the player is done with it.
+## A Daily puzzle was solved and the player is done with it.
 signal challenge_finished
+## The Vault countdown on Level finish was tapped (Main opens the Vault).
+signal vault_requested
 
-enum State { INTRO, PLAYING, PAUSED, OUT_OF_MOVES, COMPLETE, ACHIEVEMENT, ERROR }
+enum State { INTRO, PLAYING, PAUSED, OUT_OF_MOVES, COMPLETE, ACHIEVEMENT, ERROR, EXPLODED }
 
 const KEY_FULL := preload("res://assets/icons/key_full.svg")
 const KEY_SPENT := preload("res://assets/icons/key_spent.svg")
+const STAT_ARROW := preload("res://assets/icons/stat_arrow.svg")
+const STAT_LOCK := preload("res://assets/icons/stat_lock.svg")
+const PAUSE_ICONS: Array[Texture2D] = [preload("res://assets/icons/pause.svg"), preload("res://assets/icons/pause_white.svg")]
+const RESTART_ICONS: Array[Texture2D] = [preload("res://assets/icons/restart.svg"), preload("res://assets/icons/restart_white.svg")]
+## The counters' grey on the plain screen (the scene file's dark colour).
+const COUNTER_COLOR := Color("C9D0DC")
+## The whole screen's theme look (ThemeScreen.of), {} for the plain screen.
+var _look: Dictionary = {}
+var _theme_scene := ThemeScene.new()
 
 ## Lets the last arrow finish leaving before the completion panel appears.
 const COMPLETE_DELAY_SECONDS := 0.45
@@ -37,6 +48,10 @@ const COMPLETE_VIBRATION_MS := 45
 @onready var _hint_count: Label = %HintCount
 var _hints: HintStore
 var _hint_glow := HintGlow.new()
+## The arrow of the hint being shown, until it is released (-1: none). One
+## hint at a time: the button rests meanwhile, so no hint is wasted.
+var _hinted_id: int = -1
+const HINT_RESTING := Color(1, 1, 1, 0.45)
 var _hint_offer := HintOfferPanel.new()
 ## A soft red wash over the whole screen when a wrong move is counted.
 var _wrong_flash := ColorRect.new()
@@ -48,11 +63,27 @@ const KEY_DROP_SECONDS := 0.6
 ## Out of moves: the board dims and a sad face shows this long before the
 ## Out of moves card (watch an ad for +1 move, or restart) rises.
 const BOARD_DIMMED := Color(0.4, 0.4, 0.45)
+## A bomb went off: how long the blast plays before the card rises, and
+## the screen shake.
+const BLAST_CARD_DELAY := 1.15
+const SHAKE_SECONDS := 0.45
+const SHAKE_PIXELS := 18.0
+const BLAST_VIBRATION_MS := 140
+## Burning arrows: a short buzz as an arrow catches, a stronger one at the
+## critical warning; the HUD's fire counter (burning / limit) pulses red
+## while the board is at its limit.
+const CATCH_VIBRATION_MS := 18
+const CRITICAL_VIBRATION_MS := 90
+const FIRE_CRITICAL_COLOR := Color("FF5A3C")
+var _fire_group := HBoxContainer.new()
+var _fire_divider := ColorRect.new()
+var _fire_label := Label.new()
+var _fire_pulse: Tween
+const TICK_VIBRATION_MS := 12
 var _broken_key := BrokenKeyFx.new()
 var _out_tween: Tween
 @onready var _pause_panel: PausePanel = %PausePanel
 @onready var _complete_panel: CompletePanel = %CompletePanel
-@onready var _tip_label: Label = %TipLabel
 
 ## Delay before the hand appears (after the fly-in, or after a move).
 const HAND_DELAY_SECONDS := 0.7
@@ -78,21 +109,39 @@ var _level_number: int = 0
 var _state: State = State.PLAYING
 var _wrong_taps: int = 0
 var _chains_broken: int = 0
+## This level's How to play tip (the first levels), shown in a pop-up.
+var _tip: String = ""
+## Seconds spent actually playing this level: not during the intro, a
+## pop-up, the pause card or Out of moves (shown on Level complete).
+var _play_seconds: float = 0.0
+## The longest step one frame may add (e.g. the first frame back after the
+## phone slept).
+const MAX_FRAME_SECONDS := 0.5
 var _pending_unlocks: Array[Dictionary] = []
 var _release_streak := ReleaseStreak.new()
 var _current_level: LevelData
 var _master_released: bool = false
-## Set while playing a Daily or Weekly puzzle (null for numbered levels).
+## Set while playing the Daily puzzle (null for numbered levels).
 var _challenge: ChallengeMode
 ## "New arrow skin" pop-up, shown after Level complete when points earn one.
 var _skin_panel := SkinUnlockPanel.new()
 ## Arrow themes the last clear earned, still to show.
 var _pending_skins: Array[Dictionary] = []
+## TEMPORARY (the Test screen): a sandbox level. Nothing is saved: no
+## progress, stars, points, achievements, chests or hints used, and every
+## twist on the level is explained as if new (and stays unseen).
+var test_mode: bool = false
+## The Vault chest to open after Level finish (its number), or 0.
+var _pending_chest: int = 0
+var _vault_chest := VaultChestPanel.new()
 ## What to do once all pending achievements have been shown.
 var _after_achievements: Callable
 
 
 func _ready() -> void:
+	_theme_scene.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_theme_scene)
+	move_child(_theme_scene, $ScreenBackground.get_index() + 1)
 	_pause_button.pressed.connect(pause)
 	_restart_button.pressed.connect(restart)
 	_hint_button.pressed.connect(use_hint)
@@ -115,16 +164,41 @@ func _ready() -> void:
 	_hint_count.add_theme_stylebox_override("normal", _badge_style())
 	_board_view.arrow_exited.connect(_on_arrow_exited)
 	_board_view.twist_arriving.connect(_play_sound.bind(Feedback.Sound.TWIST_ARRIVE, 1.0))
-	_board_view.spinners_turned.connect(_play_sound.bind(Feedback.Sound.SPINNER_TURN, 1.0))
+	_board_view.winds_turned.connect(_play_sound.bind(Feedback.Sound.SPINNER_TURN, 1.0))
 	_board_view.ice_thawed.connect(func(_arrow: Arrow) -> void: _play_sound(Feedback.Sound.ICE_CRACK))
+	# Magnets: the pulled arrow slides; electric arrows: a sharp snap as
+	# the chains they crossed break.
+	_board_view.magnet_pulled.connect(func(_arrow: Arrow) -> void: _play_sound(Feedback.Sound.CHAIN_SLIDE, 1.2))
+	_board_view.chains_zapped.connect(func(_count: int) -> void: _play_sound(Feedback.Sound.LOCK_SNAP, 1.35))
 	_board_view.twins_released.connect(func(_first: Arrow, _second: Arrow) -> void: _play_sound(Feedback.Sound.TWINS_RELEASE))
 	_board_view.stones_dropped.connect(func(_count: int) -> void: _play_sound(Feedback.Sound.BLOCKED, 0.55))
+	# Heavy arrows: stone cracks as a brace falls, a deep snap when it is
+	# free, and a low thud (with a short buzz) as it pushes off.
+	_board_view.heavy_weakened.connect(func(_arrow: Arrow) -> void: _play_sound(Feedback.Sound.ICE_CRACK, 0.7))
+	_board_view.heavy_released.connect(func(_arrow: Arrow) -> void: _play_sound(Feedback.Sound.LOCK_SNAP, 0.6))
+	_board_view.heavy_escaped.connect(func(_arrow: Arrow) -> void:
+		_play_sound(Feedback.Sound.BLOCKED, 0.45)
+		if _feedback != null:
+			_feedback.vibrate(25))
 	_board_view.arrow_blocked.connect(_on_wrong_tap.unbind(2))
 	_board_view.arrow_locked.connect(_on_locked_tap.unbind(2))
 	_board_view.arrow_retapped.connect(_on_retap.unbind(1))
 	_board_view.chain_broken.connect(_on_chain_broken.unbind(2))
+	_board_view.plain_chain_broken.connect(_play_sound.bind(Feedback.Sound.CHAIN_BREAK))
+	_board_view.premium_broken.connect(func(style: String, is_lock: bool) -> void:
+		if _feedback != null:
+			_feedback.play_break(style, is_lock))
 	_board_view.board_cleared.connect(_on_board_cleared)
 	_board_view.master_released.connect(func(_master: Arrow) -> void: _master_released = true)
+	_board_view.bomb_ticked.connect(_on_bomb_ticked)
+	_board_view.bomb_defused.connect(func(_arrow: Arrow) -> void: _play_sound(Feedback.Sound.BOMB_DEFUSE))
+	_board_view.bomb_exploded.connect(_on_bomb_exploded)
+	_board_view.fire_spread.connect(_on_fire_spread.unbind(2))
+	_board_view.fire_extinguished.connect(_on_fire_extinguished.unbind(1))
+	_board_view.fire_critical.connect(_on_fire_critical.unbind(2))
+	_board_view.fire_calmed.connect(func(_count: int, _limit: int) -> void: _update_fire_counter())
+	_board_view.fire_failed.connect(_on_fire_failed.unbind(1))
+	_build_fire_counter()
 	_twist_popup.dismissed.connect(_on_twist_popup_dismissed)
 	_out_of_moves_panel.restart_requested.connect(restart)
 	_out_of_moves_panel.home_requested.connect(home_requested.emit)
@@ -133,7 +207,9 @@ func _ready() -> void:
 	_board_view.add_child(_hand)
 	_board_view.resized.connect(func() -> void:
 		if _hand.visible:
-			_reposition_hand())
+			_reposition_hand()
+		if _hint_glow.visible:
+			_reshow_hint())
 	_pause_panel.resume_requested.connect(resume)
 	_pause_panel.restart_requested.connect(restart)
 	_pause_panel.settings_requested.connect(settings_requested.emit)
@@ -149,6 +225,16 @@ func _ready() -> void:
 	_skin_panel.later_requested.connect(func() -> void:
 		_play_sound(Feedback.Sound.BUTTON)
 		_show_next_achievement_or_continue())
+	add_child(_vault_chest)
+	_vault_chest.collected.connect(_show_next_achievement_or_continue)
+	_vault_chest.open_requested.connect(_open_found_chest)
+	# The result cards name the level; on short screens their stars and
+	# trophy stand where the header's title is.
+	for panel: Control in [_complete_panel, _achievement_panel]:
+		panel.visibility_changed.connect(func() -> void:
+			var shown := 0.0 if _complete_panel.visible or _achievement_panel.visible else 1.0
+			_level_title.modulate.a = shown
+			_overline.modulate.a = shown)
 
 
 ## [param achievements] and [param feedback] are optional so the screen can
@@ -160,8 +246,13 @@ func setup(levels: LevelSequence, progress: ProgressStore, achievements: Achieve
 	_achievements = achievements
 	_feedback = feedback
 	_skin_panel.set_feedback(feedback)
+	_skin_panel.reduced_motion = reduced_motion
+	_vault_chest.set_feedback(feedback)
 	_reduced_motion = reduced_motion
+	_complete_panel.reduced_motion = reduced_motion
+	_achievement_panel.reduced_motion = reduced_motion
 	_board_view.idle_animations = not reduced_motion
+	_theme_scene.set_calm(reduced_motion)
 
 
 ## Loads and shows level [param level_number] (1-based). Shows an error
@@ -178,13 +269,13 @@ func play_daily(date_key: String, level: LevelData, store: DailyStore) -> void:
 	play_challenge(DailyMode.new(date_key, store), level)
 
 
-## Plays a Daily or Weekly puzzle: no move limit, its own texts and saving.
+## Plays the Daily puzzle: no move limit, its own texts and saving.
 func play_challenge(mode: ChallengeMode, level: LevelData) -> void:
 	_challenge = mode
 	_load(level, mode.title(), mode.missing_message())
 
 
-## True while playing a Daily or Weekly puzzle (not a numbered level).
+## True while playing the Daily puzzle (not a numbered level).
 func is_daily() -> bool:
 	return _challenge != null
 
@@ -197,6 +288,7 @@ func _load(level: LevelData, title: String, missing_message: String) -> void:
 	_close_overlays()
 	_wrong_taps = 0
 	_chains_broken = 0
+	_play_seconds = 0.0
 	_pending_unlocks.clear()
 	_release_streak.reset()
 	_master_released = false
@@ -204,8 +296,8 @@ func _load(level: LevelData, title: String, missing_message: String) -> void:
 	_hand.hide_hand()
 	_hand_request += 1
 	_hint_glow.stop()
+	_hinted_id = -1
 	_guided_left = 0
-	_tip_label.hide()
 	if level == null:
 		_show_error(missing_message)
 		return
@@ -224,9 +316,9 @@ func _load(level: LevelData, title: String, missing_message: String) -> void:
 	_overline.text = _overline_for(level)
 	# EXTREME levels warn in coral; everything else stays gold.
 	if level.is_extreme:
-		_overline.add_theme_color_override("font_color", Palette.CORAL)
+		_overline.add_theme_color_override("font_color", _warning_color())
 	else:
-		_overline.remove_theme_color_override("font_color")
+		_set_font_color(_overline, _look.get("accent"))
 	_restart_button.disabled = false
 	_pause_button.disabled = false
 	_hint_button.disabled = false
@@ -241,8 +333,10 @@ func _load(level: LevelData, title: String, missing_message: String) -> void:
 	var has_locks := _count_locked(board) > 0
 	_locks_group.visible = has_locks
 	_locks_divider.visible = has_locks
+	_fire_group.visible = _board_view.has_fire()
+	_fire_divider.visible = _fire_group.visible
 	_update_counters()
-	_show_tip(level.tip if not is_daily() else "")
+	_tip = level.tip if not is_daily() else ""
 	_guided_left = level.guided_moves if not is_daily() else 0
 	# Tutorial levels and the Daily challenge have no wrong-move limit.
 	var limited := not is_daily() and _levels != null and _levels.is_generated(_level_number)
@@ -251,7 +345,7 @@ func _load(level: LevelData, title: String, missing_message: String) -> void:
 	# The board always comes first; a twist pop-up (if any) rises over it once
 	# the arrows have landed. Play starts when it is dismissed.
 	_unseen_twists = _find_unseen_twists(level)
-	_state = State.INTRO if (TwistPopup.is_needed(level) or not _unseen_twists.is_empty()) and not is_daily() else State.PLAYING
+	_state = State.INTRO if (TwistPopup.is_needed(level) or not _unseen_twists.is_empty() or not _tip.is_empty()) and not is_daily() else State.PLAYING
 	_play_sound(Feedback.Sound.LEVEL_START)
 	if not _reduced_motion:
 		_board_view.play_intro()
@@ -270,16 +364,6 @@ func _on_board_intro_finished() -> void:
 	elif _state == State.PLAYING:
 		_announce_moves()
 	_schedule_hand()
-
-
-func _show_tip(tip: String) -> void:
-	_tip_label.text = tip
-	_tip_label.visible = not tip.is_empty()
-	if _tip_label.visible and not _reduced_motion:
-		_tip_label.modulate.a = 0.0
-		create_tween().tween_property(_tip_label, "modulate:a", 1.0, 0.5).set_delay(0.4)
-	else:
-		_tip_label.modulate.a = 1.0
 
 
 ## The arrow a beginner should tap now: one that can leave, preferring one
@@ -327,7 +411,7 @@ func get_hand_target() -> int:
 
 
 func get_tip_text() -> String:
-	return _tip_label.text if _tip_label.visible else ""
+	return _tip
 
 
 func _on_twist_popup_dismissed() -> void:
@@ -381,6 +465,11 @@ func resume() -> void:
 
 ## Android back button. Returns true when handled here.
 func handle_back() -> bool:
+	if _vault_chest.visible:
+		# Back on the found chest keeps it for later.
+		_vault_chest.close()
+		_show_next_achievement_or_continue()
+		return true
 	if _skin_panel.visible:
 		# Back on the new-skin pop-up means LATER.
 		_show_next_achievement_or_continue()
@@ -389,7 +478,7 @@ func handle_back() -> bool:
 		_hint_offer.close()
 		return true
 	match _state:
-		State.OUT_OF_MOVES:
+		State.OUT_OF_MOVES, State.EXPLODED:
 			restart()
 		State.INTRO:
 			_board_view.finish_intro()
@@ -422,6 +511,83 @@ func set_arrow_theme(theme: Dictionary) -> void:
 		_feedback.arrow_theme = theme["id"]
 	_board_view.apply_theme(theme)
 	_twist_popup.set_arrow_theme(theme)
+	_complete_panel.arrow_theme = theme
+	_achievement_panel.arrow_theme = theme
+	_dress_screen(theme)
+
+
+## The scene, header, counters and board card follow the theme (ThemeScreen).
+func _dress_screen(theme: Dictionary) -> void:
+	_look = ThemeScreen.of(theme)
+	var themed := not _look.is_empty()
+	_theme_scene.show_theme(String(theme["id"]) if themed else "")
+	# The scene covers it all: don't paint the plain background under it.
+	$ScreenBackground.visible = not themed
+	_board_view.screen_look = _look
+	_set_font_color(_level_title, _look.get("title"))
+	_set_font_color(_message, _look.get("title"))
+	var extreme := _current_level != null and _current_level.is_extreme
+	_set_font_color(_overline, _warning_color() if extreme else _look.get("accent"))
+	for label: Label in [_arrows_label, _locks_label, _fire_label]:
+		label.add_theme_color_override("font_color", _look["text"] if themed else Palette.for_mode(COUNTER_COLOR))
+	for divider: ColorRect in [_locks_divider, _fire_divider]:
+		divider.color = Color(_look["line"], 0.4) if themed else Color(1, 1, 1, 0.12)
+	_dress_button(_pause_button, PAUSE_ICONS)
+	_dress_button(_restart_button, RESTART_ICONS)
+	(%ArrowsIcon as TextureRect).texture = ArrowView.SKIN_ART.get(ArrowTheme.style_of(theme), STAT_ARROW) if themed else STAT_ARROW
+	(%LocksIcon as TextureRect).texture = Stamp.padlock_icon(ArrowTheme.padlock_of(theme), ArrowTheme.chain_of(theme)) if themed else STAT_LOCK
+	for icon: TextureRect in [%ArrowsIcon, %LocksIcon]:
+		# The board's own art, shrunk smoothly and a little bigger.
+		icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS if themed else CanvasItem.TEXTURE_FILTER_PARENT_NODE
+		icon.custom_minimum_size = Vector2.ONE * (40.0 if themed else 30.0)
+	var key_tint: ShaderMaterial = ThemeScreen.tint(_look["key"][0], _look["key"][1], _look["key"][2]) if themed else null
+	for key: Node in _pips.get_children():
+		(key as CanvasItem).material = key_tint
+	# Its style boxes are empty: only the bulb is recoloured.
+	_hint_button.material = ThemeScreen.tint(_look["accent"], _look["accent"], _look["accent"]) if themed else null
+	var badge := _badge_style()
+	if themed:
+		badge.bg_color = _look["badge"]
+	_hint_count.add_theme_stylebox_override("normal", badge)
+	_hint_count.add_theme_color_override("font_color", _look["ink"] if themed else Palette.GOLD_INK)
+
+
+## EXTREME levels' coral, clear on the theme's scene.
+func _warning_color() -> Color:
+	if _look.is_empty():
+		return Palette.CORAL
+	return Color("FFA79B") if Color(_look["title"]).get_luminance() > 0.5 else Color("B93A2C")
+
+
+func _dress_button(button: Button, icons: Array[Texture2D]) -> void:
+	var themed := not _look.is_empty()
+	button.icon = icons[1 if themed else 0]
+	for state: String in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color", "icon_hover_pressed_color"]:
+		if themed:
+			button.add_theme_color_override(state, _look["accent"])
+		else:
+			button.remove_theme_color_override(state)
+	for state: String in ["normal", "hover", "pressed"]:
+		button.remove_theme_stylebox_override(state)
+		if not themed:
+			continue
+		var box := (button.get_theme_stylebox(state) as StyleBoxFlat).duplicate() as StyleBoxFlat
+		var fill := Color(_look["button"], 0.86)
+		box.bg_color = fill if state == "normal" else (fill.lightened(0.06) if state == "hover" else fill.darkened(0.12))
+		box.border_color = Color(_look["line"], 0.75)
+		button.add_theme_stylebox_override(state, box)
+
+
+## [param color] null: back to the label's own style.
+static func _set_font_color(label: Label, color: Variant) -> void:
+	if color == null:
+		label.remove_theme_color_override("font_color")
+	else:
+		label.add_theme_color_override("font_color", color)
+
+
+func get_theme_scene() -> ThemeScene:
+	return _theme_scene
 
 
 func get_arrow_metal() -> PackedColorArray:
@@ -474,7 +640,7 @@ func get_status_text() -> String:
 
 ## Quick releases build a streak: each one plays the release note a step
 ## higher, and milestones show a praise word with a sparkle.
-## The player's hints (numbered levels only; Daily and Weekly stay pure).
+## The player's hints (numbered levels only; the Daily stays pure).
 func set_hint_store(store: HintStore) -> void:
 	if _hints != null and _hints.changed.is_connected(_on_hints_changed):
 		_hints.changed.disconnect(_on_hints_changed)
@@ -488,6 +654,7 @@ func set_hint_store(store: HintStore) -> void:
 func _flash_wrong() -> void:
 	if _wrong_flash_tween != null and _wrong_flash_tween.is_valid():
 		_wrong_flash_tween.kill()
+	_wrong_flash.color = Palette.CORAL
 	_wrong_flash.modulate.a = 0.0
 	_wrong_flash.visible = true
 	_wrong_flash_tween = create_tween()
@@ -556,13 +723,18 @@ func use_hint() -> void:
 	var board := _board_view.get_board()
 	if board == null:
 		return
+	# The last hint is still on the board: release its arrow first.
+	if is_hint_active():
+		return
 	if _hints.get_hints() <= 0:
 		_open_hint_offer()
 		return
 	var id := HintFinder.best_arrow(board)
 	if id == -1:
 		return
-	_hints.use_hint()
+	if not test_mode:
+		_hints.use_hint()
+	_hinted_id = id
 	# The light leaves the hint bulb and travels to the arrow.
 	var from: Variant = null
 	if not _reduced_motion:
@@ -571,6 +743,46 @@ func use_hint() -> void:
 	_hint_glow.show_at(_board_view.cell_to_local(board.get_arrow(id).cell), _board_view.get_cell_size(), id, from)
 	_play_sound(Feedback.Sound.UNLOCK)
 	_update_hint_button()
+
+
+## True while a hinted arrow still waits on the board.
+func is_hint_active() -> bool:
+	var board := _board_view.get_board()
+	return _hinted_id != -1 and board != null and board.get_arrow(_hinted_id) != null
+
+
+## Puts the glow back on the hinted arrow (after a resize or a +1 move).
+func _reshow_hint() -> void:
+	if is_hint_active():
+		_hint_glow.show_at(_board_view.cell_to_local(_board_view.get_board().get_arrow(_hinted_id).cell), _board_view.get_cell_size(), _hinted_id)
+
+
+## An arrow left. The hinted one: the hint is used up and the button wakes.
+## Another: the hint stays, or moves (free) to a new arrow when the board
+## changed so that its arrow is no longer a good move.
+func _follow_hint() -> void:
+	if _hinted_id == -1:
+		return
+	if is_hint_active() and not _hint_still_good():
+		_hinted_id = HintFinder.best_arrow(_board_view.get_board())
+	if is_hint_active():
+		_reshow_hint()
+	else:
+		_hinted_id = -1
+		_hint_glow.stop()
+	_update_hint_button()
+
+
+func _hint_still_good() -> bool:
+	var board := _board_view.get_board()
+	if not board.can_exit(_hinted_id):
+		return false
+	if not board.has_specials():
+		return true
+	# Special arrows: the order matters, so the rest must still be solvable.
+	var after := board.duplicate_state()
+	after.try_exit(_hinted_id)
+	return after.is_cleared() or not BoardSolver.solve_sequence(after).is_empty()
 
 
 ## The arrow the hint glow is showing, or -1.
@@ -585,7 +797,9 @@ func _flash_hint_button() -> void:
 	tween.tween_property(_hint_button, "scale", Vector2.ONE * 1.3, 0.08)
 	tween.parallel().tween_property(_hint_button, "modulate", Color(1.6, 1.4, 0.8), 0.08)
 	tween.tween_property(_hint_button, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tween.parallel().tween_property(_hint_button, "modulate", Color.WHITE, 0.3)
+	tween.parallel().tween_property(_hint_button, "modulate", HINT_RESTING, 0.3)
+	# The arrow may already be gone by now.
+	tween.tween_callback(_update_hint_button)
 
 
 func get_hint_button() -> Button:
@@ -597,6 +811,7 @@ func _update_hint_button() -> void:
 		return
 	var available := _hints != null and not is_daily()
 	_hint_button.visible = available
+	_hint_button.modulate = HINT_RESTING if is_hint_active() else Color.WHITE
 	if available:
 		# Out of hints: "AD" (watch an ad for one) instead of a dead "0".
 		_hint_count.text = str(_hints.get_hints()) if _hints.get_hints() > 0 else "AD"
@@ -615,7 +830,7 @@ static func _badge_style() -> StyleBoxFlat:
 
 
 func _on_arrow_exited(arrow: Arrow) -> void:
-	_hint_glow.stop()
+	_follow_hint()
 	if _guided_left > 0:
 		_guided_left -= 1
 		_schedule_hand()
@@ -626,6 +841,29 @@ func _on_arrow_exited(arrow: Arrow) -> void:
 		_praise_popup.show_praise(praise, _praise_point(arrow))
 		_play_sound(Feedback.Sound.PRAISE)
 	_update_counters()
+	_check_sealed()
+
+
+## A rock's stone may have walled an arrow in for good. If no release order
+## can finish the level now, the stone lands, the sealed arrows turn red
+## (ringed, a dashed line to the stone) and the SEALED IN! card offers a
+## restart: no extra move could help, so it doesn't wait for moves to run out.
+func _check_sealed() -> void:
+	var board := _board_view.get_board()
+	if _state != State.PLAYING or board == null or board.last_stones().is_empty() or board.is_cleared():
+		return
+	var sealed := _board_view.sealed_arrows()
+	if sealed.is_empty() or not BoardSolver.solve_sequence(board).is_empty():
+		return
+	_state = State.EXPLODED
+	_board_view.input_locked = true
+	var landing := create_tween()
+	landing.tween_interval(BoardView.STONE_DROP_SECONDS)
+	landing.tween_callback(func() -> void:
+		if _state != State.EXPLODED:
+			return
+		_board_view.show_sealed(sealed)
+		_fail_with_shake(Feedback.Sound.BLOCKED, func() -> void: _out_of_moves_panel.open_sealed(_arrow_progress())))
 
 
 func _on_wrong_tap() -> void:
@@ -710,10 +948,6 @@ func _end_out_of_moves_moment() -> void:
 	_board_view.modulate = Color.WHITE
 
 
-func get_broken_key() -> BrokenKeyFx:
-	return _broken_key
-
-
 func _on_extra_move_requested() -> void:
 	if _ads == null:
 		_out_of_moves_panel.show_ad_unavailable()
@@ -733,6 +967,7 @@ func _on_ad_finished(rewarded: bool) -> void:
 	_end_out_of_moves_moment()
 	_board_view.input_locked = false
 	_state = State.PLAYING
+	_reshow_hint()
 	_update_moves()
 
 
@@ -781,6 +1016,8 @@ var _unseen_twists: PackedStringArray = PackedStringArray()
 
 func _find_unseen_twists(level: LevelData) -> PackedStringArray:
 	var unseen := PackedStringArray()
+	if test_mode and level != null:
+		return level.twists.duplicate()
 	if level == null or _progress == null or is_daily():
 		return unseen
 	for twist: String in level.twists:
@@ -792,8 +1029,12 @@ func _find_unseen_twists(level: LevelData) -> PackedStringArray:
 ## Explains the level's twist (its debut), or any twist met for the first
 ## time, then remembers them as seen.
 func _open_twist_popup(level: LevelData) -> void:
+	# The first levels: How to play (they bring no twists).
+	if not _tip.is_empty() and not TwistPopup.is_needed(level) and _unseen_twists.is_empty():
+		_twist_popup.open_tip(_tip)
+		return
 	_twist_popup.open(level, _unseen_twists)
-	if _progress != null:
+	if _progress != null and not test_mode:
 		_progress.mark_twists_seen(level.twists)
 	_unseen_twists = PackedStringArray()
 
@@ -834,6 +1075,7 @@ func _play_counters_intro() -> void:
 func _drop_key(slot: TextureRect) -> void:
 	var lost := TextureRect.new()
 	lost.texture = KEY_FULL
+	lost.material = slot.material
 	lost.expand_mode = slot.expand_mode
 	lost.stretch_mode = slot.stretch_mode
 	lost.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -864,25 +1106,202 @@ func get_out_of_moves_panel() -> OutOfMovesPanel:
 
 func _on_chain_broken() -> void:
 	_chains_broken += 1
-	_play_sound(Feedback.Sound.CHAIN_BREAK)
 	_update_counters()
+
+
+func _process(delta: float) -> void:
+	# The clock starts once the arrows have landed.
+	if _state == State.PLAYING and not _board_view.is_intro_playing():
+		_play_seconds += minf(delta, MAX_FRAME_SECONDS)
+	# Bombs count down only while the level is really being played: never
+	# paused, during the intro or a pop-up, or behind the hint offer.
+	_board_view.bomb_clock_running = _state == State.PLAYING and not _hint_offer.visible and not _twist_popup.visible
+	# The fire spreads on the same clock.
+	_board_view.fire_clock_running = _board_view.bomb_clock_running
+
+
+# --- Bomb arrows -----------------------------------------------------------
+
+## The last seconds tick audibly (and with a tiny buzz).
+func _on_bomb_ticked(_arrow: Arrow, seconds_left: int) -> void:
+	if seconds_left <= int(BombArt.CRITICAL_SECONDS):
+		_play_sound(Feedback.Sound.BOMB_TICK, 1.0 + 0.06 * (int(BombArt.CRITICAL_SECONDS) - seconds_left))
+		if _feedback != null:
+			_feedback.vibrate(TICK_VIBRATION_MS)
+
+
+## Time ran out: boom, a shake, then the board dims and the card offers a
+## restart (the same failure flow as running out of moves).
+func _on_bomb_exploded(_arrow: Arrow) -> void:
+	if _state != State.PLAYING:
+		return
+	_fail_with_shake(Feedback.Sound.BOMB_EXPLODE, func() -> void: _out_of_moves_panel.open_exploded(_arrow_progress()))
+
+
+## The level is lost to a twist (a bomb or the fire): [param sound], a buzz
+## and a screen shake, then the board dims and [param open_card] shows the
+## failure card (with Restart).
+func _fail_with_shake(sound: Feedback.Sound, open_card: Callable) -> void:
+	_state = State.EXPLODED
+	_release_streak.reset()
+	_hint_glow.stop()
+	_hand.hide_hand()
+	_hand_request += 1
+	_play_sound(sound)
+	if _feedback != null:
+		_feedback.vibrate(BLAST_VIBRATION_MS)
+	_end_out_of_moves_moment()
+	_out_tween = create_tween()
+	if not _reduced_motion:
+		var steps := 9
+		for step: int in steps:
+			var strength := SHAKE_PIXELS * (1.0 - float(step) / steps)
+			var jolt := Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)).normalized() * strength
+			_out_tween.tween_property(self, "position", jolt, SHAKE_SECONDS / steps)
+		_out_tween.tween_property(self, "position", Vector2.ZERO, 0.05)
+		_out_tween.tween_interval(maxf(BLAST_CARD_DELAY - SHAKE_SECONDS, 0.0))
+	_out_tween.tween_property(_board_view, "modulate", BOARD_DIMMED, 0.35)
+	_out_tween.tween_callback(func() -> void:
+		if _state == State.EXPLODED:
+			open_card.call())
+
+
+# --- Burning arrows --------------------------------------------------------
+
+## The HUD's fire counter (next to the locks): a flame from the design and
+## "burning / limit". Shown on Burning Arrow levels only.
+func _build_fire_counter() -> void:
+	var row := _locks_group.get_parent()
+	_fire_divider.custom_minimum_size = Vector2(2, 28)
+	_fire_divider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_fire_divider.color = Color(1, 1, 1, 0.12)
+	_fire_divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fire_group.name = "FireGroup"
+	_fire_group.tooltip_text = "Burning arrows"
+	_fire_group.add_theme_constant_override("separation", 8)
+	var icon := TextureRect.new()
+	var flame := AtlasTexture.new()
+	flame.atlas = FireArt.FLAMES
+	# The upper flames of the design's "Flames" part.
+	flame.region = Rect2(42.0 * 2.0, 40.0 * 2.0, 128.0 * 2.0, 72.0 * 2.0)
+	icon.texture = flame
+	icon.custom_minimum_size = Vector2(36, 30)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_fire_group.add_child(icon)
+	_fire_label.theme_type_variation = &"HeadingLabel"
+	_fire_label.add_theme_font_size_override("font_size", 30)
+	_fire_label.name = "FireLabel"
+	_fire_group.add_child(_fire_label)
+	row.add_child(_fire_divider)
+	row.move_child(_fire_divider, _locks_group.get_index() + 1)
+	row.add_child(_fire_group)
+	row.move_child(_fire_group, _fire_divider.get_index() + 1)
+	_fire_group.hide()
+	_fire_divider.hide()
+
+
+func _update_fire_counter() -> void:
+	var fire := _board_view.get_fire()
+	if fire == null:
+		return
+	_fire_label.text = "%d/%d" % [fire.burning_count(), fire.limit]
+	var critical := fire.is_critical() or fire.has_failed()
+	# Light or dark: the same colour as the arrows counter, red when critical.
+	_fire_label.add_theme_color_override("font_color", FIRE_CRITICAL_COLOR if critical else _arrows_label.get_theme_color("font_color"))
+	if _fire_pulse != null and _fire_pulse.is_valid():
+		_fire_pulse.kill()
+	_fire_group.scale = Vector2.ONE
+	if critical and not _reduced_motion:
+		_fire_group.pivot_offset = _fire_group.size * 0.5
+		_fire_pulse = create_tween().set_loops()
+		_fire_pulse.tween_property(_fire_group, "scale", Vector2.ONE * 1.12, 0.35).set_trans(Tween.TRANS_SINE)
+		_fire_pulse.tween_property(_fire_group, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_SINE)
+
+
+func get_fire_label() -> Label:
+	return _fire_label
+
+
+func get_fire_group() -> Control:
+	return _fire_group
+
+
+func _on_fire_spread() -> void:
+	_play_sound(Feedback.Sound.FIRE_CATCH)
+	if _feedback != null:
+		_feedback.vibrate(CATCH_VIBRATION_MS)
+	_update_fire_counter()
+
+
+func _on_fire_extinguished() -> void:
+	_play_sound(Feedback.Sound.FIRE_OUT)
+	_update_fire_counter()
+
+
+## The board reached its limit: a warning (alarm, buzz, a red flash and
+## the counter pulsing). One more catching fire loses the level.
+func _on_fire_critical() -> void:
+	_play_sound(Feedback.Sound.FIRE_WARNING)
+	if _feedback != null:
+		_feedback.vibrate(CRITICAL_VIBRATION_MS)
+	_flash_warning(FIRE_CRITICAL_COLOR)
+	_update_fire_counter()
+
+
+## One too many caught fire: the critical flare, a warning flash and a
+## shake, then the board dims and the failure card offers a restart (the
+## same flow as a bomb going off).
+func _on_fire_failed() -> void:
+	if _state != State.PLAYING:
+		return
+	_update_fire_counter()
+	_flash_warning(FIRE_CRITICAL_COLOR)
+	_fail_with_shake(Feedback.Sound.FIRE_WARNING, func() -> void: _out_of_moves_panel.open_burned(_arrow_progress()))
+
+
+## A quick wash of [param color] over the screen (the wrong-move flash).
+func _flash_warning(color: Color) -> void:
+	_flash_wrong()
+	_wrong_flash.color = color
+
+
+## Leaving the app (or locking the phone) pauses a bomb level, so no bomb
+## goes off unseen.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
+		if _state == State.PLAYING and _board_view != null and (_board_view.has_bombs() or _board_view.has_fire()):
+			pause()
+
+
+func get_play_seconds() -> float:
+	return _play_seconds
 
 
 func _on_board_cleared() -> void:
 	_state = State.COMPLETE
-	if is_daily():
+	var seconds := _play_seconds
+	if test_mode:
+		_pending_chest = 0
+		_points_earned = 0
+		_pending_skins = []
+	elif is_daily():
 		_challenge.record_solve(_wrong_taps)
 	elif _progress != null:
-		_points_earned = ProgressStore.POINTS_PER_LEVEL if _level_number > _progress.get_highest_completed_level() else 0
+		var first_clear := _level_number > _progress.get_highest_completed_level()
 		var points_before := _progress.get_points()
 		_progress.record_level_completed(_level_number)
+		# A Vault's first clear wins a treasure chest (opened in the Vault).
+		_pending_chest = VaultTrack.vault_number_at(_level_number) if first_clear else 0
+		_points_earned = ProgressStore.POINTS_PER_LEVEL if first_clear else 0
 		_pending_skins = ArrowTheme.newly_earned(points_before, _progress.get_points())
 		_progress.record_stars(_level_number, ProgressStore.stars_for(_wrong_taps))
 		if _hints != null:
 			_hints.on_level_cleared(_level_number)
 	var was_challenge := _current_level != null and _current_level.is_challenge and not is_daily()
-	if _achievements != null:
-		_pending_unlocks = _achievements.record_level_cleared(_chains_broken, _wrong_taps, was_challenge, _master_released, _progress.get_points() if _progress != null and not is_daily() else -1)
+	if _achievements != null and not test_mode:
+		_pending_unlocks = _achievements.record_level_cleared(_chains_broken, _wrong_taps, was_challenge, _master_released, _progress.get_points() if _progress != null and not is_daily() else -1, -1 if is_daily() else _level_number)
 	_pause_button.disabled = true
 	_restart_button.disabled = true
 	_hint_button.disabled = true
@@ -897,10 +1316,12 @@ func _on_board_cleared() -> void:
 	if _feedback != null:
 		_feedback.vibrate(COMPLETE_VIBRATION_MS)
 	if is_daily():
-		_complete_panel.open_challenge(_challenge, _chains_broken, _wrong_taps)
+		_complete_panel.open_challenge(_challenge, _chains_broken, _wrong_taps, seconds)
 	else:
 		var upcoming := _levels.next_special_label(_level_number) if _levels != null else ""
-		_complete_panel.open(_level_number, _chains_broken, _wrong_taps, was_challenge, _master_released, ProgressStore.stars_for(_wrong_taps), upcoming, _points_earned, _progress.get_points() if _progress != null else -1)
+		_complete_panel.open(_level_number, _chains_broken, _wrong_taps, was_challenge, _master_released, ProgressStore.stars_for(_wrong_taps), upcoming, _points_earned, _progress.get_points() if _progress != null else -1, seconds)
+		if _progress != null and not test_mode:
+			_complete_panel.set_vault_progress(_progress.get_highest_completed_level(), _pending_chest)
 
 
 ## Points the last clear earned (first clears only).
@@ -930,7 +1351,16 @@ func _show_next_achievement_or_continue() -> void:
 	# A stray tap after the follow-up already ran (e.g. a double tap) is ignored.
 	if not _after_achievements.is_valid():
 		return
-	# A newly earned arrow skin comes first, then any achievements.
+	# A Vault chest comes first, then a newly earned arrow skin, then any
+	# achievements.
+	if _pending_chest > 0:
+		_state = State.ACHIEVEMENT
+		_achievement_panel.close()
+		_skin_panel.close()
+		_vault_chest.found(_pending_chest, _reduced_motion)
+		_pending_chest = 0
+		return
+	_vault_chest.close()
 	if not _pending_skins.is_empty():
 		_state = State.ACHIEVEMENT
 		_achievement_panel.close()
@@ -948,14 +1378,18 @@ func _show_next_achievement_or_continue() -> void:
 			action.call()
 		return
 	_state = State.ACHIEVEMENT
-	var caption := "HOME"
+	var caption := "Home"
 	if _after_achievements == play_next_level:
-		caption = "LEVEL %d" % (_level_number + 1)
+		caption = "Level %s" % SkinUnlockPanel._thousands(_level_number + 1)
 	elif _after_achievements == restart:
-		caption = "RETRY LEVEL %d" % _level_number
+		caption = "Retry Level %s" % SkinUnlockPanel._thousands(_level_number)
 	if is_daily():
-		caption = _challenge.done_label() if _after_achievements != home_requested.emit else "HOME"
-	_achievement_panel.open(_pending_unlocks.pop_front(), _achievements, caption)
+		caption = _challenge.done_label() if _after_achievements != home_requested.emit else "Home"
+	# Up to two medals share one card; any more come on the next.
+	var batch: Array[Dictionary] = []
+	while not _pending_unlocks.is_empty() and batch.size() < AchievementPanel.MAX_PER_CARD:
+		batch.append(_pending_unlocks.pop_front())
+	_achievement_panel.open(batch, _achievements, caption)
 	_play_sound(Feedback.Sound.UNLOCK)
 
 
@@ -963,6 +1397,7 @@ func _update_counters() -> void:
 	var board := _board_view.get_board()
 	_arrows_label.text = str(board.arrow_count() if board != null else 0)
 	_locks_label.text = str(_count_locked(board) if board != null else 0)
+	_update_fire_counter()
 
 
 func _count_locked(board: BoardState) -> int:
@@ -985,6 +1420,8 @@ func _close_overlays() -> void:
 	_complete_panel.close()
 	_achievement_panel.close()
 	_skin_panel.close()
+	_vault_chest.close()
+	_pending_chest = 0
 
 
 func _show_error(message: String) -> void:
@@ -995,6 +1432,8 @@ func _show_error(message: String) -> void:
 	_message.show()
 	_locks_group.hide()
 	_locks_divider.hide()
+	_fire_group.hide()
+	_fire_divider.hide()
 	_pips.hide()
 	_moves_divider.hide()
 	_arrows_label.text = ""
@@ -1013,6 +1452,23 @@ func _on_skin_use(theme_id: String) -> void:
 	_play_sound(Feedback.Sound.BUTTON)
 	arrow_theme_chosen.emit(theme_id)
 	_show_next_achievement_or_continue()
+
+
+## OPEN on the "YOU GOT" chest: the prize is drawn and saved, then the
+## chest opens right there (COLLECT then carries on as before).
+func _open_found_chest() -> void:
+	var prize := _progress.open_vault_chest() if _progress != null else {}
+	if prize.get("kind", "") == VaultTrack.KIND_HINTS and _hints != null:
+		_hints.add_hints(int(prize["hints"]))
+	if prize.is_empty():
+		_vault_chest.close()
+		vault_requested.emit()
+		return
+	_vault_chest.reveal(prize, _reduced_motion)
+
+
+func get_vault_chest() -> VaultChestPanel:
+	return _vault_chest
 
 
 func get_skin_panel() -> SkinUnlockPanel:

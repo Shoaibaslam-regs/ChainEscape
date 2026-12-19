@@ -72,6 +72,17 @@ const PAIRS: Array[Array] = [
 	# Dim veils behind pop-ups and thin dividers.
 	[Color("080A0E"), Color("EFE9DC")],
 	[Color("333B4A"), Color("E2DCCF")],
+	# The Home design's navy (Figma): screen, cards, borders, text, gold.
+	[Color("0C1020"), Color("FFFEFA")],
+	[Color("1A2138"), Color("FFFFFC")],
+	[Color("151C30"), Color("F6F2E8")],
+	[Color("343D58"), Color("DCD5C4")],
+	[Color("252D47"), Color("F1ECE0")],
+	[Color("FFF6E7"), Color("1E2230")],
+	[Color("A5B0CD"), Color("5A6274")],
+	[Color("F1CC85"), Color("9C6B1C")],
+	# Danger (Reset): soft coral deepens so it reads on off-white.
+	[Color("F08A7F"), Color("C0473B")],
 ]
 
 
@@ -121,7 +132,10 @@ static func apply_to_node(node: Node, deep: bool = true) -> void:
 				control.add_theme_color_override(name, for_mode(control.get_theme_color(name)))
 		for name: StringName in BOX_NAMES:
 			if control.has_theme_stylebox_override(name):
-				var box := control.get_theme_stylebox(name) as StyleBoxFlat
+				var style := control.get_theme_stylebox(name)
+				if PremiumCard.is_premium(style):
+					PremiumCard.refresh(style as StyleBoxTexture)
+				var box := style as StyleBoxFlat
 				if box != null:
 					box.bg_color = for_mode(box.bg_color)
 					box.border_color = for_mode(box.border_color)

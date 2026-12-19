@@ -1,0 +1,18 @@
+<svg width="256" height="256" viewBox="0 0 256 256" fill="none" xmlns="http://www.w3.org/2000/svg">
+<path d="M124 56C127.866 56 131 51.9706 131 47C131 42.0294 127.866 38 124 38C120.134 38 117 42.0294 117 47C117 51.9706 120.134 56 124 56Z" fill="url(#paint0_radial_29_46277)"/>
+<path d="M122 51C121 47 124 45 126 42C126 46 125 49 122 51Z" fill="#FFD36B"/>
+<path d="M149 66C147 63 149 60 152 58C152 62 151 64 149 66Z" fill="#FF9C36"/>
+<path d="M86 54C84 52 85 49 87 47C88 50 87 52 86 54Z" fill="#FFE69A"/>
+<path opacity="0.85" d="M109 32C108 30 110 27 112 26C112 29 111 31 109 32Z" fill="#FFAB4B"/>
+<path d="M166 73.8C166.663 73.8 167.2 72.9941 167.2 72C167.2 71.0058 166.663 70.2 166 70.2C165.337 70.2 164.8 71.0058 164.8 72C164.8 72.9941 165.337 73.8 166 73.8Z" fill="#FFCA6B"/>
+<path opacity="0.8" d="M56 49.6C56.5523 49.6 57 48.8837 57 48C57 47.1164 56.5523 46.4 56 46.4C55.4477 46.4 55 47.1164 55 48C55 48.8837 55.4477 49.6 56 49.6Z" fill="#FFAF49"/>
+<path d="M211 92C210 90 211 87 213 86C214 89 213 91 211 92Z" fill="#FFD979"/>
+<path d="M181 174.9C181.718 174.9 182.3 174.049 182.3 173C182.3 171.951 181.718 171.1 181 171.1C180.282 171.1 179.7 171.951 179.7 173C179.7 174.049 180.282 174.9 181 174.9Z" fill="#FFAA43"/>
+<defs>
+<radialGradient id="paint0_radial_29_46277" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(124 47) scale(7 9)">
+<stop stop-color="#FFF7B1" stop-opacity="0.6"/>
+<stop offset="0.45" stop-color="#FFB832" stop-opacity="0.2"/>
+<stop offset="1" stop-color="#FF791F" stop-opacity="0"/>
+</radialGradient>
+</defs>
+</svg>

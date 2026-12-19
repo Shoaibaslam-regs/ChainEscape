@@ -5,14 +5,28 @@ extends Control
 ## updated instantly; every animation here is visual only.
 
 signal arrow_exited(arrow: Arrow)
-## Special arrows, for sounds: spinners turned, a frozen arrow thawed, a twin
+## Special arrows, for sounds: wind arrows turned, a frozen arrow thawed, a twin
 ## pair left together.
-signal spinners_turned
+signal winds_turned
 signal ice_thawed(arrow: Arrow)
+## Ghost arrows faded (true) or turned solid again (false).
+signal ghosts_flipped(faded: bool)
+## A magnet pulled [param pulled] into the square it left.
+signal magnet_pulled(pulled: Arrow)
+## An electric arrow broke [param count] chains on its way out.
+signal chains_zapped(count: int)
 signal twins_released(first: Arrow, second: Arrow)
 signal stones_dropped(count: int)
 ## Stones dropping into place (cell -> 0..1), for their landing animation.
 var _stone_drops: Dictionary[Vector2i, float] = {}
+## Arrows a rock's stone walled in for good (the level can't be finished),
+## each with the wall that seals it: drawn red with a red ring, a dashed line
+## to that stone and a small cross on it (see show_sealed).
+var _sealed: Dictionary[int, Vector2i] = {}
+var _sealed_alpha: float = 0.0:
+	set(value):
+		_sealed_alpha = value
+		queue_redraw()
 signal arrow_blocked(arrow: Arrow, blocker: Arrow)
 signal arrow_locked(arrow: Arrow, required: Array[Arrow])
 ## A red (already tried, still stuck) arrow was tapped again: no move is spent.
@@ -24,9 +38,36 @@ signal intro_finished
 signal twist_arriving
 ## A chain broke because [param key_arrow] left; [param lock_arrow] waited on it.
 signal chain_broken(lock_arrow: Arrow, key_arrow: Arrow)
+## A plain chain broke (it has the usual sound), or a premium chain or lock
+## did, which sounds its own way. A swallowed chain is heard with its lock.
+signal plain_chain_broken
+signal premium_broken(style: String, is_lock: bool)
 ## The master arrow left and took every other arrow with it.
 signal master_released(master: Arrow)
+## Bomb arrows: a second ticked over ([param seconds_left] now showing), the
+## bomb's arrow got out in time, or its countdown reached zero.
+signal bomb_ticked(arrow: Arrow, seconds_left: int)
+signal bomb_defused(arrow: Arrow)
+signal bomb_exploded(arrow: Arrow)
+## Heavy arrows: a support left (one brace fell); the last one left (it can
+## move now); it pushed off the board.
+## Burning Arrows: embers set off from [param from] toward [param to], [param to]
+## caught fire, a burning arrow got out (its fire is out), the board reached
+## its limit of burning arrows (or dropped back below it), and one too many
+## caught fire (the level is lost).
+signal fire_sparked(from: Arrow, to: Arrow)
+signal fire_spread(from: Arrow, to: Arrow)
+signal fire_extinguished(arrow: Arrow)
+signal fire_critical(count: int, limit: int)
+signal fire_calmed(count: int, limit: int)
+signal fire_failed(arrow: Arrow)
+signal heavy_weakened(arrow: Arrow)
+signal heavy_released(arrow: Arrow)
+signal heavy_escaped(arrow: Arrow)
 
+## The heavy arrow's braces (Figma Support braces' bronze).
+const BRACE_FILL := Color("BBA080")
+const BRACE_EDGE := Color("66503B")
 ## Extra cells an exiting arrow travels past the edge while fading out.
 const EXIT_OVERSHOOT_CELLS := 1.5
 const GRID_DOT_COLOR := Color(Palette.GOLD, 0.16)
@@ -47,7 +88,7 @@ const FORGE_TOTAL_SECONDS := 0.7
 ## first, rippling out from the middle; arrows wait for them if there are any.
 const TILES_SECONDS := 0.5
 const TILES_SPREAD := 0.6
-## Special arrows (spinners, ice, twins, master diamond) come alive last.
+## Special arrows (wind, ice, twins, master diamond) come alive last.
 const SPECIALS_SECONDS := 0.5
 ## A rock's stone falls this long, then its dust settles.
 const STONE_DROP_SECONDS := 0.28
@@ -64,6 +105,9 @@ const TILE_FLASH := 0.3
 ## Chain links start breaking this long after the key begins its exit, and
 ## the padlock opens once the break reaches it.
 const UNLOCK_DELAY_SECONDS := 0.18
+## A Vault lock break's particles fly this much wider than the padlock's
+## own scale, so the burst reads on a full board.
+const LOCK_BREAK_SPREAD := 1.8
 ## Hidden-links twist: how long a tapped lock shows its chains.
 const REVEAL_SECONDS := 1.6
 ## Master release cascade: arrows leave nearest-first, this far apart per cell
@@ -81,6 +125,27 @@ const WALL_HATCH := Color(Palette.GOLD, 0.22)
 ## Hidden-links twist: chains and key rings are drawn only for locks the
 ## player has just tapped.
 var hide_links: bool = false
+## The bomb clock runs only while this is true (GameScreen turns it on while
+## the level is being played: never paused, in the intro or behind a card).
+var bomb_clock_running: bool = false
+## Seconds left on each bomb still on the board (arrow id -> seconds).
+var _bomb_left: Dictionary[int, float] = {}
+## A bomb went off: the clock stops and the board takes no more taps.
+var _exploded: bool = false
+## Longest frame the clock counts (a hitch must not eat the countdown).
+const BOMB_MAX_FRAME := 0.25
+## The fire runs only while this is true (like the bomb clock).
+var fire_clock_running: bool = false
+## The board's fire (null: no Burning Arrows), its embers in flight (by the
+## burning arrow they left) and the faint sparks showing where each fire
+## goes next.
+var _fire: FireSpread
+var _fire_travel: Dictionary[int, FireFx] = {}
+var _fire_links: Node2D
+## How strongly a fire's next link shows, and when it starts to glow
+## brighter (seconds before it spreads).
+const FIRE_LINK_ALPHA := 0.35
+const FIRE_LINK_WARN_SECONDS := 3.0
 ## While true the board ignores touches (e.g. out of moves: the sad moment
 ## before the Out of moves card).
 var input_locked: bool = false:
@@ -129,6 +194,14 @@ var arrow_chain := PackedColorArray():
 		_chain_layer.metal = value
 		for view: ArrowView in _arrow_views.values():
 			view.chain_metal = value
+			view.lock_break = _view_lock_break()
+## The Vault lock break effect worn ("" = the padlock's usual opening, or a
+## premium chain skin's own break).
+var arrow_lock_break: String = "":
+	set(value):
+		arrow_lock_break = value
+		for view: ArrowView in _arrow_views.values():
+			view.lock_break = _view_lock_break()
 var arrow_padlock := PackedColorArray():
 	set(value):
 		arrow_padlock = value
@@ -164,6 +237,7 @@ var arrow_idle: String = "shine":
 var idle_animations: bool = true:
 	set(value):
 		idle_animations = value
+		_chain_layer.shimmer = value
 		if not value:
 			_idle_timer.stop()
 const IDLE_EVERY := Vector2(1.6, 2.6)
@@ -174,6 +248,9 @@ var _origin: Vector2 = Vector2.ZERO
 ## Added before the arrows, so chains draw underneath them and their badges:
 ## each chain then visibly hangs from its padlock and key ring.
 var _chain_layer := ChainLayer.new()
+## Chains a lock's black hole is about to take in (Total Eclipse): arrow id
+## -> [lock point, key point] pairs, until the lock breaks a moment later.
+var _swallowed: Dictionary[int, Array] = {}
 ## Twin pairs shimmer together now and then (no line joins them).
 const TWIN_SHIMMER_EVERY := 2.6
 var _twin_timer := Timer.new()
@@ -214,12 +291,25 @@ func set_board(board: BoardState) -> void:
 	_arrow_views.clear()
 	_board = board
 	_marked_wrong.clear()
+	_swallowed.clear()
+	_sealed.clear()
+	_sealed_alpha = 0.0
+	# A new (or restarted) board: every bomb starts on a full fuse.
+	_bomb_left.clear()
+	_exploded = false
+	# ...and the fire starts again from its first arrows, with no embers in
+	# the air.
+	_reset_fire()
 	if _board != null:
 		for arrow: Arrow in _board.get_arrows():
 			var view := ArrowView.new()
 			view.setup(arrow)
 			view.is_master = _board.is_master(arrow.id)
-			view.is_spinner = arrow.spinner
+			view.is_wind = arrow.wind
+			view.is_ghost = arrow.ghost
+			view.is_magnet = arrow.magnet
+			view.is_electric = arrow.electric
+			view.ghost_faded = _board.is_faded(arrow.id)
 			view.twin_pair = _twin_pair_index(arrow)
 			view.is_rock = arrow.rock
 			view.thaw_left = _board.thaw_remaining(arrow.id)
@@ -231,9 +321,18 @@ func set_board(board: BoardState) -> void:
 			view.chain_metal = arrow_chain
 			view.exit_trail = arrow_exit_trail
 			view.padlock_metal = arrow_padlock
+			view.lock_break = _view_lock_break()
 			view.style = arrow_style
+			view.calm_motion = not idle_animations
 			view.entrance_accent = arrow_entrance_accent
 			view.entrance_burst = arrow_entrance_burst
+			if arrow.fuse > 0:
+				view.bomb_fuse = arrow.fuse
+				_bomb_left[arrow.id] = float(arrow.fuse)
+			if not arrow.supports.is_empty():
+				view.heavy_braces = _brace_flags(arrow)
+			if _fire != null and _fire.is_burning(arrow.id):
+				view.fire_stage = _fire.stage_of(arrow.id)
 			add_child(view)
 			_arrow_views[arrow.id] = view
 	_revealed_locks.clear()
@@ -277,6 +376,8 @@ func get_cell_size() -> float:
 
 ## Dresses the board in an arrow theme (ArrowTheme).
 func apply_theme(theme: Dictionary) -> void:
+	_board_card = ArrowTheme.board_of(theme)
+	queue_redraw()
 	arrow_metal = ArrowTheme.colors_of(theme)
 	arrow_skin = ArrowTheme.skin_of(theme)
 	arrow_rim = ArrowTheme.rim_of(theme)
@@ -284,6 +385,14 @@ func apply_theme(theme: Dictionary) -> void:
 	arrow_lock = ArrowTheme.lock_of(theme)
 	arrow_chain = ArrowTheme.chain_of(theme)
 	arrow_padlock = ArrowTheme.padlock_of(theme)
+	arrow_lock_break = String(theme.get("lock_break", ""))
+	# Paint this theme's (or chain skin's) links and padlock now, while the
+	# screen loads, instead of on the first frame they show.
+	if ChainSkin.is_premium(arrow_chain):
+		PremiumChain.sheet(ChainSkin.style_of(arrow_chain))
+	else:
+		Stamp.link_sheet(arrow_chain)
+	Stamp.padlock_badge(arrow_padlock, arrow_chain)
 	arrow_style = ArrowTheme.style_of(theme)
 	arrow_entrance = ArrowTheme.entrance_of(theme)
 	arrow_exit_trail = ArrowTheme.exit_trail_of(theme)
@@ -344,13 +453,14 @@ func play_intro() -> void:
 		return
 	_intro_pending = false
 	_intro_playing = true
+	FramePacer.wake(5.0)
 	var has_tiles := not _board.get_walls().is_empty() or not _board.get_mirrors().is_empty() or not _board.get_portals().is_empty()
 	var arrivals_start := TILES_SECONDS * 0.7 if has_tiles else 0.0
 	_tile_reveal = 0.0
 	var center := _origin + Vector2(_board.size) * _cell_size * 0.5
 	var max_distance := maxf(center.distance_to(_origin), 1.0)
 	var travel := size.x * INTRO_TRAVEL_BOARDS
-	# The twist's own arrows (spinner, frozen, twin, master) arrive last.
+	# The twist's own arrows (wind, frozen, twin, master) arrive last.
 	var featured: Array[ArrowView] = []
 	for view: ArrowView in _arrow_views.values():
 		view.badge_alpha = 0.0
@@ -387,8 +497,15 @@ func _arrival_start(target: Vector2, view: ArrowView, travel: float, center: Vec
 			return target + Vector2(0, -travel * 0.55)
 		"slide":
 			return Vector2(target.x + (-travel if target.x < center.x else travel), target.y)
-		"sprout", "crystallize":
+		"sprout", "crystallize", "ignite":
 			return target
+		"moonrise":
+			return target + Vector2(0, _cell_size * 1.6)
+		"surge":
+			return target + Vector2(-travel * 0.6, 0)
+		"launch":
+			# Black: from behind, so the rocket flies in nose first.
+			return target - Vector2(Arrow.direction_to_vector(view.direction)) * travel * 0.8
 	return target + Vector2(Arrow.direction_to_vector(view.direction)) * travel
 
 
@@ -407,6 +524,11 @@ func _play_featured_arrivals(featured: Array[ArrowView], from: float) -> float:
 			var view := featured[index]
 			view.play_lightning_arrival(from + index * step, view.position.y + _cell_size * 2.0, SPECIALS_SECONDS)
 		return from + (featured.size() - 1) * step + ArrowView.lightning_seconds() + SPECIALS_SECONDS
+	if arrow_entrance == "launch":
+		# Black: each twist arrow warp-jumps onto its cell in turn.
+		for index: int in featured.size():
+			featured[index].play_warp_arrival(from + index * step, SPECIALS_SECONDS)
+		return from + (featured.size() - 1) * step + ArrowView.WARP_SECONDS * 0.5 + 0.45 + SPECIALS_SECONDS
 	for index: int in featured.size():
 		var view := featured[index]
 		var target := view.position
@@ -443,7 +565,7 @@ func tap_at(local_position: Vector2) -> void:
 	var arrow := _board.get_arrow_at(touched_cell(local_position))
 	if arrow == null:
 		return
-	if _marked_wrong.has(arrow.id) and not _board.can_exit(arrow.id) and not arrow.spinner:
+	if _marked_wrong.has(arrow.id) and not _board.can_exit(arrow.id):
 		var still_view: ArrowView = _arrow_views.get(arrow.id)
 		if still_view != null:
 			still_view.play_blocked()
@@ -451,11 +573,19 @@ func tap_at(local_position: Vector2) -> void:
 			_reveal_links(arrow.id)
 		arrow_retapped.emit(arrow)
 		return
-	if _board.is_frozen(arrow.id):
-		# Still frozen: it cannot move yet (a wrong move, like a blocked one).
+	if _board.is_frozen(arrow.id) or _board.is_faded(arrow.id):
+		# Still frozen, or a faded ghost: it cannot move yet (a wrong move,
+		# like a blocked one).
 		_play_rejected(arrow, [])
 		_mark_wrong(arrow.id)
 		arrow_blocked.emit(arrow, null)
+		return
+	if _board.is_braced(arrow.id):
+		# Still held up: the supports it waits on flash (a wrong move).
+		var supports := _board.get_pending_supports(arrow.id)
+		_play_rejected(arrow, supports)
+		_mark_wrong(arrow.id)
+		arrow_blocked.emit(arrow, supports[0])
 		return
 	var pending := _board.get_pending_requirements(arrow.id)
 	if not pending.is_empty():
@@ -481,15 +611,6 @@ func tap_at(local_position: Vector2) -> void:
 			causes.append(blocker)
 		_play_rejected(arrow, causes)
 		_mark_wrong(arrow.id)
-		if arrow.spinner:
-			# Tapping a blocked spinner turns it a quarter (so it can never
-			# get stuck pointing the wrong way for good).
-			_board.turn_spinner(arrow.id)
-			var spinner_view: ArrowView = _arrow_views.get(arrow.id)
-			if spinner_view != null:
-				spinner_view.turn_to(arrow.direction)
-			spinners_turned.emit()
-			_refresh_dependencies(false)
 		arrow_blocked.emit(arrow, blocker)
 		return
 	# Twins leave together: if the tapped one is free but its twin cannot go
@@ -529,6 +650,14 @@ func tap_at(local_position: Vector2) -> void:
 	for leaver: Arrow in leaving:
 		var view: ArrowView = _arrow_views.get(leaver.id)
 		_arrow_views.erase(leaver.id)
+		_defuse_if_bomb(leaver, view)
+		_put_out_if_burning(leaver, view)
+		if view != null and view.is_heavy():
+			_spawn_heavy_impact(leaver)
+		# A magnet's pull and an electric arrow's broken chains play their
+		# motion on the arrow as it goes.
+		if view != null and ((view.is_magnet and not _board.last_pulls().is_empty()) or (view.is_electric and not _board.last_cuts().is_empty())):
+			view.play_twist_pulse()
 		if view != null:
 			var path: Array = waypoints[leaver]
 			if path.size() > 2:
@@ -539,6 +668,16 @@ func tap_at(local_position: Vector2) -> void:
 				view.play_exit(distances[leaver])
 		for waiting_arrow: Arrow in waiting[leaver]:
 			_spawn_chain_break(waiting_arrow, leaver)
+	# Chains an electric arrow broke on its way out.
+	var zapped := 0
+	for cut: Vector2i in _board.last_cuts():
+		var lock := _board.get_arrow(cut.x)
+		var key := _board.get_arrow(cut.y)
+		if lock != null and key != null:
+			_spawn_chain_break(lock, key)
+			zapped += 1
+	if zapped > 0:
+		chains_zapped.emit(zapped)
 	if twin != null:
 		twins_released.emit(arrow, twin)
 	_drop_stones(_board.last_stones())
@@ -547,6 +686,7 @@ func tap_at(local_position: Vector2) -> void:
 	for leaver: Arrow in leaving:
 		arrow_exited.emit(leaver)
 	if _board.is_cleared():
+		_stop_fire()
 		board_cleared.emit()
 
 
@@ -639,12 +779,58 @@ func _notification(what: int) -> void:
 			play_intro()
 
 
+## A Shop theme's board: a dark card in its colours, lit softly from the
+## middle, under the grid ([] for the open board). See ArrowTheme.board_of.
+var _board_card := PackedColorArray()
+## The card isn't drawn, only its grid dots (BoardStage has its own ground).
+var bare_card := false
+const BOARD_CARD_PAD := 10.0
+## The whole-screen look (ThemeScreen.of) GameScreen gives the board: a see-through
+## card over the theme's scene. {} elsewhere (previews draw their own card).
+var screen_look: Dictionary = {}:
+	set(value):
+		screen_look = value
+		queue_redraw()
+
+## The board card, in this node's coordinates.
+func get_card_rect() -> Rect2:
+	if _board == null:
+		return Rect2()
+	return Rect2(_origin, Vector2(_board.size) * _cell_size).grow(BOARD_CARD_PAD)
+
+
+func _draw_board_card() -> void:
+	var rect := get_card_rect()
+	var box := StyleBoxFlat.new()
+	if screen_look.is_empty():
+		box.bg_color = _board_card[1]
+		box.border_color = _board_card[2]
+	else:
+		box.bg_color = screen_look["panel"]
+		box.border_color = screen_look["line"]
+	box.set_border_width_all(2)
+	box.set_corner_radius_all(roundi(minf(_cell_size * 0.35, 34.0)))
+	box.anti_aliasing = true
+	draw_style_box(box, rect)
+	if screen_look.is_empty():
+		draw_texture_rect(ArrowView._halo(), rect.grow(-4.0), false, Color(_board_card[0], 0.95))
+
+
+func has_board_card() -> bool:
+	return _board_card.size() == 3 or not screen_look.is_empty()
+
+
 ## Faint gold dots mark every cell, so the grid reads without tiles; walls
 ## are dark blocks with a gold edge and hatching.
 func _draw() -> void:
 	if _board == null or _cell_size <= 0.0:
 		return
 	var radius := maxf(_cell_size * 0.035, 1.5)
+	var dot_color := GRID_DOT_COLOR
+	if has_board_card():
+		if not bare_card:
+			_draw_board_card()
+		dot_color = screen_look["dot"] if not screen_look.is_empty() else _board_card[2]
 	for y: int in _board.size.y:
 		for x: int in _board.size.x:
 			var cell := Vector2i(x, y)
@@ -669,9 +855,11 @@ func _draw() -> void:
 			elif _hole_tint(cell) != Color.TRANSPARENT:
 				pass
 			else:
-				Stamp.draw_disc(self, center, radius * _ease_back(amount), GRID_DOT_COLOR)
+				Stamp.draw_disc(self, center, radius * _ease_back(amount), dot_color)
 			draw_set_transform(Vector2.ZERO)
 
+	_draw_braces()
+	_draw_sealed()
 	var pair := 0
 	for black: Vector2i in _board.get_portals():
 		var tint := HOLE_TINTS[pair % HOLE_TINTS.size()]
@@ -689,6 +877,68 @@ func _draw() -> void:
 			_draw_white_hole(white, tint)
 		draw_set_transform(Vector2.ZERO)
 		pair += 1
+
+
+## Arrows a rock's stone has walled in for good, each with the wall cell in
+## its way out (the last stone dropped if its path doesn't show one).
+func sealed_arrows() -> Dictionary[int, Vector2i]:
+	var found: Dictionary[int, Vector2i] = {}
+	if _board == null:
+		return found
+	var stones := _board.last_stones()
+	for arrow: Arrow in _board.get_arrows():
+		if not _board.is_walled_in(arrow.id):
+			continue
+		var wall := stones[0] if not stones.is_empty() else LevelData.NO_CELL
+		for cell: Vector2i in _board.get_exit_path(arrow.id):
+			if _board.is_wall(cell):
+				wall = cell
+				break
+		if wall != LevelData.NO_CELL:
+			found[arrow.id] = wall
+	return found
+
+
+## The level is lost to a rock: the walled-in arrows turn red, ringed, with
+## a dashed line to the stone that seals them.
+func show_sealed(sealed: Dictionary[int, Vector2i]) -> void:
+	_sealed = sealed.duplicate()
+	for id: int in _sealed:
+		if _arrow_views.has(id):
+			_arrow_views[id].is_marked_wrong = true
+	create_tween().tween_property(self, "_sealed_alpha", 1.0, 0.25)
+
+
+func get_sealed() -> Dictionary[int, Vector2i]:
+	return _sealed
+
+
+func _draw_sealed() -> void:
+	if _sealed.is_empty() or _sealed_alpha <= 0.0:
+		return
+	var red := Color("FF6A5A")
+	for id: int in _sealed:
+		var arrow := _board.get_arrow(id)
+		if arrow == null:
+			continue
+		var at := cell_to_local(arrow.cell)
+		var stone := cell_to_local(_sealed[id])
+		var ring := _cell_size * 0.46
+		draw_circle(at, ring, Color(Color("E0483A"), 0.16 * _sealed_alpha), true, -1.0, true)
+		draw_arc(at, ring, 0.0, TAU, 40, Color(red, _sealed_alpha), maxf(_cell_size * 0.05, 2.0), true)
+		var way := at.direction_to(stone)
+		var from := at + way * ring
+		var to := stone - way * _cell_size * 0.42
+		if from.distance_to(at) < to.distance_to(at):
+			draw_dashed_line(from, to, Color(red, 0.85 * _sealed_alpha), maxf(_cell_size * 0.045, 2.0), _cell_size * 0.12, true, true)
+		# A small cross on the stone's corner.
+		var mark := stone + Vector2(_cell_size * 0.32, _cell_size * 0.32)
+		var radius := _cell_size * 0.17
+		draw_circle(mark, radius, Color(Color("E0483A"), _sealed_alpha), true, -1.0, true)
+		draw_arc(mark, radius, 0.0, TAU, 24, Color(1, 1, 1, _sealed_alpha), maxf(radius * 0.18, 1.5), true)
+		var arm := radius * 0.42
+		for side: float in [-1.0, 1.0]:
+			draw_line(mark + Vector2(-arm, -arm * side), mark + Vector2(arm, arm * side), Color(1, 1, 1, _sealed_alpha), maxf(radius * 0.26, 1.5), true)
 
 
 ## How far a board piece at [param cell] has appeared (0..1): the reveal
@@ -870,6 +1120,7 @@ func _refresh_dependencies(animate_unlocks: bool) -> void:
 			view.is_locked = true
 		elif view.is_locked and animate_unlocks and not view.is_unlocking():
 			view.play_unlock(UNLOCK_DELAY_SECONDS)
+			_spawn_lock_break(id, view)
 		elif not view.is_unlocking():
 			view.is_locked = false
 	# A red arrow turns back to normal as soon as it can leave.
@@ -966,23 +1217,102 @@ func _drop_stones(stones: Array[Vector2i]) -> void:
 	queue_redraw()
 
 
-## Spinners turn and ice counts down after arrows leave.
+## After a move: wind arrows turn, clocks tick, ghosts flip and pulled
+## arrows slide into their new squares.
 func _sync_specials() -> void:
 	var turned := false
+	var flipped := -1
+	for pull: Vector3i in _board.last_pulls():
+		var pulled := _board.get_arrow(pull.x)
+		var pulled_view: ArrowView = _arrow_views.get(pull.x)
+		if pulled != null and pulled_view != null:
+			pulled_view.slide_to(cell_to_local(pulled.cell))
+			_marked_wrong.erase(pull.x)
+			magnet_pulled.emit(pulled)
 	for id: int in _arrow_views:
 		var arrow := _board.get_arrow(id)
 		if arrow == null:
 			continue
 		var view := _arrow_views[id]
-		if arrow.spinner and view.direction != arrow.direction:
+		if arrow.wind and view.direction != arrow.direction:
 			view.turn_to(arrow.direction)
 			turned = true
+		if arrow.ghost:
+			var faded := _board.is_faded(id)
+			if faded != view.ghost_faded:
+				view.ghost_faded = faded
+				flipped = 1 if faded else 0
 		var thaw := _board.thaw_remaining(id)
 		if view.thaw_left > 0 and thaw == 0:
 			ice_thawed.emit(arrow)
 		view.thaw_left = thaw
+		if view.is_heavy():
+			var flags := _brace_flags(arrow)
+			if flags != view.heavy_braces:
+				view.heavy_braces = flags
+				if flags.has(true):
+					heavy_weakened.emit(arrow)
+				else:
+					heavy_released.emit(arrow)
 	if turned:
-		spinners_turned.emit()
+		winds_turned.emit()
+	if flipped >= 0:
+		ghosts_flipped.emit(flipped == 1)
+	queue_redraw()
+
+
+## One flag per support of a heavy arrow: true while it is on the board.
+func _brace_flags(arrow: Arrow) -> Array[bool]:
+	var flags: Array[bool] = []
+	for support_id: int in arrow.supports:
+		flags.append(_board.get_arrow(support_id) != null)
+	return flags
+
+
+## The heavy arrow pushes off with a thud: a low ring and stone chips.
+func _spawn_heavy_impact(arrow: Arrow) -> void:
+	var effect := HeavyImpactEffect.new()
+	effect.z_index = 1
+	effect.position = cell_to_local(arrow.cell)
+	effect.setup(_cell_size)
+	add_child(effect)
+	heavy_escaped.emit(arrow)
+
+
+## The braces' lines: from each heavy arrow to every support still holding
+## it, a dashed bronze strut with a small plate on the support (so the
+## player can see which arrows to free). Under the arrows.
+func _draw_braces() -> void:
+	for arrow: Arrow in _board.get_arrows():
+		if arrow.supports.is_empty():
+			continue
+		var heavy_at := cell_to_local(arrow.cell)
+		for support: Arrow in _board.get_pending_supports(arrow.id):
+			var reveal := minf(_tile_amount(arrow.cell), _tile_amount(support.cell))
+			if reveal <= 0.0:
+				continue
+			var support_at := cell_to_local(support.cell)
+			var along := support_at - heavy_at
+			var length := along.length()
+			var dir := along / length
+			var dash := _cell_size * 0.13
+			var gap := _cell_size * 0.09
+			var width := maxf(_cell_size * 0.045, 1.5)
+			var from := _cell_size * 0.3
+			var to := length - _cell_size * 0.34
+			var at := from
+			while at < to:
+				var end := minf(at + dash, to)
+				draw_line(heavy_at + dir * at, heavy_at + dir * end, Color(BRACE_EDGE, 0.8 * reveal), width + 2.0, true)
+				draw_line(heavy_at + dir * at, heavy_at + dir * end, Color(BRACE_FILL, 0.95 * reveal), width, true)
+				at = end + gap
+			# The plate where the strut meets the support.
+			var plate := support_at - dir * _cell_size * 0.34
+			var side := _cell_size * 0.075
+			var corners := PackedVector2Array([plate + Vector2(-side, -side), plate + Vector2(side, -side), plate + Vector2(side, side), plate + Vector2(-side, side)])
+			draw_colored_polygon(corners, Color(BRACE_EDGE, reveal))
+			draw_circle(plate, side * 0.6, Color(BRACE_FILL, reveal))
+			draw_circle(plate, side * 0.25, Color(BRACE_EDGE, reveal))
 
 
 func _links_visible(lock_id: int) -> bool:
@@ -1033,14 +1363,238 @@ func _release_master(master: Arrow) -> void:
 		master_view.play_exit(master_distance)
 	for other: Arrow in others:
 		var view: ArrowView = _arrow_views.get(other.id)
+		_defuse_if_bomb(other, view)
+		_put_out_if_burning(other, view)
 		if view != null:
 			var delay := Vector2(other.cell - master.cell).length() * CASCADE_STEP_SECONDS
 			view.play_exit(distances[other.id], delay)
 	_arrow_views.clear()
 	_refresh_dependencies(false)
+	_stop_fire()
 	master_released.emit(master)
 	arrow_exited.emit(master)
 	board_cleared.emit()
+
+
+# --- Bomb arrows -----------------------------------------------------------
+
+func _process(delta: float) -> void:
+	_run_fire(delta)
+	if not bomb_clock_running or _exploded or _intro_playing or _bomb_left.is_empty() or _board == null:
+		return
+	var step := minf(delta, BOMB_MAX_FRAME)
+	for id: int in _bomb_left.keys():
+		var before: float = _bomb_left[id]
+		var left := maxf(before - step, 0.0)
+		_bomb_left[id] = left
+		var view: ArrowView = _arrow_views.get(id)
+		if view != null:
+			view.bomb_left = left
+		var arrow := _board.get_arrow(id)
+		if left <= 0.0:
+			_explode(arrow, view)
+			return
+		if ceili(left) != ceili(before) and arrow != null:
+			bomb_ticked.emit(arrow, ceili(left))
+
+
+## Seconds left on [param id]'s bomb (-1 if it has none or it is gone).
+func get_bomb_seconds(id: int) -> float:
+	return _bomb_left.get(id, -1.0)
+
+
+func has_bombs() -> bool:
+	return not _bomb_left.is_empty()
+
+
+## A bomb went off or the fire spread too far: the level is lost.
+func has_exploded() -> bool:
+	return _exploded
+
+
+## The bomb's arrow is leaving in time: its bomb stays behind, defused.
+func _defuse_if_bomb(arrow: Arrow, view: ArrowView) -> void:
+	if arrow == null or not _bomb_left.has(arrow.id):
+		return
+	_bomb_left.erase(arrow.id)
+	if view != null:
+		# The bomb arrow flies off in its own look, its display reading OK.
+		view.bomb_fuse = 0.0
+		view.bomb_safe = true
+	bomb_defused.emit(arrow)
+
+
+## Time ran out: the bomb goes off, its arrow is blown away, play stops.
+func _explode(arrow: Arrow, view: ArrowView) -> void:
+	_exploded = true
+	input_locked = true
+	cancel_press()
+	if view != null:
+		add_child(BombFx.make(BombFx.Kind.EXPLODE, view.bomb_point(), view.get_half()))
+		view.hide()
+	bomb_exploded.emit(arrow)
+
+
+# --- Burning arrows ---------------------------------------------------------
+
+func _reset_fire() -> void:
+	for child: Node in get_children():
+		if child is FireFx:
+			child.queue_free()
+	_fire_travel.clear()
+	_fire = FireSpread.new(_board) if _board != null and _board.has_fire() else null
+	if _fire_links == null and _fire != null:
+		_fire_links = Node2D.new()
+		_fire_links.draw.connect(_draw_fire_links)
+		add_child(_fire_links)
+	if _fire_links != null:
+		_fire_links.queue_redraw()
+
+
+## Runs the fire on (only while its clock runs, never in the intro or once
+## the level is over) and shows what happened.
+func _run_fire(delta: float) -> void:
+	if _fire == null or _board == null:
+		return
+	if fire_clock_running and not _exploded and not _intro_playing and not _fire.is_stopped():
+		for event: Dictionary in _fire.advance(minf(delta, BOMB_MAX_FRAME), _board):
+			_show_fire_event(event)
+			if _exploded:
+				break
+	_sync_fire_views()
+
+
+func _show_fire_event(event: Dictionary) -> void:
+	match String(event["kind"]):
+		FireSpread.SPARK:
+			var from_view: ArrowView = _arrow_views.get(event["from"])
+			var to_view: ArrowView = _arrow_views.get(event["to"])
+			if from_view == null or to_view == null:
+				return
+			var old: FireFx = _fire_travel.get(event["from"])
+			if old != null and is_instance_valid(old):
+				old.fizzle()
+			var fx := FireFx.make(FireFx.Kind.TRAVEL, from_view.position, to_view.position, from_view.get_half(), float(event["seconds"]))
+			fx.from_id = int(event["from"])
+			fx.to_id = int(event["to"])
+			add_child(fx)
+			_fire_travel[fx.from_id] = fx
+			fire_sparked.emit(_board.get_arrow(event["from"]), _board.get_arrow(event["to"]))
+		FireSpread.IGNITE:
+			# The embers have landed: they fade into the catching burst.
+			var landed: FireFx = _fire_travel.get(int(event["from"]))
+			if landed != null and is_instance_valid(landed):
+				landed.fizzle()
+			_fire_travel.erase(int(event["from"]))
+			var view: ArrowView = _arrow_views.get(event["to"])
+			if view != null:
+				add_child(FireFx.make(FireFx.Kind.IGNITE, view.position, view.position, view.get_half()))
+				view.fire_stage = _fire.stage_of(int(event["to"]))
+			fire_spread.emit(_board.get_arrow(event["from"]), _board.get_arrow(event["to"]))
+		FireSpread.CRITICAL:
+			fire_critical.emit(int(event["count"]), int(event["limit"]))
+		FireSpread.FAILED:
+			_burn_out(_board.get_arrow(event["arrow"]))
+
+
+## Each burning arrow's look follows its fire: its stage, and its "Fire
+## spread" flare as its embers get ready to fly.
+func _sync_fire_views() -> void:
+	for id: int in _fire.burning_ids():
+		var view: ArrowView = _arrow_views.get(id)
+		if view == null:
+			continue
+		view.fire_stage = _fire.stage_of(id)
+		var left := _fire.time_to_spread(id, _board)
+		view.fire_spreading = 0.0 if left < 0.0 else clampf(1.0 - (left - FireSpread.SPARK_LEAD) / FireSpread.SPARK_LEAD, 0.0, 1.0)
+	_fire_links.queue_redraw()
+
+
+## A burning arrow is leaving: its fire goes out (and its embers still in
+## the air fizzle). It flies off in the design's "Successful escape" look.
+func _put_out_if_burning(arrow: Arrow, view: ArrowView) -> void:
+	if arrow == null or _fire == null:
+		return
+	var travel: FireFx = _fire_travel.get(arrow.id)
+	if travel != null and is_instance_valid(travel):
+		travel.fizzle()
+	_fire_travel.erase(arrow.id)
+	# Embers flying to it have nothing left to light.
+	for from_id: int in _fire_travel.keys():
+		var fx: FireFx = _fire_travel[from_id]
+		if is_instance_valid(fx) and fx.to_id == arrow.id:
+			fx.fizzle()
+			_fire_travel.erase(from_id)
+	var was_critical := _fire.is_critical()
+	if not _fire.extinguish(arrow.id):
+		return
+	if view != null:
+		view.fire_escaping = true
+		add_child(FireFx.make(FireFx.Kind.EXTINGUISH, view.position, view.position, view.get_half()))
+	fire_extinguished.emit(arrow)
+	if was_critical and not _fire.is_critical():
+		fire_calmed.emit(_fire.burning_count(), _fire.limit)
+
+
+## The level is over: the fire stops spreading and every ember in the air
+## fades.
+func _stop_fire() -> void:
+	if _fire == null:
+		return
+	_fire.stop()
+	for fx: FireFx in _fire_travel.values():
+		if is_instance_valid(fx):
+			fx.fizzle()
+	_fire_travel.clear()
+	_fire_links.queue_redraw()
+
+
+## One too many caught fire: the fire stops, the board takes no more taps.
+func _burn_out(arrow: Arrow) -> void:
+	_exploded = true
+	input_locked = true
+	cancel_press()
+	_stop_fire()
+	for id: int in _fire.burning_ids():
+		var view: ArrowView = _arrow_views.get(id)
+		if view != null:
+			view.fire_stage = FireSpread.Stage.CRITICAL
+	fire_failed.emit(arrow)
+
+
+## Where each fire goes next: a faint dotted spark line from a burning
+## arrow to its next link, glowing brighter as it gets ready to spread.
+func _draw_fire_links() -> void:
+	if _fire == null or _fire.is_stopped() or _board == null:
+		return
+	for id: int in _fire.burning_ids():
+		var target := _fire.next_target(id, _board)
+		var from_view: ArrowView = _arrow_views.get(id)
+		var to_view: ArrowView = _arrow_views.get(target)
+		if from_view == null or to_view == null:
+			continue
+		var left := _fire.time_to_spread(id, _board)
+		var warn := clampf(1.0 - (left - FireSpread.SPARK_LEAD) / FIRE_LINK_WARN_SECONDS, 0.0, 1.0)
+		var color := Color(FireArt.GLOW_COLOR, (FIRE_LINK_ALPHA + 0.45 * warn) * from_view.special_reveal)
+		var a := from_view.position
+		var b := to_view.position
+		var dots := maxi(int(a.distance_to(b) / maxf(_cell_size * 0.22, 4.0)), 2)
+		for index: int in range(1, dots):
+			var t := float(index) / dots
+			var point := a.lerp(b, t) + Vector2(0.0, -_cell_size * 0.25 * sin(PI * t))
+			_fire_links.draw_circle(point, maxf(_cell_size * (0.03 + 0.02 * warn), 1.2), color)
+
+
+func has_fire() -> bool:
+	return _fire != null
+
+
+func get_fire() -> FireSpread:
+	return _fire
+
+
+func is_burning(id: int) -> bool:
+	return _fire != null and _fire.is_burning(id)
 
 
 func _arrows_waiting_for(key: Arrow) -> Array[Arrow]:
@@ -1051,13 +1605,71 @@ func _arrows_waiting_for(key: Arrow) -> Array[Arrow]:
 	return waiting
 
 
-func _spawn_chain_break(lock_arrow: Arrow, key_arrow: Arrow) -> void:
-	var effect := ChainBreakEffect.new()
-	effect.z_index = 1
-	effect.metal = arrow_chain
-	effect.setup(cell_to_local(lock_arrow.cell), cell_to_local(key_arrow.cell), _cell_size)
+## How the arrows' padlocks open: the worn Vault effect, the premium chain
+## skin's own break, or "" for the usual opening.
+func _view_lock_break() -> String:
+	if arrow_lock_break.is_empty() and ChainSkin.is_premium(arrow_chain):
+		return LockBreak.OWN
+	return arrow_lock_break
+
+
+## The worn Vault lock break effect, or the premium chain skin's own break,
+## over [param view]'s padlock.
+func _spawn_lock_break(id: int, view: ArrowView) -> void:
+	if view.badge_alpha <= 0.0:
+		return
+	if _view_lock_break() == LockBreak.OWN:
+		var taken: Array[PackedVector2Array] = []
+		taken.assign(_swallowed.get(id, []))
+		_swallowed.erase(id)
+		var own := PremiumBreak.of_lock(ChainSkin.style_of(arrow_chain), view.position + view.get_padlock_offset(), _cell_size, taken)
+		own.z_index = 3
+		add_child(own)
+		premium_broken.emit(own.style, true)
+		return
+	if not LockBreak.exists(arrow_lock_break):
+		return
+	var effect := LockBreak.new()
+	effect.style = arrow_lock_break
+	effect.cell_size = _cell_size
+	effect.body_metal = arrow_padlock
+	effect.shackle_metal = arrow_chain
+	effect.delay = UNLOCK_DELAY_SECONDS
+	effect.particle_seed = view.get_instance_id()
+	effect.spread = LOCK_BREAK_SPREAD
+	effect.z_index = 3
+	effect.position = view.position + view.get_padlock_offset()
 	add_child(effect)
+
+
+func _spawn_chain_break(lock_arrow: Arrow, key_arrow: Arrow) -> void:
+	var lock_point := cell_to_local(lock_arrow.cell)
+	var key_point := cell_to_local(key_arrow.cell)
+	var style := ChainSkin.style_of(arrow_chain)
+	if PremiumChain.swallows(style) and _lock_is_opening(lock_arrow.id):
+		# The lock's black hole takes this chain in (see _spawn_lock_break).
+		_swallowed.get_or_add(lock_arrow.id, []).append(PackedVector2Array([lock_point, key_point]))
+	elif PremiumChain.has(style):
+		var own := PremiumBreak.of_chain(style, lock_point, key_point, _cell_size)
+		own.z_index = 1
+		add_child(own)
+		premium_broken.emit(style, false)
+	else:
+		var effect := ChainBreakEffect.new()
+		effect.z_index = 1
+		effect.metal = arrow_chain
+		effect.setup(lock_point, key_point, _cell_size)
+		add_child(effect)
+		plain_chain_broken.emit()
 	chain_broken.emit(lock_arrow, key_arrow)
+
+
+## True when arrow [param id]'s lock is about to break its premium way: its
+## last chain just broke.
+func _lock_is_opening(id: int) -> bool:
+	var view: ArrowView = _arrow_views.get(id)
+	return view != null and view.is_locked and not view.is_unlocking() and view.badge_alpha > 0.0 \
+		and _view_lock_break() == LockBreak.OWN and _board.get_pending_requirements(id).is_empty()
 
 
 ## Bumps the tapped arrow and flashes the arrows responsible.

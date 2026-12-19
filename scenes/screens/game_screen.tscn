@@ -107,6 +107,7 @@ tooltip_text = "Arrows left"
 theme_override_constants/separation = 10
 
 [node name="ArrowsIcon" type="TextureRect" parent="Margin/Layout/StatusRow/ArrowsGroup"]
+unique_name_in_owner = true
 custom_minimum_size = Vector2(30, 30)
 layout_mode = 2
 size_flags_vertical = 4
@@ -136,6 +137,7 @@ tooltip_text = "Locked arrows"
 theme_override_constants/separation = 10
 
 [node name="LocksIcon" type="TextureRect" parent="Margin/Layout/StatusRow/LocksGroup"]
+unique_name_in_owner = true
 custom_minimum_size = Vector2(30, 30)
 layout_mode = 2
 size_flags_vertical = 4
@@ -232,17 +234,6 @@ unique_name_in_owner = true
 visible = false
 layout_mode = 2
 theme_type_variation = &"CaptionLabel"
-horizontal_alignment = 1
-autowrap_mode = 3
-
-[node name="TipLabel" type="Label" parent="Margin/Layout"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-theme_type_variation = &"CaptionLabel"
-theme_override_colors/font_color = Color(0.961, 0.843, 0.604, 0.9)
-theme_override_font_sizes/font_size = 30
-text = "Tap an arrow to send it off the board."
 horizontal_alignment = 1
 autowrap_mode = 3
 

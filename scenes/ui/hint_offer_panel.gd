@@ -127,10 +127,6 @@ func get_watch_button() -> Button:
 	return _watch_button
 
 
-func get_caption_text() -> String:
-	return _caption.text
-
-
 ## No hint to be had: the bulb goes out and only "OK" is left.
 func _show_off(reason: String) -> void:
 	_stop_bulb()

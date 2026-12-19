@@ -89,8 +89,8 @@ func test_generated_dependencies_are_short_and_meaningful() -> void:
 			var allowed := maxi(reach, LevelGenerator.MASTER_KEY_REACH) if waiting == level.master_cell else reach
 			check(maxi(absi(offset.x), absi(offset.y)) <= allowed, "level %d: dependency %s within reach %d" % [level_number, link, allowed])
 			var waiting_arrow := board.get_arrow_at(waiting)
-			# A spinner's starting direction is not the way it leaves.
-			if not waiting_arrow.spinner:
+			# A wind arrow's starting direction is not the way it leaves.
+			if not waiting_arrow.wind:
 				check(not board.get_exit_path(waiting_arrow.id).has(required), "level %d: dependency %s isn't already a path block" % [level_number, link])
 			key_counts[waiting] = key_counts.get(waiting, 0) + 1
 			check(key_counts[waiting] <= max_keys, "level %d: arrow %s waits for at most %d arrows" % [level_number, waiting, max_keys])
@@ -183,7 +183,27 @@ func test_twists_are_introduced_then_mixed() -> void:
 		check_eq(LevelSequence.twists_for_challenge(index), PackedStringArray([LevelSequence.TWIST_ORDER[index]]), "challenge %d debuts one twist" % index)
 	for index: int in range(LevelSequence.COMBINE_FROM_CHALLENGE, 40):
 		var twists := LevelSequence.twists_for_challenge(index)
-		check(twists.size() == 2 and twists[0] != twists[1], "later challenges merge two different twists")
+		var expected := mini(2 + (index - LevelSequence.TWIST_ORDER.size()) / LevelSequence.CHALLENGE_MERGE_STEP, LevelSequence.MAX_MERGE)
+		check_eq(twists.size(), expected, "challenge %d merges %d twists" % [index, expected])
+		var unique: Dictionary = {}
+		for twist: String in twists:
+			unique[twist] = true
+		check_eq(unique.size(), twists.size(), "challenge %d merges different twists" % index)
+
+
+func test_ordinary_levels_merge_two_to_five_known_twists() -> void:
+	var sequence := _get_sequence()
+	var sizes: Dictionary = {}
+	for level_number: int in range(sequence.first_merge_level() + 1, 900):
+		if sequence.is_challenge(level_number):
+			continue
+		var twists := sequence.base_twists_for_level(level_number)
+		check(twists.size() <= LevelSequence.MAX_MERGE, "at most %d twists at %d" % [LevelSequence.MAX_MERGE, level_number])
+		sizes[twists.size()] = true
+		for twist: String in twists:
+			check(sequence.debut_level(LevelSequence.TWIST_ORDER.find(twist)) < level_number, "%s at %d only after its debut" % [twist, level_number])
+	for count: int in [2, 3, 4, 5]:
+		check(sizes.has(count), "some level merges %d twists" % count)
 
 
 func test_twist_schedule() -> void:
@@ -216,7 +236,7 @@ func test_random_twists_follow_the_rules() -> void:
 				known.append(LevelSequence.TWIST_ORDER[index])
 		for twist: String in twists:
 			check(known.has(twist), "level %d only uses introduced twists (%s)" % [level_number, twist])
-		check(twists.size() <= 2, "level %d has at most two twists" % level_number)
+		check(twists.size() <= LevelSequence.MAX_MERGE, "level %d has at most %d twists" % [level_number, LevelSequence.MAX_MERGE])
 		if twists.size() == 2:
 			check(twists[0] != twists[1], "level %d merges two different twists" % level_number)
 		var scheduled: Variant = sequence._scheduled_twists(level_number)
@@ -440,7 +460,8 @@ func test_special_arrows_appear_and_stay_solvable() -> void:
 		for level_number: int in [debut, debut + 1]:
 			var level := sequence.get_level(level_number)
 			check(level.has_twist(twist), "level %d has %s" % [level_number, twist])
-			var count := level.spinners.size() if twist == LevelData.TWIST_SPINNERS else (level.frozen.size() if twist == LevelData.TWIST_FROZEN else level.twins.size())
+			var counts := {LevelData.TWIST_WIND: level.winds.size(), LevelData.TWIST_TIME_FREEZE: level.frozen.size(), LevelData.TWIST_GHOST: level.ghosts.size(), LevelData.TWIST_MAGNETIC: level.magnets.size(), LevelData.TWIST_ELECTRIC: level.electrics.size(), LevelData.TWIST_TWINS: level.twins.size(), LevelData.TWIST_BOMBS: level.bombs.size(), LevelData.TWIST_HEAVY: level.heavies.size(), LevelData.TWIST_BURNING: level.fires.size()}
+			var count: int = counts.get(twist, 0)
 			check(count > 0, "level %d really has %s (%d)" % [level_number, twist, count])
 			check(BoardSolver.is_solvable(level.build_board()), "level %d with %s is solvable" % [level_number, twist])
 
@@ -488,12 +509,37 @@ func test_shaped_levels_are_solvable_and_keep_arrows_on_the_board() -> void:
 	check(seen > 30, "plenty of shaped levels checked (%d)" % seen)
 
 
+func test_board_shapes_fill_the_board_from_edge_to_edge() -> void:
+	# A shape leaving a wide empty band (e.g. every island at the bottom)
+	# shows the puzzle squeezed against one edge of the screen.
+	for name: String in BoardShapes.NAMED + BoardShapes.GENERATED:
+		var widest := 0
+		for seed: int in 120:
+			for size: Vector2i in [Vector2i(7, 9), Vector2i(8, 12), Vector2i(9, 13)]:
+				var voids := BoardShapes.voids({"kind": "generated" if BoardShapes.GENERATED.has(name) else "named", "name": name, "seed": seed * 7919 + 13}, size)
+				if voids.is_empty():
+					continue
+				var top: int = size.y
+				var bottom := -1
+				var left: int = size.x
+				var right := -1
+				for y: int in size.y:
+					for x: int in size.x:
+						if not voids.has(Vector2i(x, y)):
+							top = mini(top, y)
+							bottom = maxi(bottom, y)
+							left = mini(left, x)
+							right = maxi(right, x)
+				widest = maxi(widest, maxi(maxi(top, size.y - 1 - bottom), maxi(left, size.x - 1 - right)))
+		check(widest <= 2, "%s never leaves more than 2 empty rows or columns at an edge (%d)" % [name, widest])
+
+
 ## Saved levels (LevelSequence's disk cache) are keyed by GENERATION_VERSION.
 ## If level output changes, phones would keep serving the old saved puzzles,
 ## so this fingerprint of a few generated levels must change together with
 ## that version: when this test fails, raise GENERATION_VERSION and put the
 ## new fingerprint (printed below) here.
-const LEVEL_FINGERPRINT := {"version": 4, "sha256": "6e9c561caf735508978cb0c2d0599869158a321892f2834c18a8fdfa1304db7f"}
+const LEVEL_FINGERPRINT := {"version": 10, "sha256": "c1e48f0601cd07535256ec98a311e413695990c02bca143411694dde45671616"}
 
 
 func test_saved_levels_match_the_generator() -> void:
@@ -501,7 +547,7 @@ func test_saved_levels_match_the_generator() -> void:
 	var parts := PackedStringArray()
 	for level_number: int in [6, 30, 77, 150, 300]:
 		var level := sequence.get_level(level_number)
-		parts.append("%d|%s|%s|%s|%s|%s|%s" % [level_number, level.layout, level.dependencies, level.portals, level.frozen, level.spinners, level.twins])
+		parts.append("%d|%s|%s|%s|%s|%s|%s|%s|%s|%s" % [level_number, level.layout, level.dependencies, level.portals, level.frozen, level.winds, level.twins, level.ghosts, level.magnets, level.electrics])
 	var fingerprint := "\n".join(parts).sha256_text()
 	print("  level fingerprint: %s" % fingerprint)
 	check_eq(LevelSequence.GENERATION_VERSION, LEVEL_FINGERPRINT["version"], "fingerprint recorded for this generation version")
@@ -558,3 +604,85 @@ func test_insane_levels_have_rock_traps_and_a_narrow_start() -> void:
 	check(insane >= 20, "INSANE every 3-4 levels (%d by level 120)" % insane)
 	check(with_rocks >= insane * 0.85, "nearly every INSANE level gets rocks (%d of %d)" % [with_rocks, insane])
 	check(narrow >= insane / 2, "most INSANE levels start with 3 or fewer free arrows (%d of %d)" % [narrow, insane])
+
+
+func test_bomb_arrows_are_placed_fairly() -> void:
+	var found := 0
+	for seed: int in 6:
+		var level := LevelGenerator.generate_from_seed("bombs-%d" % seed, 0.6, PackedStringArray([LevelData.TWIST_BOMBS]))
+		check(level != null, "level %d generated" % seed)
+		if level == null:
+			continue
+		check(BoardSolver.is_solvable(level.build_board()), "bomb level %d still solvable" % seed)
+		var board := level.build_board()
+		for entry: Vector3i in level.bombs:
+			found += 1
+			var arrow := board.get_arrow_at(Vector2i(entry.x, entry.y))
+			check(arrow != null and arrow.fuse == entry.z, "the bomb is on an arrow with its fuse")
+			check(entry.z >= LevelGenerator.BOMB_SECONDS_RANGE.x and entry.z <= LevelGenerator.BOMB_SECONDS_RANGE.y and entry.z % 5 == 0, "fuse %d s is in range, in steps of 5" % entry.z)
+			check(arrow != null and not board.can_exit(arrow.id), "the bomb's arrow must have its way cleared first")
+			check(arrow != null and not board.is_master(arrow.id), "never on the master arrow")
+			check(arrow != null and entry.z >= LevelGenerator.fuse_for(LevelGenerator.releases_to_free(board, arrow.id)), "the fuse covers the arrows to clear first")
+	check(found >= 6, "bombs were placed (%d)" % found)
+	check_eq(LevelGenerator.fuse_for(0), 15 if LevelGenerator.BOMB_SECONDS_RANGE.x <= 15 else LevelGenerator.BOMB_SECONDS_RANGE.x, "the shortest fuse")
+	check(LevelGenerator.fuse_for(10) > LevelGenerator.fuse_for(2), "more arrows to clear, a longer fuse")
+
+
+func test_bombs_debut_last_and_keep_earlier_levels() -> void:
+	check_eq(LevelSequence.TWIST_ORDER.find(LevelData.TWIST_BOMBS), LevelSequence.TWIST_ORDER.find(LevelData.TWIST_HEAVY) - 1, "bomb arrows came just before heavy arrows")
+	var levels := LevelSequence.new(LevelCatalog.new())
+	var debut := levels.debut_level(LevelSequence.TWIST_ORDER.find(LevelData.TWIST_BOMBS))
+	for number: int in range(1, debut):
+		if levels.base_twists_for_level(number).has(LevelData.TWIST_BOMBS):
+			check(false, "no bombs before their debut (level %d)" % number)
+			break
+	var level := levels.get_level(debut)
+	check(level.has_twist(LevelData.TWIST_BOMBS) and level.new_twist == LevelData.TWIST_BOMBS, "level %d debuts bomb arrows" % debut)
+	check(not level.bombs.is_empty(), "with at least one bomb")
+	var copy := level.build_board().duplicate_state()
+	var bombs := copy.get_arrows().filter(func(a: Arrow) -> bool: return a.fuse > 0)
+	check_eq(bombs.size(), level.bombs.size(), "a board copy keeps its bombs")
+
+
+func test_heavy_arrows_debut_last_with_explicit_supports() -> void:
+	check_eq(LevelSequence.TWIST_ORDER.find(LevelData.TWIST_HEAVY), LevelSequence.TWIST_ORDER.find(LevelData.TWIST_BURNING) - 1, "heavy arrows came just before burning arrows")
+	var levels := LevelSequence.new(LevelCatalog.new())
+	var debut := levels.debut_level(LevelSequence.TWIST_ORDER.find(LevelData.TWIST_HEAVY))
+	for number: int in range(1, debut):
+		if levels.base_twists_for_level(number).has(LevelData.TWIST_HEAVY):
+			check(false, "no heavy arrows before their debut (level %d)" % number)
+			break
+	var level := levels.get_level(debut)
+	check(level.new_twist == LevelData.TWIST_HEAVY, "level %d debuts heavy arrows" % debut)
+	check(not level.heavies.is_empty(), "with at least one heavy arrow")
+	var board := level.build_board()
+	var heavy_count := 0
+	for arrow: Arrow in board.get_arrows():
+		if arrow.supports.is_empty():
+			continue
+		heavy_count += 1
+		check(arrow.supports.size() <= LevelGenerator.HEAVY_SUPPORTS.y, "at most %d supports (one brace each)" % LevelGenerator.HEAVY_SUPPORTS.y)
+		check(not board.can_exit(arrow.id), "a heavy arrow is held at the start")
+	check(heavy_count > 0, "the board has heavy arrows")
+	var copy := board.duplicate_state()
+	for arrow: Arrow in board.get_arrows():
+		check_eq(copy.get_arrow(arrow.id).supports, arrow.supports, "a board copy keeps the supports")
+	check(BoardSolver.is_solvable(board), "and it is solvable")
+
+
+func test_generated_heavies_keep_each_arrow_to_one_role() -> void:
+	var found := 0
+	for seed: int in 12:
+		var level := LevelGenerator.generate_from_seed("heavy-%d" % seed, 0.6, PackedStringArray([LevelData.TWIST_HEAVY]))
+		var heavies: Dictionary = {}
+		var supports: Dictionary = {}
+		for link: Vector4i in level.heavies:
+			heavies[Vector2i(link.x, link.y)] = true
+			var support := Vector2i(link.z, link.w)
+			check(not supports.has(support), "each arrow supports one heavy arrow at most")
+			supports[support] = true
+		for cell: Vector2i in heavies:
+			check(not supports.has(cell), "a heavy arrow is not also a support")
+		found += heavies.size()
+		check(BoardSolver.is_solvable(level.build_board()), "seed %d stays solvable" % seed)
+	check(found >= 6, "heavy arrows were placed (%d)" % found)

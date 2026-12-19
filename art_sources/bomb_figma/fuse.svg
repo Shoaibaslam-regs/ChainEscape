@@ -1,0 +1,19 @@
+<svg width="256" height="256" viewBox="0 0 256 256" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect width="256" height="256" fill="#F5F5F5"/>
+<g id="BOMB ARROW / VFX / Fuse">
+<g id="Fuse">
+<path id="Vector" d="M103 96C105 87 113 87 114 78C115 69 117 68 122 65" stroke-width="6" stroke-linecap="round" stroke="#4D3526"/>
+<path id="Vector_2" d="M103 95C105 87 113 87 114 78C115 69 117 68 122 65" stroke-width="4.3" stroke-linecap="round" stroke="url(#paint0_linear_29_5906)"/>
+<path id="Vector_3" d="M102 93L106 94M104 89L108 91M108 86L111 89M111 82L115 84M112 78L116 80M113 74L117 76M115 70L119 72M118 67L121 69" stroke-width="1.1" stroke-linecap="round" stroke="#F7D796"/>
+<path id="Vector_4" d="M104 91L107 92M110 84L113 86M113 76L116 77M116 69L119 70" stroke-width="0.9" stroke-linecap="round" stroke="#886032"/>
+<path id="Vector_5" d="M120 66L122 65" stroke-width="3.5" stroke-linecap="round" stroke="#FFB13B"/>
+</g>
+</g>
+<defs>
+<linearGradient id="paint0_linear_29_5906" x1="103" y1="95" x2="130.121" y2="77.8232" gradientUnits="userSpaceOnUse">
+<stop stop-color="#78502D"/>
+<stop offset="0.5" stop-color="#E0B774"/>
+<stop offset="1" stop-color="#FFF0B0"/>
+</linearGradient>
+</defs>
+</svg>

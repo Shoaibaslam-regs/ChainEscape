@@ -20,6 +20,8 @@ var rays: float = 0.0:
 		rays = value
 		queue_redraw()
 
+var confetti_colors: Array[Color] = CONFETTI_COLORS
+
 var _ray_angle: float = 0.0
 ## Each: {pos, vel, spin, angle, color, size, life}
 var _confetti: Array[Dictionary] = []
@@ -43,7 +45,7 @@ func burst(at: Vector2, count: int = 70, power: float = 900.0) -> void:
 			"vel": Vector2.from_angle(angle) * speed,
 			"spin": _rng.randf_range(-9.0, 9.0),
 			"angle": _rng.randf_range(0.0, TAU),
-			"color": CONFETTI_COLORS[index % CONFETTI_COLORS.size()],
+			"color": confetti_colors[index % confetti_colors.size()],
 			"size": Vector2(_rng.randf_range(8.0, 16.0), _rng.randf_range(4.0, 8.0)),
 			"life": _rng.randf_range(1.3, 2.0),
 		})

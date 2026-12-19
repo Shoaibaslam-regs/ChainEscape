@@ -1,0 +1,14 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="768" height="768" viewBox="0 0 768 768" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Golden edge leaks" opacity="0.45">
+<g id="Rim seam glow" filter="url(#filter0_f_0_4)">
+<path d="M188 422L172 501H596L580 422" stroke-width="2" stroke="#FFE5A0"/>
+</g>
+</g>
+<defs>
+<filter id="filter0_f_0_4" x="166.777" y="417.802" width="434.446" height="88.1985" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>
+<feGaussianBlur stdDeviation="2" result="effect1_foregroundBlur_0_4"/>
+</filter>
+</defs>
+</svg>

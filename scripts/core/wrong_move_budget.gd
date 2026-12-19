@@ -32,7 +32,3 @@ func grant_extra(count: int = 1) -> void:
 
 func remaining() -> int:
 	return _remaining
-
-
-func is_exhausted() -> bool:
-	return enabled and _remaining <= 0

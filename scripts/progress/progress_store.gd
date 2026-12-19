@@ -35,6 +35,17 @@ const LEGACY_TWIST_DEBUTS: Dictionary[String, int] = {
 	LevelData.TWIST_MIRRORS: 147,
 }
 const MAX_STARS := 3
+## Vault chests: the prizes found (ids, in order) and chests that held points.
+const KEY_VAULT_PRIZES := "vault_prizes"
+const KEY_VAULT_POINT_CHESTS := "vault_point_chests"
+const KEY_VAULT_HINT_CHESTS := "vault_hint_chests"
+## Vault prizes won but not yet seen where they are used (the gift badges).
+const KEY_VAULT_NEW := "vault_new"
+## Prizes a gift badge leads to: on the Profile path (Customize, or the
+## title on Profile itself) and in Settings (the TRAIL, CHAINS, LOCKS tabs).
+## Board backgrounds, hints and points have nowhere to be seen.
+const NEW_ON_PROFILE: Array[String] = [VaultTrack.KIND_TITLE, VaultTrack.KIND_FRAME, VaultTrack.KIND_PLATE]
+const NEW_IN_SETTINGS: Array[String] = [VaultTrack.KIND_TRAIL, VaultTrack.KIND_SKIN, VaultTrack.KIND_BREAK]
 
 var path: String
 
@@ -42,6 +53,11 @@ var _highest_completed_level: int = 0
 ## Best stars earned per level number.
 var _stars: Dictionary[int, int] = {}
 var _seen_twists: Dictionary[String, bool] = {}
+var _vault_prizes := PackedStringArray()
+var _vault_point_chests: int = 0
+## Chests of free hints opened (the hints themselves go to the HintStore).
+var _vault_hint_chests: int = 0
+var _vault_new := PackedStringArray()
 
 
 func _init(p_path: String = DEFAULT_PATH) -> void:
@@ -52,6 +68,10 @@ func load_progress() -> void:
 	_highest_completed_level = 0
 	_stars.clear()
 	_seen_twists.clear()
+	_vault_prizes = PackedStringArray()
+	_vault_point_chests = 0
+	_vault_hint_chests = 0
+	_vault_new = PackedStringArray()
 	if not FileAccess.file_exists(path):
 		return
 	var file := ConfigFile.new()
@@ -64,6 +84,7 @@ func load_progress() -> void:
 		_highest_completed_level = _read_highest_completed(file)
 		_read_stars(file)
 		_read_seen_twists(file)
+		_read_vault(file)
 	else:
 		_highest_completed_level = _migrate_from_completed_ids(file)
 		save_progress()
@@ -78,6 +99,10 @@ func save_progress() -> bool:
 		stars[level] = _stars[level]
 	file.set_value(SECTION, KEY_STARS, stars)
 	file.set_value(SECTION, KEY_SEEN_TWISTS, PackedStringArray(_seen_twists.keys()))
+	file.set_value(SECTION, KEY_VAULT_PRIZES, _vault_prizes)
+	file.set_value(SECTION, KEY_VAULT_POINT_CHESTS, _vault_point_chests)
+	file.set_value(SECTION, KEY_VAULT_HINT_CHESTS, _vault_hint_chests)
+	file.set_value(SECTION, KEY_VAULT_NEW, _vault_new)
 	var result := file.save(path)
 	if result != OK:
 		push_warning("ProgressStore: could not save %s (%s)." % [path, error_string(result)])
@@ -116,8 +141,82 @@ func total_stars() -> int:
 	return total
 
 
+## 5 per level cleared, plus the bonus points found in Vault chests.
 func get_points() -> int:
-	return _highest_completed_level * POINTS_PER_LEVEL
+	return _highest_completed_level * POINTS_PER_LEVEL + VaultTrack.bonus_points(_vault_prizes, _vault_point_chests)
+
+
+## Vault challenges cleared (= Vault chests earned).
+func get_vaults_cleared() -> int:
+	return VaultTrack.vaults_up_to(_highest_completed_level)
+
+
+func get_chests_opened() -> int:
+	return _vault_prizes.size() + _vault_point_chests + _vault_hint_chests
+
+
+## Chests earned but not opened yet.
+func get_chests_to_open() -> int:
+	return maxi(get_vaults_cleared() - get_chests_opened(), 0)
+
+
+## The Vault prizes found so far (ids, in the order found).
+func get_vault_prizes() -> PackedStringArray:
+	return _vault_prizes
+
+
+func owns_vault_prize(id: String) -> bool:
+	return VaultTrack.unlock_all or _vault_prizes.has(id)
+
+
+## Opens the next chest: a random prize (VaultTrack.pick with [param roll],
+## 0..1; random if negative), saved at once. {} if no chest is waiting.
+func open_vault_chest(roll: float = -1.0) -> Dictionary:
+	if get_chests_to_open() <= 0:
+		return {}
+	var entry := VaultTrack.pick(_vault_prizes, randf() if roll < 0.0 else roll)
+	if entry["kind"] == VaultTrack.KIND_HINTS:
+		_vault_hint_chests += 1
+	elif entry["kind"] == VaultTrack.KIND_POINTS:
+		_vault_point_chests += 1
+	else:
+		_vault_prizes.append(String(entry["id"]))
+		if String(entry["kind"]) in NEW_ON_PROFILE or String(entry["kind"]) in NEW_IN_SETTINGS:
+			_vault_new.append(String(entry["id"]))
+	save_progress()
+	return entry
+
+
+## Whether prize [param id] was won and not yet seen (a gift badge on it).
+func is_new_prize(id: String) -> bool:
+	return _vault_new.has(id)
+
+
+## How many new prizes there are of [param kinds] (VaultTrack KIND_*).
+func new_prize_count(kinds: Array) -> int:
+	var count := 0
+	for id: String in _vault_new:
+		if String(VaultTrack.prize(id).get("kind", "")) in kinds:
+			count += 1
+	return count
+
+
+## Prize [param id] has been seen: its gift badges go (saved at once).
+func mark_prize_seen(id: String) -> void:
+	if _vault_new.has(id):
+		_vault_new.remove_at(_vault_new.find(id))
+		save_progress()
+
+
+## Every new prize of [param kind] has been seen (titles: Profile shows them).
+func mark_kind_seen(kind: String) -> void:
+	var kept := PackedStringArray()
+	for id: String in _vault_new:
+		if String(VaultTrack.prize(id).get("kind", "")) != kind:
+			kept.append(id)
+	if kept.size() != _vault_new.size():
+		_vault_new = kept
+		save_progress()
 
 
 func get_next_level_number() -> int:
@@ -140,6 +239,15 @@ func record_level_completed(level_number: int) -> void:
 ## Forgets all progress (Settings > Reset progress) and saves.
 func has_seen_twist(twist: String) -> bool:
 	return _seen_twists.has(twist)
+
+
+## The twists the player has met, in LevelSequence.TWIST_ORDER.
+func get_known_twists() -> Array[String]:
+	var known: Array[String] = []
+	for twist: String in LevelSequence.TWIST_ORDER:
+		if _seen_twists.has(twist):
+			known.append(twist)
+	return known
 
 
 ## Remembers that these twists have been explained (saves if anything is new).
@@ -170,7 +278,30 @@ func reset() -> void:
 	_highest_completed_level = 0
 	_stars.clear()
 	_seen_twists.clear()
+	_vault_prizes = PackedStringArray()
+	_vault_point_chests = 0
+	_vault_hint_chests = 0
+	_vault_new = PackedStringArray()
 	save_progress()
+
+
+func _read_vault(file: ConfigFile) -> void:
+	var saved: Variant = file.get_value(SECTION, KEY_VAULT_PRIZES, PackedStringArray())
+	if saved is PackedStringArray or saved is Array:
+		for id: Variant in saved:
+			if id is String and not VaultTrack.prize(id).is_empty() and not _vault_prizes.has(id):
+				_vault_prizes.append(id)
+	var points: Variant = file.get_value(SECTION, KEY_VAULT_POINT_CHESTS, 0)
+	if points is int and points > 0:
+		_vault_point_chests = points
+	var hints: Variant = file.get_value(SECTION, KEY_VAULT_HINT_CHESTS, 0)
+	if hints is int and hints > 0:
+		_vault_hint_chests = hints
+	var unseen: Variant = file.get_value(SECTION, KEY_VAULT_NEW, PackedStringArray())
+	if unseen is PackedStringArray or unseen is Array:
+		for id: Variant in unseen:
+			if id is String and _vault_prizes.has(id) and not _vault_new.has(id):
+				_vault_new.append(id)
 
 
 func _read_stars(file: ConfigFile) -> void:

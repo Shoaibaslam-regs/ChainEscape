@@ -5,10 +5,11 @@ extends RefCounted
 ## Exact for the basic rules: removing an arrow never blocks or locks any
 ## other arrow, so removing every free arrow each round can never lead into
 ## a dead end. If this greedy approach gets stuck, no order would work.
-## Frozen arrows and twins keep that property. Spinners do not (their path
-## changes with every release), and nor do rocks (a stone can seal arrows
-## in), so boards with special arrows are solved one release at a time with
-## a small search (see solve_sequence).
+## Time Freeze clocks, twins and electric arrows keep that property. Wind
+## arrows do not (their path changes with every release), nor do ghosts
+## (they block again every other move), magnets (a pull moves an arrow) or
+## rocks (a stone can seal arrows in), so boards with those are solved one
+## release at a time with a small search (see solve_sequence).
 
 ## Search budget for boards with special arrows.
 const MAX_SEARCH_STEPS := 4000
@@ -82,9 +83,9 @@ static func _sequence_rounds(board: BoardState) -> Dictionary[int, int]:
 
 ## A release order that clears [param board] (ids, one per release; a twin
 ## release takes its twin along), or [] if none was found. The board is not
-## modified. Free spinners are released first (waiting can only turn them
-## away); otherwise the search tries a plain arrow or a twin pair, which
-## advance the spinners by one or two quarter turns.
+## modified. Free wind arrows and solid ghosts are tried first (the next
+## move can turn or fade them); then a plain arrow for each direction (wind
+## arrows turn to face it), a twin pair, magnets and rocks.
 static func solve_sequence(board: BoardState) -> Array[int]:
 	var budget: Array[int] = [MAX_SEARCH_STEPS]
 	var order: Array[int] = []
@@ -99,12 +100,15 @@ static func _search(board: BoardState, order: Array[int], budget: Array[int]) ->
 	budget[0] -= 1
 	if budget[0] < 0:
 		return false
-	var spinner := -1
-	var single := -1
+	var urgent: Array[int] = []
+	var singles: Dictionary[Arrow.Direction, int] = {}
 	var pair := -1
 	var safe_rock := -1
+	var magnets: Array[int] = []
 	var risky_rocks: Array[int] = []
+	var any_wind := false
 	for arrow: Arrow in board.get_arrows():
+		any_wind = any_wind or arrow.wind
 		if not board.can_exit(arrow.id):
 			continue
 		if board.is_master(arrow.id):
@@ -116,19 +120,25 @@ static func _search(board: BoardState, order: Array[int], budget: Array[int]) ->
 					safe_rock = arrow.id
 			else:
 				risky_rocks.append(arrow.id)
-		elif arrow.spinner and spinner < 0:
-			spinner = arrow.id
-		elif arrow.twin >= 0 and pair < 0:
-			pair = arrow.id
-		elif not arrow.spinner and arrow.twin < 0 and single < 0:
-			single = arrow.id
+		elif arrow.wind or arrow.ghost:
+			urgent.append(arrow.id)
+		elif arrow.magnet:
+			magnets.append(arrow.id)
+		elif arrow.twin >= 0:
+			if pair < 0:
+				pair = arrow.id
+		elif not singles.has(arrow.direction):
+			singles[arrow.direction] = arrow.id
 	var choices: Array[int] = []
-	if spinner >= 0:
-		choices.append(spinner)
-	else:
-		choices.append(single)
-		choices.append(pair)
-		choices.append(safe_rock)
+	choices.append_array(urgent)
+	# Which plain arrow goes only matters to wind arrows (they face it).
+	if any_wind:
+		choices.append_array(singles.values())
+	elif not singles.is_empty():
+		choices.append(singles.values()[0])
+	choices.append(pair)
+	choices.append(safe_rock)
+	choices.append_array(magnets)
 	# A rock whose stone would seal someone in is tried last (backtracking
 	# shows whether it was a trap).
 	choices.append_array(risky_rocks)

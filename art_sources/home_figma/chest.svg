@@ -1,0 +1,379 @@
+<svg width="46" height="46" viewBox="0 0 46 46" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect width="46" height="46" fill="#F5F5F5"/>
+<g id="Chain Escape &#194;&#183; Premium screen redesign">
+<path d="M-77 -624C-77 -625.104 -76.1046 -626 -75 -626H2721C2722.1 -626 2723 -625.105 2723 -624V5922C2723 5923.1 2722.1 5924 2721 5924H-75C-76.1045 5924 -77 5923.1 -77 5922V-624Z" fill="#080B14"/>
+<path d="M-75 -626V-625H2721V-626V-627H-75V-626ZM2723 -624H2722V5922H2723H2724V-624H2723ZM2721 5924V5923H-75V5924V5925H2721V5924ZM-77 5922H-76V-624H-77H-78V5922H-77ZM-75 5924V5923C-75.5523 5923 -76 5922.55 -76 5922H-77H-78C-78 5923.66 -76.6568 5925 -75 5925V5924ZM2723 5922H2722C2722 5922.55 2721.55 5923 2721 5923V5924V5925C2722.66 5925 2724 5923.66 2724 5922H2723ZM2721 -626V-625C2721.55 -625 2722 -624.552 2722 -624H2723H2724C2724 -625.657 2722.66 -627 2721 -627V-626ZM-75 -626V-627C-76.6569 -627 -78 -625.657 -78 -624H-77H-76C-76 -624.552 -75.5522 -625 -75 -625V-626Z" fill="black" fill-opacity="0.1"/>
+<g id="Chain Escape / Home">
+<rect x="-37" y="-554" width="390" height="844" rx="32" fill="#0C1020"/>
+<g id="Home content &#226;&#128;&#162; 24px alignment grid">
+<g id="Next vault card">
+<rect x="-12.5" y="-7.5" width="341" height="61" rx="16.5" fill="#1A2138"/>
+<rect x="-12.5" y="-7.5" width="341" height="61" rx="16.5" stroke="#343D58"/>
+<g id="Golden treasure vault">
+<g id="Golden Treasure artwork">
+<path id="Vector" d="M23 40.0703C32.9239 40.0703 40.9688 39.1049 40.9688 37.9141C40.9688 36.7232 32.9239 35.7578 23 35.7578C13.0761 35.7578 5.03125 36.7232 5.03125 37.9141C5.03125 39.1049 13.0761 40.0703 23 40.0703Z" fill="url(#paint0_radial_4_22958)"/>
+<g id="treasure-lid">
+<path id="Vector_2" d="M7.72653 19.5859L7.00778 12.2188C6.64841 7.54688 10.9609 4.13282 15.9922 4.4922L31.2656 6.82813C35.7578 7.54688 39.1718 11.1406 39.3515 15.4531L37.914 21.0234L7.72653 19.5859Z" fill="url(#paint1_linear_4_22958)" stroke-width="0.359375" stroke-linejoin="round" stroke="#A46816"/>
+<path id="Vector_3" d="M7.72636 18.3282V12.3985C7.54667 8.26566 11.6795 5.21097 15.8123 5.57035L31.0857 7.90629C35.0389 8.44535 38.2732 11.3203 38.4529 15.2735L37.3748 19.7657L7.72636 18.3282Z" fill="url(#paint2_linear_4_22958)" stroke-width="0.269531" stroke-linejoin="round" stroke="#F4CA5D"/>
+<path id="Vector_4" d="M9.7033 17.0703V12.5781C9.52361 9.52344 12.3986 7.1875 15.9924 7.90625L30.9064 10.0625C34.1408 10.6016 36.1174 12.9375 36.1174 15.9922L35.5783 17.9688L9.7033 17.0703Z" fill="url(#paint3_radial_4_22958)" stroke-width="0.359375" stroke-linejoin="round" stroke="#A96512"/>
+<path id="Vector_5" d="M8.26562 11.3203C8.98438 7.54688 12.3984 5.92969 15.6328 6.46875L30.7266 8.80469C33.2422 9.16406 35.0391 10.2422 36.2969 12.3984" stroke-width="0.539062" stroke-linecap="round" stroke="#FFE195"/>
+<path id="Vector_6" d="M12.5781 5.39062L14.375 5.03125L14.0156 7.72656L12.0391 7.90625L12.5781 5.39062ZM29.4688 6.46875L31.625 7.00781L31.9844 10.4219L29.8281 9.88281L29.4688 6.46875Z" fill="url(#paint4_linear_4_22958)" stroke-width="0.215625" stroke="#B37A1A"/>
+<path id="Vector_7" d="M14.5546 12.0391C13.6562 10.9609 12.039 12.2188 13.1171 13.2969L14.5546 14.5547C15.6327 15.4531 16.8906 14.1953 15.8124 13.2969M16.1718 13.4766C15.2734 12.3984 16.3515 11.1406 17.4296 12.0391L18.8671 13.2969C20.1249 14.375 18.6874 15.6328 17.6093 14.5547" stroke-width="0.359375" stroke="#D0972D"/>
+<path id="Vector_8" d="M27.1327 13.8359C26.2343 12.7578 24.7968 14.0156 25.8749 15.0938L27.3124 16.3516C28.3906 17.25 29.6484 15.9922 28.5702 15.0938M28.9296 15.2734C28.0312 14.1953 29.1093 12.9375 30.1874 13.8359L31.6249 15.0938C32.8827 16.1719 31.4452 17.4297 30.3671 16.3516" stroke-width="0.359375" stroke="#D0972D"/>
+</g>
+<path id="Vector_9" d="M7.00781 21.0234L13.8359 16.5312L38.2734 19.5859L32.8828 25.6953L7.00781 21.0234Z" fill="url(#paint5_radial_4_22958)" stroke-width="0.71875" stroke-linejoin="round" stroke="#E8B641"/>
+<g id="treasure-coins">
+<g id="Group">
+<g id="flat-coin">
+<path id="Vector_10" d="M11.5605 19.079L11.7608 20.0211C12.3041 21.998 19.1341 20.5462 18.8264 18.5193L18.6261 17.5772L11.5605 19.079Z" fill="url(#paint6_linear_4_22958)" stroke-width="0.144469" stroke="#A96712"/>
+<path id="Vector_11" d="M12.6104 19.9637L12.7605 20.6702M13.6526 20.2345L13.8027 20.941M14.7625 20.2447L14.9126 20.9513M15.94 19.9944L16.0902 20.701M17.0676 19.5086L17.2178 20.2151M18.0273 18.8123L18.1775 19.5188" stroke-width="0.144469" stroke="#F7C951"/>
+<path id="Vector_12" d="M15.5191 20.3301C17.4702 19.9153 18.8614 18.6829 18.6264 17.5772C18.3914 16.4716 16.6192 15.9115 14.668 16.3262C12.7169 16.741 11.3258 17.9734 11.5608 19.0791C11.7958 20.1847 13.568 20.7448 15.5191 20.3301Z" fill="url(#paint7_linear_4_22958)" stroke-width="0.120391" stroke="#FFDF7B"/>
+<path id="Vector_13" d="M15.419 19.859C17.0449 19.5134 18.2173 18.5479 18.0376 17.7024C17.8579 16.8569 16.3941 16.4517 14.7682 16.7973C13.1423 17.1429 11.9699 18.1084 12.1496 18.9539C12.3293 19.7994 13.7931 20.2046 15.419 19.859Z" fill="url(#paint8_radial_4_22958)" stroke-width="0.120391" stroke="#C28B20"/>
+<g id="chain-emblem">
+<path id="Vector_14" d="M14.875 18.2564L14.5345 18.5651C14.0804 18.9767 13.3526 18.7375 13.8067 18.3259L14.431 17.76C14.8851 17.3484 15.6129 17.5875 15.2156 17.9477M15.3117 18.3999L15.6522 18.0912C16.1063 17.6796 16.8341 17.9187 16.38 18.3303L15.7557 18.8963C15.3016 19.3079 14.5738 19.0687 14.9711 18.7086" stroke-width="0.30304" stroke-linecap="round" stroke-linejoin="round" stroke="#AD7117"/>
+<path id="Vector_15" d="M14.7945 18.1948L14.4539 18.5035C13.9998 18.9151 13.2721 18.6759 13.7261 18.2643L14.3505 17.6984C14.8045 17.2868 15.5323 17.5259 15.135 17.8861M15.2311 18.3383L15.5717 18.0296C16.0257 17.618 16.7535 17.8572 16.2994 18.2688L15.6751 18.8347C15.221 19.2463 14.4933 19.0071 14.8906 18.647" stroke-width="0.181824" stroke-linecap="round" stroke-linejoin="round" stroke="#FFF0A5"/>
+</g>
+<path id="Vector_16" d="M12.0246 18.3651C12.4381 17.4156 14.0117 16.7119 15.4749 16.6471" stroke-width="0.168547" stroke-linecap="round" stroke="#FFF2B2"/>
+</g>
+</g>
+<g id="Group_2">
+<g id="flat-coin_2">
+<path id="Vector_17" d="M18.9912 17.3015L18.8612 18.2267C18.7005 20.2092 25.4088 21.152 25.8008 19.202L25.9308 18.2768L18.9912 17.3015Z" fill="url(#paint9_linear_4_22958)" stroke-width="0.140156" stroke="#A96712"/>
+<path id="Vector_18" d="M19.6548 18.4562L19.5573 19.1501M20.515 19.0489L20.4175 19.7428M21.5235 19.4265L21.4259 20.1204M22.6801 19.589L22.5826 20.283M23.8692 19.5203L23.7717 20.2142M24.9752 19.2039L24.8776 19.8979" stroke-width="0.140156" stroke="#F7C951"/>
+<path id="Vector_19" d="M22.1847 19.7553C24.101 20.0246 25.7782 19.3626 25.9309 18.2767C26.0835 17.1908 24.6537 16.0922 22.7374 15.8229C20.8211 15.5535 19.1439 16.2155 18.9912 17.3014C18.8386 18.3873 20.2684 19.486 22.1847 19.7553Z" fill="url(#paint10_linear_4_22958)" stroke-width="0.116797" stroke="#FFDF7B"/>
+<path id="Vector_20" d="M22.2496 19.2927C23.8466 19.5171 25.2358 19.0259 25.3525 18.1955C25.4692 17.3651 24.2692 16.51 22.6723 16.2855C21.0753 16.0611 19.6862 16.5523 19.5694 17.3827C19.4527 18.2131 20.6527 19.0683 22.2496 19.2927Z" fill="url(#paint11_radial_4_22958)" stroke-width="0.116797" stroke="#C28B20"/>
+<g id="chain-emblem_2">
+<path id="Vector_21" d="M22.2858 17.6512L21.8729 17.8196C21.3224 18.0442 20.7383 17.5847 21.2888 17.3601L22.0458 17.0513C22.5963 16.8268 23.1804 17.2863 22.6987 17.4828M22.6363 17.9269L23.0492 17.7585C23.5997 17.5339 24.1838 17.9934 23.6333 18.218L22.8763 18.5268C22.3258 18.7514 21.7417 18.2919 22.2234 18.0954" stroke-width="0.293994" stroke-linecap="round" stroke-linejoin="round" stroke="#AD7117"/>
+<path id="Vector_22" d="M22.2326 17.5683L21.8197 17.7367C21.2692 17.9613 20.6851 17.5018 21.2356 17.2772L21.9925 16.9684C22.5431 16.7438 23.1272 17.2033 22.6455 17.3998M22.5831 17.844L22.9959 17.6756C23.5465 17.451 24.1306 17.9105 23.5801 18.1351L22.8231 18.4439C22.2726 18.6684 21.6885 18.2089 22.1702 18.0124" stroke-width="0.176397" stroke-linecap="round" stroke-linejoin="round" stroke="#FFF0A5"/>
+</g>
+<path id="Vector_23" d="M19.6506 16.8044C20.3427 16.0761 22.0107 15.9567 23.3661 16.383" stroke-width="0.163516" stroke-linecap="round" stroke="#FFF2B2"/>
+</g>
+</g>
+<g id="Group_3">
+<g id="flat-coin_3">
+<path id="Vector_24" d="M26.1646 19.9464L26.3086 20.9713C26.7428 23.1313 34.1735 22.087 33.9956 19.891L33.8515 18.8661L26.1646 19.9464Z" fill="url(#paint12_linear_4_22958)" stroke-width="0.15525" stroke="#A96712"/>
+<path id="Vector_25" d="M27.2231 20.9734L27.3312 21.7421M28.3201 21.3418L28.4281 22.1105M29.5091 21.436L29.6172 22.2047M30.7903 21.2559L30.8983 22.0246M32.0355 20.8196L32.1435 21.5883M33.1165 20.1451L33.2245 20.9138" stroke-width="0.15525" stroke="#F7C951"/>
+<path id="Vector_26" d="M30.3141 21.5842C32.4368 21.2859 34.0205 20.0689 33.8514 18.8661C33.6824 17.6632 31.8246 16.9299 29.7019 17.2283C27.5792 17.5266 25.9954 18.7435 26.1645 19.9464C26.3335 21.1493 28.1914 21.8825 30.3141 21.5842Z" fill="url(#paint13_linear_4_22958)" stroke-width="0.129375" stroke="#FFDF7B"/>
+<path id="Vector_27" d="M30.2418 21.0717C32.0108 20.8231 33.3399 19.8759 33.2107 18.9561C33.0814 18.0363 31.5426 17.4921 29.7737 17.7407C28.0048 17.9893 26.6756 18.9365 26.8049 19.8564C26.9341 20.7762 28.4729 21.3203 30.2418 21.0717Z" fill="url(#paint14_radial_4_22958)" stroke-width="0.129375" stroke="#C28B20"/>
+<g id="chain-emblem_3">
+<path id="Vector_28" d="M29.7794 19.313L29.3912 19.6184C28.8736 20.0256 28.1114 19.7146 28.629 19.3074L29.3407 18.7475C29.8583 18.3403 30.6206 18.6513 30.1677 19.0076M30.2368 19.4995L30.625 19.1941C31.1426 18.7869 31.9049 19.0979 31.3873 19.5051L30.6755 20.065C30.1579 20.4722 29.3957 20.1612 29.8486 19.8049" stroke-width="0.325655" stroke-linecap="round" stroke-linejoin="round" stroke="#AD7117"/>
+<path id="Vector_29" d="M29.6974 19.2409L29.3092 19.5463C28.7916 19.9535 28.0293 19.6425 28.5469 19.2353L29.2587 18.6754C29.7763 18.2682 30.5385 18.5792 30.0856 18.9355M30.1548 19.4275L30.543 19.1221C31.0606 18.7149 31.8229 19.0258 31.3052 19.433L30.5935 19.9929C30.0759 20.4001 29.3136 20.0892 29.7666 19.7329" stroke-width="0.195393" stroke-linecap="round" stroke-linejoin="round" stroke="#FFF0A5"/>
+</g>
+<path id="Vector_30" d="M26.7151 19.2158C27.2296 18.2289 28.9692 17.5925 30.5426 17.6327" stroke-width="0.181125" stroke-linecap="round" stroke="#FFF2B2"/>
+</g>
+</g>
+<g id="Group_4">
+<g id="upright-coin">
+<path id="Vector_31" d="M16.2872 17.097C18.2247 15.7749 20.4256 16.8395 21.3692 19.0625C22.3578 21.3914 21.6107 23.4576 19.4646 23.9937L18.2872 23.8689L15.681 17.7291L16.2872 17.097Z" fill="url(#paint15_linear_4_22958)" stroke-width="0.138" stroke="#A56712"/>
+<path id="Vector_32" d="M19.1021 24.0227C20.6807 23.3526 21.2964 21.2454 20.4775 19.3161C19.6585 17.3868 17.715 16.366 16.1365 17.036C14.558 17.7061 13.9422 19.8133 14.7611 21.7426C15.5801 23.6719 17.5236 24.6927 19.1021 24.0227Z" fill="url(#paint16_linear_4_22958)" stroke-width="0.138" stroke="#F5CC5A"/>
+<path id="Vector_33" d="M18.8774 23.4934C20.1636 22.9474 20.643 21.1778 19.9481 19.5408C19.2533 17.9038 17.6473 17.0194 16.3611 17.5653C15.0749 18.1113 14.5955 19.8809 15.2904 21.5179C15.9852 23.1549 17.5912 24.0394 18.8774 23.4934Z" fill="url(#paint17_radial_4_22958)" stroke-width="0.138" stroke="#C38B20"/>
+<path id="Vector_34" d="M15.3356 21.6238C14.4499 20.1258 14.8794 18.1944 16.1047 17.5493" stroke-width="0.1725" stroke-linecap="round" stroke="#FFF0A5"/>
+<path id="Vector_35" d="M19.5178 17.3498L19.9861 17.2759M20.2397 18.1677L20.814 18.0489M20.7949 19.1813L21.3242 18.9567M21.1384 20.2848L21.7126 20.166M21.1643 21.5232L21.7386 21.4043M20.7828 22.6846L21.402 22.6716" stroke-width="0.115" stroke="#F8CC57"/>
+<g id="chain-emblem_4">
+<path id="Vector_36" d="M17.3205 20.47L17.0806 21.194C16.7608 22.1593 15.615 21.6087 15.9349 20.6434L16.3747 19.3161C16.6945 18.3508 17.8403 18.9014 17.5604 19.746M18.0079 20.8004L18.2478 20.0764C18.5677 19.1111 19.7134 19.6617 19.3935 20.627L18.9537 21.9543C18.6339 22.9196 17.4882 22.369 17.768 21.5244" stroke-width="0.537093" stroke-linecap="round" stroke-linejoin="round" stroke="#AD7117"/>
+<path id="Vector_37" d="M17.1686 20.3271L16.9288 21.0511C16.6089 22.0164 15.4632 21.4658 15.783 20.5005L16.2228 19.1732C16.5427 18.2079 17.6884 18.7585 17.4085 19.6031M17.8561 20.6574L18.096 19.9335C18.4158 18.9682 19.5615 19.5188 19.2417 20.4841L18.8019 21.8114C18.482 22.7767 17.3363 22.2261 17.6162 21.3814" stroke-width="0.322256" stroke-linecap="round" stroke-linejoin="round" stroke="#FFF0A5"/>
+</g>
+</g>
+</g>
+<g id="Group_5">
+<g id="upright-coin_2">
+<path id="Vector_38" d="M26.2763 16.2238C28.6506 16.4186 29.7073 18.6657 29.0312 21.0234C28.3229 23.4934 26.4127 24.6467 24.3761 23.6982L23.5266 22.8471L25.3938 16.3353L26.2763 16.2238Z" fill="url(#paint18_linear_4_22958)" stroke-width="0.140156" stroke="#A56712"/>
+<path id="Vector_39" d="M24.0716 23.4893C25.7458 23.9694 27.5786 22.6998 28.1654 20.6536C28.7521 18.6074 27.8706 16.5594 26.1964 16.0794C24.5222 15.5993 22.6894 16.8689 22.1027 18.9151C21.5159 20.9613 22.3974 23.0093 24.0716 23.4893Z" fill="url(#paint19_linear_4_22958)" stroke-width="0.140156" stroke="#F5CC5A"/>
+<path id="Vector_40" d="M24.2326 22.928C25.5967 23.3192 27.1062 22.2288 27.604 20.4926C28.1018 18.7565 27.3996 17.0319 26.0354 16.6408C24.6713 16.2496 23.1619 17.3399 22.664 19.0761C22.1662 20.8123 22.8684 22.5368 24.2326 22.928Z" fill="url(#paint20_radial_4_22958)" stroke-width="0.140156" stroke="#C38B20"/>
+<path id="Vector_41" d="M22.6318 19.1884C22.8902 17.4399 24.4636 16.19 25.843 16.4641" stroke-width="0.175195" stroke-linecap="round" stroke="#FFF0A5"/>
+<path id="Vector_42" d="M28.6648 18.4882L29.0817 18.7292M28.7119 19.5952L29.241 19.8685M28.5022 20.7501L29.0636 20.9111M28.068 21.8407L28.5972 22.1139M27.297 22.8346L27.8261 23.1079M26.2535 23.5075L26.7505 23.893" stroke-width="0.116797" stroke="#F8CC57"/>
+<g id="chain-emblem_5">
+<path id="Vector_43" d="M24.9358 19.5466L24.2837 19.9647C23.4143 20.5222 22.8619 19.3553 23.7313 18.7978L24.9268 18.0313C25.7963 17.4738 26.3486 18.6407 25.5879 19.1285M25.2672 20.2467L25.9193 19.8286C26.7887 19.2711 27.3411 20.438 26.4717 20.9955L25.2762 21.762C24.4068 22.3195 23.8544 21.1526 24.6152 20.6648" stroke-width="0.545485" stroke-linecap="round" stroke-linejoin="round" stroke="#AD7117"/>
+<path id="Vector_44" d="M24.9075 19.3367L24.2554 19.7548C23.386 20.3123 22.8336 19.1454 23.703 18.5879L24.8985 17.8214C25.7679 17.2639 26.3203 18.4308 25.5596 18.9186M25.2389 20.0368L25.891 19.6187C26.7604 19.0612 27.3128 20.2281 26.4434 20.7856L25.2479 21.5521C24.3785 22.1096 23.8261 20.9427 24.5868 20.4549" stroke-width="0.327291" stroke-linecap="round" stroke-linejoin="round" stroke="#FFF0A5"/>
+</g>
+</g>
+</g>
+<g id="Group_6">
+<g id="flat-coin_4">
+<path id="Vector_45" d="M8.53516 21.3828V22.3172C8.65195 24.3027 15.4262 24.3027 15.543 22.3172V21.3828H8.53516Z" fill="url(#paint21_linear_4_22958)" stroke-width="0.140156" stroke="#A96712"/>
+<path id="Vector_46" d="M9.35254 22.434V23.1348M10.2869 22.9012V23.602M11.3381 23.1348V23.8356M12.5061 23.1348V23.8356M13.674 22.9012V23.602M14.7252 22.434V23.1348" stroke-width="0.140156" stroke="#F7C951"/>
+<path id="Vector_47" d="M12.0391 23.3684C13.9742 23.3684 15.543 22.4794 15.543 21.3828C15.543 20.2862 13.9742 19.3973 12.0391 19.3973C10.1039 19.3973 8.53516 20.2862 8.53516 21.3828C8.53516 22.4794 10.1039 23.3684 12.0391 23.3684Z" fill="url(#paint22_linear_4_22958)" stroke-width="0.116797" stroke="#FFDF7B"/>
+<path id="Vector_48" d="M12.0391 22.9012C13.6517 22.9012 14.959 22.2214 14.959 21.3828C14.959 20.5442 13.6517 19.8644 12.0391 19.8644C10.4264 19.8644 9.11914 20.5442 9.11914 21.3828C9.11914 22.2214 10.4264 22.9012 12.0391 22.9012Z" fill="url(#paint23_radial_4_22958)" stroke-width="0.116797" stroke="#C28B20"/>
+<g id="chain-emblem_6">
+<path id="Vector_49" d="M11.8466 21.2707L11.4612 21.495C10.9473 21.794 10.3049 21.4202 10.8188 21.1212L11.5254 20.7101C12.0393 20.4111 12.6817 20.7848 12.2321 21.0465M12.2321 21.495L12.6175 21.2707C13.1314 20.9717 13.7738 21.3455 13.2599 21.6445L12.5532 22.0556C12.0393 22.3546 11.397 21.9808 11.8466 21.7192" stroke-width="0.293994" stroke-linecap="round" stroke-linejoin="round" stroke="#AD7117"/>
+<path id="Vector_50" d="M11.7822 21.1959L11.3967 21.4202C10.8828 21.7192 10.2405 21.3454 10.7544 21.0464L11.461 20.6353C11.9749 20.3363 12.6173 20.7101 12.1676 20.9717M12.1676 21.4202L12.553 21.1959C13.0669 20.8969 13.7093 21.2707 13.1954 21.5697L12.4888 21.9808C11.9749 22.2798 11.3325 21.9061 11.7822 21.6444" stroke-width="0.176397" stroke-linecap="round" stroke-linejoin="round" stroke="#FFF0A5"/>
+</g>
+<path id="Vector_51" d="M9.11914 20.7988C9.70312 19.9812 11.3383 19.6308 12.7398 19.8644" stroke-width="0.163516" stroke-linecap="round" stroke="#FFF2B2"/>
+</g>
+</g>
+<g id="Group_7">
+<g id="flat-coin_5">
+<path id="Vector_52" d="M17.7188 22.1005L17.5747 23.1254C17.3967 25.3214 24.8275 26.3657 25.2617 24.2057L25.4057 23.1808L17.7188 22.1005Z" fill="url(#paint24_linear_4_22958)" stroke-width="0.15525" stroke="#A96712"/>
+<path id="Vector_53" d="M18.4536 23.3795L18.3456 24.1482M19.4065 24.036L19.2985 24.8047M20.5236 24.4543L20.4155 25.223M21.8047 24.6344L21.6967 25.4031M23.1219 24.5582L23.0138 25.3269M24.3469 24.2078L24.2389 24.9765" stroke-width="0.15525" stroke="#F7C951"/>
+<path id="Vector_54" d="M21.2562 24.8186C23.3789 25.1169 25.2367 24.3836 25.4058 23.1808C25.5748 21.9779 23.9911 20.761 21.8684 20.4627C19.7457 20.1643 17.8879 20.8976 17.7188 22.1005C17.5498 23.3033 19.1335 24.5203 21.2562 24.8186Z" fill="url(#paint25_linear_4_22958)" stroke-width="0.129375" stroke="#FFDF7B"/>
+<path id="Vector_55" d="M21.328 24.3061C23.0969 24.5547 24.6357 24.0106 24.765 23.0907C24.8943 22.1709 23.5651 21.2237 21.7962 20.9751C20.0272 20.7265 18.4885 21.2706 18.3592 22.1905C18.2299 23.1103 19.5591 24.0575 21.328 24.3061Z" fill="url(#paint26_radial_4_22958)" stroke-width="0.129375" stroke="#C28B20"/>
+<g id="chain-emblem_7">
+<path id="Vector_56" d="M21.3684 22.4879L20.911 22.6745C20.3012 22.9232 19.6542 22.4142 20.264 22.1655L21.1025 21.8235C21.7123 21.5747 22.3593 22.0837 21.8257 22.3014M21.7566 22.7933L22.214 22.6068C22.8238 22.358 23.4708 22.867 22.861 23.1158L22.0225 23.4578C21.4127 23.7065 20.7657 23.1975 21.2993 22.9799" stroke-width="0.325655" stroke-linecap="round" stroke-linejoin="round" stroke="#AD7117"/>
+<path id="Vector_57" d="M21.3093 22.396L20.852 22.5826C20.2422 22.8313 19.5951 22.3223 20.2049 22.0736L21.0434 21.7315C21.6532 21.4828 22.3002 21.9918 21.7667 22.2094M21.6975 22.7014L22.1549 22.5148C22.7647 22.2661 23.4117 22.7751 22.8019 23.0238L21.9634 23.3659C21.3536 23.6146 20.7066 23.1056 21.2402 22.888" stroke-width="0.195393" stroke-linecap="round" stroke-linejoin="round" stroke="#FFF0A5"/>
+</g>
+<path id="Vector_58" d="M18.4495 21.5499C19.2161 20.7431 21.0638 20.6108 22.5651 21.0831" stroke-width="0.181125" stroke-linecap="round" stroke="#FFF2B2"/>
+</g>
+</g>
+<g id="Group_8">
+<g id="flat-coin_6">
+<path id="Vector_59" d="M28.5337 23.0694L28.6959 23.9896C29.1558 25.9247 35.8271 24.7483 35.5973 22.7727L35.435 21.8525L28.5337 23.0694Z" fill="url(#paint27_linear_4_22958)" stroke-width="0.140156" stroke="#A96712"/>
+<path id="Vector_60" d="M29.5215 23.9626L29.6432 24.6528M30.5228 24.2605L30.6445 24.9506M31.5986 24.308L31.7202 24.9981M32.7488 24.1052L32.8705 24.7953M33.8584 23.6723L33.9801 24.3625M34.8125 23.0297L34.9342 23.7198" stroke-width="0.140156" stroke="#F7C951"/>
+<path id="Vector_61" d="M32.3292 24.4163C34.235 24.0803 35.6255 22.9324 35.4351 21.8525C35.2447 20.7726 33.5454 20.1695 31.6396 20.5056C29.7339 20.8416 28.3433 21.9895 28.5338 23.0694C28.7242 24.1493 30.4235 24.7524 32.3292 24.4163Z" fill="url(#paint28_linear_4_22958)" stroke-width="0.116797" stroke="#FFDF7B"/>
+<path id="Vector_62" d="M32.2481 23.9563C33.8362 23.6762 35.0056 22.7798 34.86 21.9539C34.7144 21.1281 33.3089 20.6856 31.7208 20.9657C30.1326 21.2457 28.9633 22.1422 29.1089 22.968C29.2545 23.7938 30.66 24.2363 32.2481 23.9563Z" fill="url(#paint29_radial_4_22958)" stroke-width="0.116797" stroke="#C28B20"/>
+<g id="chain-emblem_8">
+<path id="Vector_63" d="M31.7753 22.384L31.4346 22.6718C30.9805 23.0555 30.2829 22.7989 30.7371 22.4152L31.3616 21.8877C31.8158 21.504 32.5133 21.7605 32.1159 22.0962M32.1938 22.5379L32.5344 22.2501C32.9886 21.8664 33.6861 22.123 33.2319 22.5067L32.6074 23.0342C32.1533 23.4179 31.4557 23.1614 31.8531 22.8257" stroke-width="0.293994" stroke-linecap="round" stroke-linejoin="round" stroke="#AD7117"/>
+<path id="Vector_64" d="M31.6991 22.3216L31.3585 22.6093C30.9043 22.993 30.2068 22.7365 30.6609 22.3528L31.2854 21.8252C31.7396 21.4415 32.4371 21.6981 32.0397 22.0338M32.1176 22.4755L32.4582 22.1877C32.9124 21.804 33.6099 22.0605 33.1558 22.4442L32.5313 22.9718C32.0771 23.3555 31.3796 23.099 31.777 22.7632" stroke-width="0.176397" stroke-linecap="round" stroke-linejoin="round" stroke="#FFF0A5"/>
+</g>
+<path id="Vector_65" d="M29.0076 22.3929C29.4407 21.4863 30.9902 20.8573 32.411 20.8439" stroke-width="0.163516" stroke-linecap="round" stroke="#FFF2B2"/>
+</g>
+</g>
+</g>
+<g id="treasure-base">
+<path id="Vector_66" d="M7.00781 21.9219L32.3438 25.3359V37.0156L8.625 33.6016L7.00781 21.9219Z" fill="url(#paint30_linear_4_22958)" stroke-width="0.359375" stroke-linejoin="round" stroke="#A56713"/>
+<path id="Vector_67" d="M32.3438 25.3359L38.4531 20.4844L37.0156 31.9844L32.3438 37.0156V25.3359Z" fill="url(#paint31_linear_4_22958)" stroke-width="0.359375" stroke-linejoin="round" stroke="#9A5B10"/>
+<path id="Vector_68" d="M6.82812 21.0234L32.5234 24.2578L38.8125 19.7656L38.6328 21.9219L32.7031 26.7734L7.00781 23.1797L6.82812 21.0234Z" fill="url(#paint32_linear_4_22958)" stroke-width="0.233594" stroke-linejoin="round" stroke="#BF8722"/>
+<path id="Vector_69" d="M7.54688 21.3828L32.5234 24.7969L37.9141 20.8438" stroke-width="0.359375" stroke-linecap="round" stroke="#FFF0A7"/>
+<path id="Vector_70" d="M9.16406 23.5391L11.5 23.8984L12.3984 33.4219L9.88281 33.0625L9.16406 23.5391ZM27.4922 26.0547L29.8281 26.4141L29.6484 35.9375L27.3125 35.5781L27.4922 26.0547Z" fill="url(#paint33_linear_4_22958)" stroke-width="0.215625" stroke="#B27A18"/>
+<path id="Vector_71" d="M8.44531 32.3438L32.3438 35.5781L37.1953 30.9062L37.0156 32.8828L32.3438 37.7344L8.625 34.3203L8.44531 32.3438Z" fill="url(#paint34_linear_4_22958)" stroke-width="0.215625" stroke-linejoin="round" stroke="#AE7216"/>
+<path id="Vector_72" d="M9.16406 34.3203L11.8594 34.6797L11.6797 36.2969L9.70312 35.9375L9.16406 34.3203ZM29.8281 37.1953L32.5234 37.5547L33.9609 36.1172L33.7812 38.2734L31.8047 39.3516L29.8281 38.8125V37.1953ZM35.5781 33.0625L37.0156 31.8047L36.8359 34.1406L35.2188 35.5781L35.5781 33.0625Z" fill="url(#paint35_linear_4_22958)" stroke-width="0.215625" stroke="#B07518"/>
+<g id="chain-emblem_9">
+<path id="Vector_73" d="M18.43 30.1646L18.174 31.0019C17.8326 32.1184 16.3752 32.0421 16.7166 30.9256L17.186 29.3905C17.5273 28.274 18.9847 28.3504 18.686 29.3273M19.3044 30.2104L19.5604 29.3731C19.9018 28.2566 21.3591 28.333 21.0178 29.4494L20.5484 30.9845C20.207 32.101 18.7497 32.0246 19.0484 31.0478" stroke-width="0.60988" stroke-linecap="round" stroke-linejoin="round" stroke="#AD7117"/>
+<path id="Vector_74" d="M18.2327 30.0834L17.9767 30.9207C17.6353 32.0372 16.178 31.9608 16.5193 30.8444L16.9887 29.3092C17.3301 28.1928 18.7874 28.2691 18.4887 29.246M19.1071 30.1292L19.3631 29.2918C19.7045 28.1754 21.1619 28.2517 20.8205 29.3682L20.3511 30.9033C20.0098 32.0198 18.5524 31.9434 18.8511 30.9665" stroke-width="0.365928" stroke-linecap="round" stroke-linejoin="round" stroke="#FFF0A5"/>
+</g>
+<path id="Vector_75" d="M18.8672 24.4375L22.4609 24.9766V28.75C21.1432 29.9479 19.9453 29.7682 18.8672 28.2109V24.4375Z" fill="url(#paint36_linear_4_22958)" stroke-width="0.233594" stroke="#8D510E"/>
+<path id="Vector_76" d="M19.5859 24.0781L21.7422 24.4375L21.9219 27.8516L20.6641 29.1094L19.4062 27.6719L19.5859 24.0781Z" fill="url(#paint37_linear_4_22958)" stroke-width="0.179688" stroke="#FFE4A0"/>
+<path id="Vector_77" d="M20.6641 25.6953L21.5625 26.7734L20.6641 28.2109L19.7656 26.9531L20.6641 25.6953Z" fill="url(#paint38_linear_4_22958)" stroke-width="0.215625" stroke-linejoin="round" stroke="#947327"/>
+<path id="Vector_78" d="M20.6641 26.0547L20.125 26.9531" stroke-width="0.215625" stroke="#D4FFED"/>
+<path id="Vector_79" d="M34.1406 27.6719L36.4766 25.5156M33.9609 28.9297L36.2969 26.7734" stroke-width="0.359375" stroke-linecap="round" stroke="#DCA133"/>
+<path id="Vector_80" d="M10.4219 25.5156C10.67 25.5156 10.8711 25.2743 10.8711 24.9766C10.8711 24.6788 10.67 24.4375 10.4219 24.4375C10.1738 24.4375 9.97266 24.6788 9.97266 24.9766C9.97266 25.2743 10.1738 25.5156 10.4219 25.5156Z" fill="#FFF0A5" stroke-width="0.179688" stroke="#B98220"/>
+<path id="Vector_81" d="M28.5703 28.0312C28.8184 28.0312 29.0195 27.7899 29.0195 27.4922C29.0195 27.1945 28.8184 26.9531 28.5703 26.9531C28.3222 26.9531 28.1211 27.1945 28.1211 27.4922C28.1211 27.7899 28.3222 28.0312 28.5703 28.0312Z" fill="#FFF0A5" stroke-width="0.179688" stroke="#B98220"/>
+<path id="Vector_82" d="M10.9609 32.1641C11.209 32.1641 11.4102 31.9227 11.4102 31.625C11.4102 31.3273 11.209 31.0859 10.9609 31.0859C10.7128 31.0859 10.5117 31.3273 10.5117 31.625C10.5117 31.9227 10.7128 32.1641 10.9609 32.1641Z" fill="#FFE18A" stroke-width="0.179688" stroke="#B98220"/>
+<path id="Vector_83" d="M28.5703 34.6797C28.8184 34.6797 29.0195 34.4383 29.0195 34.1406C29.0195 33.8429 28.8184 33.6016 28.5703 33.6016C28.3222 33.6016 28.1211 33.8429 28.1211 34.1406C28.1211 34.4383 28.3222 34.6797 28.5703 34.6797Z" fill="#FFE18A" stroke-width="0.179688" stroke="#B98220"/>
+</g>
+</g>
+</g>
+</g>
+</g>
+</g>
+</g>
+<defs>
+<radialGradient id="paint0_radial_4_22958" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(23 37.9141) scale(17.9688 2.15625)">
+<stop stop-color="#6B3B10" stop-opacity="0.22"/>
+<stop offset="1" stop-color="#6B3B10" stop-opacity="0"/>
+</radialGradient>
+<linearGradient id="paint1_linear_4_22958" x1="6.98682" y1="4.46625" x2="6.98682" y2="21.0234" gradientUnits="userSpaceOnUse">
+<stop stop-color="#E9B137"/>
+<stop offset="0.42" stop-color="#BE7717"/>
+<stop offset="0.75" stop-color="#95500B"/>
+<stop offset="1" stop-color="#E4A128"/>
+</linearGradient>
+<linearGradient id="paint2_linear_4_22958" x1="7.7207" y1="5.54163" x2="10.6742" y2="21.4947" gradientUnits="userSpaceOnUse">
+<stop stop-color="#FFDF71"/>
+<stop offset="0.46" stop-color="#E9AD2D"/>
+<stop offset="1" stop-color="#A85C0E"/>
+</linearGradient>
+<radialGradient id="paint3_radial_4_22958" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(22.9063 12.872) scale(13.211 5.09671)">
+<stop stop-color="#FFE28A"/>
+<stop offset="0.5" stop-color="#AD681B"/>
+<stop offset="1" stop-color="#63350E"/>
+</radialGradient>
+<linearGradient id="paint4_linear_4_22958" x1="12.0391" y1="5.03125" x2="14.7546" y2="15.0786" gradientUnits="userSpaceOnUse">
+<stop stop-color="#FFF5C5"/>
+<stop offset="0.36" stop-color="#FFDF78"/>
+<stop offset="0.7" stop-color="#C48619"/>
+<stop offset="1" stop-color="#F7CD55"/>
+</linearGradient>
+<radialGradient id="paint5_radial_4_22958" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(22.6406 21.1133) scale(15.6328 4.58203)">
+<stop stop-color="#FFE28A"/>
+<stop offset="0.5" stop-color="#AD681B"/>
+<stop offset="1" stop-color="#63350E"/>
+</radialGradient>
+<linearGradient id="paint6_linear_4_22958" x1="11.5605" y1="19.079" x2="12.0799" y2="21.5226" gradientUnits="userSpaceOnUse">
+<stop stop-color="#E9B137"/>
+<stop offset="0.42" stop-color="#BE7717"/>
+<stop offset="0.75" stop-color="#95500B"/>
+<stop offset="1" stop-color="#E4A128"/>
+</linearGradient>
+<linearGradient id="paint7_linear_4_22958" x1="11.1353" y1="17.0771" x2="15.8584" y2="22.4084" gradientUnits="userSpaceOnUse">
+<stop stop-color="#FFF5C5"/>
+<stop offset="0.36" stop-color="#FFDF78"/>
+<stop offset="0.7" stop-color="#C48619"/>
+<stop offset="1" stop-color="#F7CD55"/>
+</linearGradient>
+<radialGradient id="paint8_radial_4_22958" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(13.7338 17.7212) rotate(-12) scale(5.1166 2.66063)">
+<stop stop-color="#FFEAA0"/>
+<stop offset="0.5" stop-color="#F8CA4B"/>
+<stop offset="1" stop-color="#D58D1B"/>
+</radialGradient>
+<linearGradient id="paint9_linear_4_22958" x1="18.9912" y1="17.3015" x2="18.6539" y2="19.7014" gradientUnits="userSpaceOnUse">
+<stop stop-color="#E9B137"/>
+<stop offset="0.42" stop-color="#BE7717"/>
+<stop offset="0.75" stop-color="#95500B"/>
+<stop offset="1" stop-color="#E4A128"/>
+</linearGradient>
+<linearGradient id="paint10_linear_4_22958" x1="19.2676" y1="15.3352" x2="21.8044" y2="21.7626" gradientUnits="userSpaceOnUse">
+<stop stop-color="#FFF5C5"/>
+<stop offset="0.36" stop-color="#FFDF78"/>
+<stop offset="0.7" stop-color="#C48619"/>
+<stop offset="1" stop-color="#F7CD55"/>
+</linearGradient>
+<radialGradient id="paint11_radial_4_22958" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(21.4227 16.7846) rotate(8) scale(4.96387 2.58121)">
+<stop stop-color="#FFEAA0"/>
+<stop offset="0.5" stop-color="#F8CA4B"/>
+<stop offset="1" stop-color="#D58D1B"/>
+</radialGradient>
+<linearGradient id="paint12_linear_4_22958" x1="26.1646" y1="19.9464" x2="26.5382" y2="22.6048" gradientUnits="userSpaceOnUse">
+<stop stop-color="#E9B137"/>
+<stop offset="0.42" stop-color="#BE7717"/>
+<stop offset="0.75" stop-color="#95500B"/>
+<stop offset="1" stop-color="#E4A128"/>
+</linearGradient>
+<linearGradient id="paint13_linear_4_22958" x1="25.8584" y1="17.7684" x2="30.522" y2="23.8376" gradientUnits="userSpaceOnUse">
+<stop stop-color="#FFF5C5"/>
+<stop offset="0.36" stop-color="#FFDF78"/>
+<stop offset="0.7" stop-color="#C48619"/>
+<stop offset="1" stop-color="#F7CD55"/>
+</linearGradient>
+<radialGradient id="paint14_radial_4_22958" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(28.5955 18.6536) rotate(-8) scale(5.49844 2.85919)">
+<stop stop-color="#FFEAA0"/>
+<stop offset="0.5" stop-color="#F8CA4B"/>
+<stop offset="1" stop-color="#D58D1B"/>
+</radialGradient>
+<linearGradient id="paint15_linear_4_22958" x1="15.5186" y1="17.3463" x2="18.53" y2="24.4409" gradientUnits="userSpaceOnUse">
+<stop stop-color="#E9B137"/>
+<stop offset="0.42" stop-color="#BE7717"/>
+<stop offset="0.75" stop-color="#95500B"/>
+<stop offset="1" stop-color="#E4A128"/>
+</linearGradient>
+<linearGradient id="paint16_linear_4_22958" x1="13.2783" y1="18.2493" x2="22.505" y2="20.9455" gradientUnits="userSpaceOnUse">
+<stop stop-color="#FFF5C5"/>
+<stop offset="0.36" stop-color="#FFDF78"/>
+<stop offset="0.7" stop-color="#C48619"/>
+<stop offset="1" stop-color="#F7CD55"/>
+</linearGradient>
+<radialGradient id="paint17_radial_4_22958" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(15.9831 19.2649) rotate(-23) scale(4.301 5.474)">
+<stop stop-color="#FFEAA0"/>
+<stop offset="0.5" stop-color="#F8CA4B"/>
+<stop offset="1" stop-color="#D58D1B"/>
+</radialGradient>
+<linearGradient id="paint18_linear_4_22958" x1="25.5103" y1="15.9293" x2="23.3527" y2="23.4537" gradientUnits="userSpaceOnUse">
+<stop stop-color="#E9B137"/>
+<stop offset="0.42" stop-color="#BE7717"/>
+<stop offset="0.75" stop-color="#95500B"/>
+<stop offset="1" stop-color="#E4A128"/>
+</linearGradient>
+<linearGradient id="paint19_linear_4_22958" x1="23.165" y1="15.2101" x2="28.7243" y2="23.2355" gradientUnits="userSpaceOnUse">
+<stop stop-color="#FFF5C5"/>
+<stop offset="0.36" stop-color="#FFDF78"/>
+<stop offset="0.7" stop-color="#C48619"/>
+<stop offset="1" stop-color="#F7CD55"/>
+</linearGradient>
+<radialGradient id="paint20_radial_4_22958" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(24.6508 17.7406) rotate(16) scale(4.3682 5.55953)">
+<stop stop-color="#FFEAA0"/>
+<stop offset="0.5" stop-color="#F8CA4B"/>
+<stop offset="1" stop-color="#D58D1B"/>
+</radialGradient>
+<linearGradient id="paint21_linear_4_22958" x1="8.53516" y1="21.3828" x2="8.53516" y2="23.8063" gradientUnits="userSpaceOnUse">
+<stop stop-color="#E9B137"/>
+<stop offset="0.42" stop-color="#BE7717"/>
+<stop offset="0.75" stop-color="#95500B"/>
+<stop offset="1" stop-color="#E4A128"/>
+</linearGradient>
+<linearGradient id="paint22_linear_4_22958" x1="8.53516" y1="19.3973" x2="11.9418" y2="25.409" gradientUnits="userSpaceOnUse">
+<stop stop-color="#FFF5C5"/>
+<stop offset="0.36" stop-color="#FFDF78"/>
+<stop offset="0.7" stop-color="#C48619"/>
+<stop offset="1" stop-color="#F7CD55"/>
+</linearGradient>
+<radialGradient id="paint23_radial_4_22958" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(10.8711 20.5325) scale(4.96387 2.58121)">
+<stop stop-color="#FFEAA0"/>
+<stop offset="0.5" stop-color="#F8CA4B"/>
+<stop offset="1" stop-color="#D58D1B"/>
+</radialGradient>
+<linearGradient id="paint24_linear_4_22958" x1="17.7188" y1="22.1005" x2="17.3451" y2="24.7589" gradientUnits="userSpaceOnUse">
+<stop stop-color="#E9B137"/>
+<stop offset="0.42" stop-color="#BE7717"/>
+<stop offset="0.75" stop-color="#95500B"/>
+<stop offset="1" stop-color="#E4A128"/>
+</linearGradient>
+<linearGradient id="paint25_linear_4_22958" x1="18.0249" y1="19.9225" x2="20.8349" y2="27.042" gradientUnits="userSpaceOnUse">
+<stop stop-color="#FFF5C5"/>
+<stop offset="0.36" stop-color="#FFDF78"/>
+<stop offset="0.7" stop-color="#C48619"/>
+<stop offset="1" stop-color="#F7CD55"/>
+</linearGradient>
+<radialGradient id="paint26_radial_4_22958" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(20.412 21.5279) rotate(8) scale(5.49844 2.85919)">
+<stop stop-color="#FFEAA0"/>
+<stop offset="0.5" stop-color="#F8CA4B"/>
+<stop offset="1" stop-color="#D58D1B"/>
+</radialGradient>
+<linearGradient id="paint27_linear_4_22958" x1="28.5337" y1="23.0694" x2="28.9545" y2="25.4561" gradientUnits="userSpaceOnUse">
+<stop stop-color="#E9B137"/>
+<stop offset="0.42" stop-color="#BE7717"/>
+<stop offset="0.75" stop-color="#95500B"/>
+<stop offset="1" stop-color="#E4A128"/>
+</linearGradient>
+<linearGradient id="paint28_linear_4_22958" x1="28.189" y1="21.114" x2="32.5878" y2="26.4429" gradientUnits="userSpaceOnUse">
+<stop stop-color="#FFF5C5"/>
+<stop offset="0.36" stop-color="#FFDF78"/>
+<stop offset="0.7" stop-color="#C48619"/>
+<stop offset="1" stop-color="#F7CD55"/>
+</linearGradient>
+<radialGradient id="paint29_radial_4_22958" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(30.6866 21.8264) rotate(-10) scale(4.96387 2.58121)">
+<stop stop-color="#FFEAA0"/>
+<stop offset="0.5" stop-color="#F8CA4B"/>
+<stop offset="1" stop-color="#D58D1B"/>
+</radialGradient>
+<linearGradient id="paint30_linear_4_22958" x1="7.00781" y1="21.9219" x2="10.9559" y2="38.4898" gradientUnits="userSpaceOnUse">
+<stop stop-color="#FFDF71"/>
+<stop offset="0.46" stop-color="#E9AD2D"/>
+<stop offset="1" stop-color="#A85C0E"/>
+</linearGradient>
+<linearGradient id="paint31_linear_4_22958" x1="32.3438" y1="20.4844" x2="39.7283" y2="21.8489" gradientUnits="userSpaceOnUse">
+<stop stop-color="#E5A82B"/>
+<stop offset="0.4" stop-color="#C18216"/>
+<stop offset="1" stop-color="#87430B"/>
+</linearGradient>
+<linearGradient id="paint32_linear_4_22958" x1="6.82812" y1="19.7656" x2="9.7583" y2="33.1392" gradientUnits="userSpaceOnUse">
+<stop stop-color="#FFF5C5"/>
+<stop offset="0.36" stop-color="#FFDF78"/>
+<stop offset="0.7" stop-color="#C48619"/>
+<stop offset="1" stop-color="#F7CD55"/>
+</linearGradient>
+<linearGradient id="paint33_linear_4_22958" x1="9.16406" y1="23.5391" x2="20.1039" y2="41.7721" gradientUnits="userSpaceOnUse">
+<stop stop-color="#FFF5C5"/>
+<stop offset="0.36" stop-color="#FFDF78"/>
+<stop offset="0.7" stop-color="#C48619"/>
+<stop offset="1" stop-color="#F7CD55"/>
+</linearGradient>
+<linearGradient id="paint34_linear_4_22958" x1="8.44531" y1="30.9062" x2="11.5155" y2="43.8333" gradientUnits="userSpaceOnUse">
+<stop stop-color="#FFF5C5"/>
+<stop offset="0.36" stop-color="#FFDF78"/>
+<stop offset="0.7" stop-color="#C48619"/>
+<stop offset="1" stop-color="#F7CD55"/>
+</linearGradient>
+<linearGradient id="paint35_linear_4_22958" x1="9.16406" y1="31.8047" x2="11.7266" y2="43.6261" gradientUnits="userSpaceOnUse">
+<stop stop-color="#FFF1B3"/>
+<stop offset="0.28" stop-color="#FFDA62"/>
+<stop offset="0.62" stop-color="#EFB82F"/>
+<stop offset="1" stop-color="#B9690D"/>
+</linearGradient>
+<linearGradient id="paint36_linear_4_22958" x1="18.8672" y1="24.4375" x2="18.8672" y2="29.5312" gradientUnits="userSpaceOnUse">
+<stop stop-color="#E9B137"/>
+<stop offset="0.42" stop-color="#BE7717"/>
+<stop offset="0.75" stop-color="#95500B"/>
+<stop offset="1" stop-color="#E4A128"/>
+</linearGradient>
+<linearGradient id="paint37_linear_4_22958" x1="19.4062" y1="24.0781" x2="23.4312" y2="26.0906" gradientUnits="userSpaceOnUse">
+<stop stop-color="#FFF5C5"/>
+<stop offset="0.36" stop-color="#FFDF78"/>
+<stop offset="0.7" stop-color="#C48619"/>
+<stop offset="1" stop-color="#F7CD55"/>
+</linearGradient>
+<linearGradient id="paint38_linear_4_22958" x1="19.7656" y1="25.6953" x2="22.1453" y2="27.3951" gradientUnits="userSpaceOnUse">
+<stop stop-color="#BBFFF0"/>
+<stop offset="0.4" stop-color="#43CFB9"/>
+<stop offset="1" stop-color="#087E7B"/>
+</linearGradient>
+</defs>
+</svg>

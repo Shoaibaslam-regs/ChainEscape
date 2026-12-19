@@ -1,0 +1,24 @@
+<svg width="23.9768" height="23.9768" viewBox="0 0 23.9768 23.9768" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Freeze Icon">
+<path id="Ice Aura" d="M11.9884 23.9768C18.6094 23.9768 23.9768 18.6094 23.9768 11.9884C23.9768 5.36739 18.6094 0 11.9884 0C5.36739 0 0 5.36739 0 11.9884C0 18.6094 5.36739 23.9768 11.9884 23.9768Z" fill="url(#paint0_radial_0_332)"/>
+<path id="Crystal" d="M11.9884 1.99807L20.1805 6.79343V17.1834L11.9884 21.9787L3.79633 17.1834V6.79343L11.9884 1.99807Z" fill="url(#paint1_linear_0_332)" stroke-width="0.59942" stroke-linejoin="round" stroke="#F2C766"/>
+<path id="Facets" d="M11.9884 1.99807V7.99227M11.9884 7.99227L15.5849 9.59072M11.9884 7.99227L8.39188 9.59072M20.1805 6.79343L15.5849 9.59072M15.5849 9.59072V14.3861M20.1805 17.1834L15.5849 14.3861M15.5849 14.3861L11.9884 16.3841M11.9884 21.9787V16.3841M11.9884 16.3841L8.39188 14.3861M3.79633 17.1834L8.39188 14.3861M8.39188 14.3861V9.59072M3.79633 6.79343L8.39188 9.59072" stroke-width="0.399613" stroke-linejoin="round" stroke="white" stroke-opacity="0.7"/>
+<path id="Gold Flame" d="M11.9884 8.79149C12.9874 10.3899 14.3861 11.1892 14.3861 13.1872C14.3861 14.7857 13.387 15.7847 11.9884 15.7847C10.5898 15.7847 9.59072 14.7857 9.59072 13.1872C9.59072 12.1882 10.1901 11.389 10.7896 10.7896C10.9894 11.5888 11.389 11.9884 11.5888 12.1882C11.389 10.7896 11.5888 9.79053 11.9884 8.79149Z" fill="url(#paint2_linear_0_332)"/>
+<path id="Sparkle" d="M19.1814 2.39768L19.681 3.69642L20.9797 4.19594L19.681 4.69546L19.1814 5.9942L18.6819 4.69546L17.3832 4.19594L18.6819 3.69642L19.1814 2.39768Z" fill="white"/>
+</g>
+<defs>
+<radialGradient id="paint0_radial_0_332" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(11.9884 11.9884) scale(11.9884)">
+<stop stop-color="#8FD3FF" stop-opacity="0.5"/>
+<stop offset="1" stop-color="#8FD3FF" stop-opacity="0"/>
+</radialGradient>
+<linearGradient id="paint1_linear_0_332" x1="7.07316" y1="1.99807" x2="20.023" y2="19.6962" gradientUnits="userSpaceOnUse">
+<stop stop-color="#F2FBFF"/>
+<stop offset="0.5" stop-color="#9FDBFF"/>
+<stop offset="1" stop-color="#3B8FD9"/>
+</linearGradient>
+<linearGradient id="paint2_linear_0_332" x1="9.59072" y1="8.79149" x2="9.59072" y2="15.7847" gradientUnits="userSpaceOnUse">
+<stop stop-color="#FFD15C"/>
+<stop offset="1" stop-color="#FF8A1F"/>
+</linearGradient>
+</defs>
+</svg>

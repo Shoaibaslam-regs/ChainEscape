@@ -6,11 +6,12 @@ extends RefCounted
 ## Among the generated levels (everything seeded, the same for every player):
 ## - Vault challenges arrive every 20–30 levels. The first four each debut one
 ##   twist (double locks → walls → long chains → hidden links); from the fifth
-##   on they always merge two twists.
+##   on they merge two to five twists (more the further you go).
 ## - After a debut, the next PRACTICE_LEVELS levels use that twist alone.
 ## - The level after the second twist's practice is the first merge (both).
 ## - From then on ordinary levels randomly get one known twist
-##   (SINGLE_TWIST_CHANCE) or, once merging has started, two (MERGE_CHANCE).
+##   (SINGLE_TWIST_CHANCE) or, once merging has started, two to five known
+##   twists together (MERGE_CHANCE; bigger mixes are rarer, MERGE_SIZE_WEIGHTS).
 ##   Outside debuts and practice, no twist appears two levels in a row.
 ## - Every 50th level hides a master arrow.
 
@@ -21,9 +22,15 @@ const CHALLENGE_GAP_MIN := 16
 const CHALLENGE_GAP_MAX := 24
 const CHALLENGE_SEED_SALT := "chain-escape-vaults-v1"
 const CHALLENGE_DIFFICULTY_BONUS := 0.2
-## Challenges from this index on merge two twists.
-## Challenges after every twist has debuted merge two twists.
-const COMBINE_FROM_CHALLENGE := 9
+## Challenges after every twist has debuted merge two twists, one more every
+## CHALLENGE_MERGE_STEP challenges, up to MAX_MERGE.
+const COMBINE_FROM_CHALLENGE := 15
+const CHALLENGE_MERGE_STEP := 3
+## The most twists merged on one level.
+const MAX_MERGE := 5
+## How likely a merged ordinary level mixes 2, 3, 4 or 5 twists (only as
+## many as the player knows).
+const MERGE_SIZE_WEIGHTS: Array[float] = [0.5, 0.28, 0.15, 0.07]
 const PRACTICE_LEVELS := 2
 const SINGLE_TWIST_CHANCE := 0.25
 const MERGE_CHANCE := 1.0 / 6.0
@@ -93,12 +100,18 @@ const TWIST_ORDER: Array[String] = [
 	LevelData.TWIST_DOUBLE_LOCKS,
 	LevelData.TWIST_WALLS,
 	LevelData.TWIST_LONG_CHAINS,
-	LevelData.TWIST_SPINNERS,
-	LevelData.TWIST_FROZEN,
+	LevelData.TWIST_WIND,
+	LevelData.TWIST_TIME_FREEZE,
 	LevelData.TWIST_TWINS,
 	LevelData.TWIST_HIDDEN_LINKS,
 	LevelData.TWIST_BLACK_HOLES,
 	LevelData.TWIST_MIRRORS,
+	LevelData.TWIST_BOMBS,
+	LevelData.TWIST_HEAVY,
+	LevelData.TWIST_BURNING,
+	LevelData.TWIST_GHOST,
+	LevelData.TWIST_MAGNETIC,
+	LevelData.TWIST_ELECTRIC,
 ]
 
 var _handmade: LevelCatalog
@@ -115,7 +128,7 @@ const CACHE_SIZE := 4
 ## per GENERATION_VERSION: raise it whenever level output changes (the
 ## fingerprint test in test_level_generator.gd fails until you do), and old
 ## folders are removed.
-const GENERATION_VERSION := 4
+const GENERATION_VERSION := 10
 var _disk_dir: String = ""
 
 
@@ -261,7 +274,10 @@ func twists_for_level(level_number: int) -> PackedStringArray:
 		return PackedStringArray()
 	var twists := base_twists_for_level(level_number)
 	if is_extreme(level_number):
-		# INSANE levels: rock traps, and hidden chains about half the time.
+		# INSANE levels: rock traps, and hidden chains about half the time;
+		# at most two other twists (their start stays narrow).
+		if twists.size() > 2:
+			twists.resize(2)
 		twists.append(LevelData.TWIST_ROCKS)
 		var dice := RandomNumberGenerator.new()
 		dice.seed = ("%s:insane:%d" % [TWIST_SEED_SALT, level_number]).hash()
@@ -340,13 +356,31 @@ func _random_twists(level_number: int) -> PackedStringArray:
 	var roll := rng.randf()
 	var can_merge := known.size() >= 2 and level_number > first_merge_level()
 	if can_merge and roll < MERGE_CHANCE:
-		return _pick_distinct(known, 2, rng)
+		# The size has its own dice, so the first two picks stay as before.
+		var size_dice := RandomNumberGenerator.new()
+		size_dice.seed = ("%s:size:%d" % [TWIST_SEED_SALT, level_number]).hash()
+		return pick_distinct(known, _merge_size(known.size(), size_dice), rng)
 	if roll < (MERGE_CHANCE if can_merge else 0.0) + SINGLE_TWIST_CHANCE:
-		return _pick_distinct(known, 1, rng)
+		return pick_distinct(known, 1, rng)
 	return PackedStringArray()
 
 
-static func _pick_distinct(pool: Array[String], count: int, rng: RandomNumberGenerator) -> PackedStringArray:
+## How many twists a merged level mixes: 2 to MAX_MERGE, never more than
+## [param known].
+static func _merge_size(known: int, rng: RandomNumberGenerator) -> int:
+	var largest := mini(MAX_MERGE, known)
+	var total := 0.0
+	for count: int in range(2, largest + 1):
+		total += MERGE_SIZE_WEIGHTS[count - 2]
+	var pick := rng.randf() * total
+	for count: int in range(2, largest + 1):
+		pick -= MERGE_SIZE_WEIGHTS[count - 2]
+		if pick <= 0.0:
+			return count
+	return largest
+
+
+static func pick_distinct(pool: Array[String], count: int, rng: RandomNumberGenerator) -> PackedStringArray:
 	var remaining := pool.duplicate()
 	var picked := PackedStringArray()
 	for index: int in mini(count, remaining.size()):
@@ -534,4 +568,5 @@ static func twists_for_challenge(index: int) -> PackedStringArray:
 		return PackedStringArray([TWIST_ORDER[index]])
 	var rng := RandomNumberGenerator.new()
 	rng.seed = ("%s:twists:%d" % [CHALLENGE_SEED_SALT, index]).hash()
-	return _pick_distinct(TWIST_ORDER, 2, rng)
+	var count := mini(2 + (index - TWIST_ORDER.size()) / CHALLENGE_MERGE_STEP, MAX_MERGE)
+	return pick_distinct(TWIST_ORDER, count, rng)

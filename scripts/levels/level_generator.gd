@@ -71,12 +71,6 @@ const LONG_PATH_PREFERENCE := 0.7
 const DIRECTIONS: Array[Arrow.Direction] = [
 	Arrow.Direction.UP, Arrow.Direction.DOWN, Arrow.Direction.LEFT, Arrow.Direction.RIGHT,
 ]
-## Dependencies link neighbours only; long links across the board are hard to read.
-const NEIGHBOUR_OFFSETS: Array[Vector2i] = [
-	Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1),
-	Vector2i(-1, 0), Vector2i(1, 0),
-	Vector2i(-1, 1), Vector2i(0, 1), Vector2i(1, 1),
-]
 ## Twist tuning.
 const WALL_RATIO := 0.08
 const DOUBLE_LOCK_EXTRA_CHANCE := 0.15
@@ -170,6 +164,9 @@ static func generate_from_seed(seed_text: String, difficulty: float, twists: Pac
 			tighten(best_level, hardness, rng, narrow)
 		if not with_master:
 			add_special_arrows(best_level, twists, rng)
+		elif twists.has(LevelData.TWIST_BOMBS):
+			# Master levels take no other special arrows, but bombs may join.
+			add_special_arrows(best_level, PackedStringArray([LevelData.TWIST_BOMBS]), rng)
 	return best_level
 
 
@@ -586,23 +583,56 @@ static func _directions_by_cell(level: LevelData) -> Dictionary[Vector2i, Arrow.
 
 ## Score penalty when a candidate fails to show a requested twist clearly.
 ## How many of each special arrow a level with that twist gets.
-const SPINNER_COUNT := Vector2i(2, 3)
+const WIND_COUNT := Vector2i(2, 3)
 const FROZEN_COUNT := Vector2i(2, 3)
+const GHOST_COUNT := Vector2i(1, 2)
+const MAGNET_COUNT := Vector2i(1, 2)
+const ELECTRIC_COUNT := Vector2i(1, 2)
 const TWIN_PAIRS := Vector2i(1, 2)
-## Layers of ice on a frozen arrow (fly-pasts needed to crack it).
-const ICE_LAYERS := Vector2i(1, 2)
-const TWO_LAYER_CHANCE := 0.65
+## Bomb arrows per level, and how their fuse is set: a base, plus time for
+## each arrow the player has to free to clear the bomb's way (counted by
+## really freeing them on a copy of the board), rounded up to 5 seconds.
+const BOMB_COUNT := Vector2i(1, 2)
+const BOMB_SECONDS_BASE := 12.0
+const BOMB_SECONDS_PER_ARROW := 4.0
+const BOMB_SECONDS_RANGE := Vector2i(20, 95)
+## Bombs sit on arrows whose turn comes in this share of the order (blocked
+## at the start, but not the very last ones).
+const BOMB_ORDER_SHARE := Vector2(0.15, 0.6)
+## Burning arrows: the first fire sits on an arrow blocked at the start whose
+## turn comes in this share of the release order; the fire's network (its
+## explicit links, each arrow lighting up to FIRE_BRANCHES others, nearest
+## first) reaches FIRE_NETWORK_EXTRA arrows beyond the limit, so letting it
+## spread really can lose the level. The delay is the shortest in
+## FIRE_DELAY_RANGE at which a player releasing an arrow every
+## FIRE_FAIR_PACE seconds (after FIRE_FIRST_LOOK seconds to read the board),
+## in a release order that clears it, never loses.
+const FIRE_ORDER_SHARE := Vector2(0.1, 0.45)
+const FIRE_BRANCHES := 2
+const FIRE_NETWORK_EXTRA := 2
+const FIRE_DELAY_RANGE := Vector2i(6, 16)
+const FIRE_FAIR_PACE := 3.0
+const FIRE_FIRST_LOOK := 4.0
+## The fairness check's clock step (as BoardView's frames, at most this).
+const FIRE_SIM_STEP := 0.25
+## Heavy arrows per level, and supports per heavy arrow (one brace each).
+const HEAVY_COUNT := Vector2i(1, 2)
+const HEAVY_SUPPORTS := Vector2i(1, 2)
+## Heavy arrows sit on arrows whose turn comes in this share of the order
+## (late enough to have supports before them).
+const HEAVY_ORDER_SHARE := Vector2(0.35, 0.9)
+## Moves on a Time Freeze clock.
+const CLOCK_MOVES := Vector2i(2, 5)
 
 
-## Adds the special arrows asked for by [param twists] (spinners, frozen,
-## twins) to a finished level, keeping it solvable by construction:
+## Adds the special arrows asked for by [param twists] to a finished level,
+## keeping it solvable by construction:
 ##   1. take a release order that clears the board (solver rounds, in order);
-##   2. frozen: an arrow free at the start is frozen in 1-2 layers of ice
-##      and moved later in that order, to just after that many arrows have
-##      flown right past it (fly-pasts crack the ice);
+##   2. Time Freeze: an arrow free at the start gets a clock and moves later
+##      in that order, to just after that many moves;
 ##   3. twins: two arrows next to each other in the order are paired;
-##   4. spinners: an arrow's starting direction is turned back by its place
-##      in the order, so it points its own way exactly when its turn comes.
+##   4. wind: an arrow right after one flying its way starts turned away;
+##   5. rocks, heavies, ghosts, magnets, electrics, bombs and fire (see each).
 ## Every change is checked by replaying the whole order under the new rules
 ## (and by the solver); a change that fails is undone.
 static func add_special_arrows(level: LevelData, twists: PackedStringArray, rng: RandomNumberGenerator) -> void:
@@ -610,31 +640,117 @@ static func add_special_arrows(level: LevelData, twists: PackedStringArray, rng:
 	for twist: String in LevelData.SPECIAL_ARROW_TWISTS:
 		if twists.has(twist):
 			wanted[twist] = true
-	if wanted.is_empty() or level.master_cell != LevelData.NO_CELL:
+	# Master levels keep their rules plain; only bombs (which change no rule
+	# and never sit on the master arrow) may join them.
+	if level.master_cell != LevelData.NO_CELL:
+		wanted = {LevelData.TWIST_BOMBS: true} if wanted.has(LevelData.TWIST_BOMBS) else {}
+	if wanted.is_empty():
 		return
 	var order := _release_order(level, rng)
 	if order.is_empty():
 		return
-	# Spinners turn arrows in the layout, so a failed try restores it too.
+	# Wind arrows turn arrows in the layout, so a failed try restores it too.
 	var layout_before := level.layout
 	var dependencies_before := level.dependencies.duplicate()
+	# Bombs and fire time the release order by the arrows' cells, which a
+	# magnet's pull would change: magnets stay out of those levels.
+	if wanted.has(LevelData.TWIST_BOMBS) or wanted.has(LevelData.TWIST_BURNING):
+		wanted.erase(LevelData.TWIST_MAGNETIC)
 	var used := {}
-	if wanted.has(LevelData.TWIST_FROZEN):
+	if wanted.has(LevelData.TWIST_TIME_FREEZE):
 		_add_frozen(level, order, used, rng)
 	if wanted.has(LevelData.TWIST_TWINS):
 		_add_twins(level, order, used, rng)
-	if wanted.has(LevelData.TWIST_SPINNERS):
-		_add_spinners(level, order, used, rng)
+	if wanted.has(LevelData.TWIST_WIND):
+		_add_winds(level, order, used, rng)
 	if wanted.has(LevelData.TWIST_ROCKS):
 		_add_rocks(level, order, used, rng)
+	if wanted.has(LevelData.TWIST_HEAVY):
+		_add_heavies(level, order, used, rng)
+	if wanted.has(LevelData.TWIST_GHOST):
+		_add_ghosts(level, order, used, rng)
+	if wanted.has(LevelData.TWIST_MAGNETIC):
+		_add_magnets(level, order, used, rng)
+	if wanted.has(LevelData.TWIST_ELECTRIC):
+		_add_electrics(level, order, used, rng)
+	if wanted.has(LevelData.TWIST_BOMBS):
+		_add_bombs(level, order, used, rng)
+	if wanted.has(LevelData.TWIST_BURNING):
+		_add_fire(level, order, used, rng)
+	# Bombs and fire change no rule (they only add a clock), so alone they
+	# need no replay (the order's replay doesn't model master levels, where
+	# bombs also go).
+	var clocks_only := true
+	for twist: String in wanted:
+		if twist != LevelData.TWIST_BOMBS and twist != LevelData.TWIST_BURNING:
+			clocks_only = false
+	if clocks_only:
+		return
 	if not _replay(level, order) or not BoardSolver.is_solvable(level.build_board()):
 		push_warning("LevelGenerator: special arrows dropped (replay failed).")
 		level.layout = layout_before
 		level.dependencies = dependencies_before
-		level.spinners.clear()
+		level.winds.clear()
 		level.frozen.clear()
+		level.ghosts.clear()
+		level.magnets.clear()
+		level.electrics.clear()
 		level.twins.clear()
 		level.rocks.clear()
+		level.bombs.clear()
+		level.heavies.clear()
+		clear_fire(level)
+
+
+## Heavy arrows: an arrow late in the release order becomes heavy, held up
+## by 1-2 supports chosen from the arrows that leave before it (the nearest
+## ones, so the braces read well). Supports are listed in the level
+## explicitly; the order still proves it, since every support goes first.
+static func _add_heavies(level: LevelData, order: Array[Vector2i], used: Dictionary, rng: RandomNumberGenerator) -> void:
+	var board := level.build_board()
+	if board == null:
+		return
+	var count := rng.randi_range(HEAVY_COUNT.x, HEAVY_COUNT.y)
+	var first := maxi(floori(order.size() * HEAVY_ORDER_SHARE.x), 1)
+	var last := mini(ceili(order.size() * HEAVY_ORDER_SHARE.y), order.size())
+	var candidates: Array[int] = []
+	for index: int in range(first, last):
+		var arrow := board.get_arrow_at(order[index])
+		if arrow == null or used.has(order[index]) or board.is_master(arrow.id) or arrow.thaw > 0 or arrow.twin >= 0:
+			continue
+		candidates.append(index)
+	var supporting: Dictionary = {}
+	while count > 0 and not candidates.is_empty():
+		var index: int = candidates.pop_at(rng.randi_range(0, candidates.size() - 1))
+		var cell := order[index]
+		if supporting.has(cell):
+			continue  # keep each arrow to one role: heavy or support
+		var heavy := board.get_arrow_at(cell)
+		# Supports: arrows released before it, not already its keys, nearest
+		# first (ties broken by the dice).
+		var options: Array[Vector3i] = []
+		for before: int in index:
+			var other := order[before]
+			var support := board.get_arrow_at(other)
+			if support == null or supporting.has(other) or used.has(other) or heavy.requires.has(support.id) or board.is_master(support.id):
+				continue
+			var distance := absi(other.x - cell.x) + absi(other.y - cell.y)
+			options.append(Vector3i(distance * 100 + rng.randi_range(0, 99), other.x, other.y))
+		if options.is_empty():
+			continue
+		options.sort()
+		var wanted := mini(rng.randi_range(HEAVY_SUPPORTS.x, HEAVY_SUPPORTS.y), options.size())
+		var added: Array[Vector4i] = []
+		for pick: int in wanted:
+			added.append(Vector4i(cell.x, cell.y, options[pick].y, options[pick].z))
+		level.heavies.append_array(added)
+		if level.build_board() != null and _replay(level, order):
+			used[cell] = true
+			for link: Vector4i in added:
+				supporting[Vector2i(link.z, link.w)] = true
+			count -= 1
+		else:
+			level.heavies.resize(level.heavies.size() - added.size())
 
 
 ## Cells in a valid release order: solver rounds, shuffled within a round
@@ -671,25 +787,240 @@ static func _release_order(level: LevelData, rng: RandomNumberGenerator) -> Arra
 
 
 ## Plays [param order] on the level's board under the full rules. True if
-## every release is allowed and the board ends empty.
+## every release is allowed and the board ends empty. Order entries are the
+## arrows' starting cells (a magnet's pull moves an arrow, not its entry).
 static func _replay(level: LevelData, order: Array[Vector2i]) -> bool:
 	var board := level.build_board()
 	if board == null:
 		return false
+	for id: int in _order_ids(board, order):
+		if board.get_arrow(id) == null:
+			continue  # left with its twin
+		if not board.can_exit(id):
+			return false
+		board.try_exit(id)
+	return board.is_cleared()
+
+
+## The ids of the arrows at [param order]'s cells on a fresh [param board].
+static func _order_ids(board: BoardState, order: Array[Vector2i]) -> Array[int]:
+	var ids: Array[int] = []
+	for cell: Vector2i in order:
+		var arrow := board.get_arrow_at(cell)
+		ids.append(arrow.id if arrow != null else -1)
+	return ids
+
+
+## Bomb arrows: arrows blocked at the start whose turn comes early-ish in
+## the release order get a bomb. The fuse allows BOMB_SECONDS_PER_ARROW for
+## every arrow that has to go first (see [method releases_to_free]), so the
+## countdown is tight but fair. Bombs change no rule, so the order still
+## proves the level.
+static func _add_bombs(level: LevelData, order: Array[Vector2i], used: Dictionary, rng: RandomNumberGenerator) -> void:
+	var board := level.build_board()
+	if board == null:
+		return
+	var count := rng.randi_range(BOMB_COUNT.x, BOMB_COUNT.y)
+	var first := floori(order.size() * BOMB_ORDER_SHARE.x)
+	var last := maxi(ceili(order.size() * BOMB_ORDER_SHARE.y), first + 1)
+	var candidates: Array[int] = []
+	for index: int in range(first, mini(last, order.size())):
+		var arrow := board.get_arrow_at(order[index])
+		if arrow == null or used.has(order[index]) or board.can_exit(arrow.id) or board.is_master(arrow.id):
+			continue
+		if arrow.thaw > 0 or arrow.twin >= 0:
+			continue
+		candidates.append(index)
+	var chosen: Array[Vector2i] = []
+	while count > 0 and not candidates.is_empty():
+		var index: int = candidates.pop_at(rng.randi_range(0, candidates.size() - 1))
+		var cell := order[index]
+		if releases_to_free(board, board.get_arrow_at(cell).id) < 0:
+			continue
+		chosen.append(cell)
+		used[cell] = true
+		count -= 1
+	# All bombs tick at once: freeing them in turn (the quickest first), each
+	# fuse also covers the work (and the release) for the bombs before it.
+	var needs: Array[Vector2i] = []
+	for cell: Vector2i in chosen:
+		needs.append(Vector2i(releases_to_free(board, board.get_arrow_at(cell).id), chosen.find(cell)))
+	needs.sort()
+	var before := 0
+	for need: Vector2i in needs:
+		var cell := chosen[need.y]
+		before += need.x
+		level.bombs.append(Vector3i(cell.x, cell.y, fuse_for(before)))
+		before += 1
+
+
+## Burning arrows: one fire on an arrow blocked at the start, early-ish in
+## the release order, with an explicit network of fire links over plain
+## arrows nearby (see FIRE_* above). The limit comes from the board's size
+## (FireRules.limit_for: 3 to 6), lowered if the network is too small to
+## pass it (but never under 3).
+## Fire changes no rule, so the order still proves the level; the delay is
+## then set by [method fire_is_fair].
+static func _add_fire(level: LevelData, order: Array[Vector2i], used: Dictionary, rng: RandomNumberGenerator) -> void:
+	var board := level.build_board()
+	if board == null:
+		return
+	var first := floori(order.size() * FIRE_ORDER_SHARE.x)
+	var last := maxi(ceili(order.size() * FIRE_ORDER_SHARE.y), first + 1)
+	var candidates: Array[Vector2i] = []
+	for index: int in range(first, mini(last, order.size())):
+		var arrow := board.get_arrow_at(order[index])
+		if arrow != null and not used.has(order[index]) and _fire_can_take(board, arrow) and not board.can_exit(arrow.id):
+			candidates.append(order[index])
+	if candidates.is_empty():
+		return
+	var origin := board.get_arrow_at(candidates[rng.randi_range(0, candidates.size() - 1)])
+	var limit := FireRules.limit_for(board.arrow_count())
+	var network: Array[Arrow] = [origin]
+	var links: Array[Vector4i] = []
+	var next := 0
+	while next < network.size() and network.size() < limit + FIRE_NETWORK_EXTRA:
+		var from := network[next]
+		next += 1
+		var nearest: Array[Arrow] = []
+		for arrow: Arrow in board.get_arrows():
+			if not network.has(arrow) and not used.has(arrow.cell) and _fire_can_take(board, arrow):
+				nearest.append(arrow)
+		nearest.sort_custom(func(a: Arrow, b: Arrow) -> bool:
+			var da := absi(a.cell.x - from.cell.x) + absi(a.cell.y - from.cell.y)
+			var db := absi(b.cell.x - from.cell.x) + absi(b.cell.y - from.cell.y)
+			return da < db or (da == db and (a.cell.y < b.cell.y or (a.cell.y == b.cell.y and a.cell.x < b.cell.x))))
+		var branches := rng.randi_range(1, FIRE_BRANCHES)
+		for arrow: Arrow in nearest.slice(0, branches):
+			if network.size() >= limit + FIRE_NETWORK_EXTRA:
+				break
+			network.append(arrow)
+			links.append(Vector4i(from.cell.x, from.cell.y, arrow.cell.x, arrow.cell.y))
+	# Never under FireRules.LIMIT_MIN, and the network must be able to pass
+	# the limit.
+	if network.size() <= FireRules.LIMIT_MIN:
+		return
+	level.fires = [origin.cell]
+	level.fire_links = links
+	level.fire_limit = clampi(mini(limit, network.size() - 1), FireRules.LIMIT_MIN, FireRules.LIMIT_MAX)
+	for delay: int in range(FIRE_DELAY_RANGE.x, FIRE_DELAY_RANGE.y + 1):
+		level.fire_delay = delay
+		if fire_is_fair(level, order):
+			used[origin.cell] = true
+			return
+	clear_fire(level)
+
+
+## Plain arrows only carry fire (no master, bomb, ice, twin, rock or heavy:
+## their own art and rules stay clear).
+static func _fire_can_take(board: BoardState, arrow: Arrow) -> bool:
+	return not board.is_master(arrow.id) and arrow.fuse <= 0 and arrow.thaw <= 0 and arrow.twin < 0 and not arrow.wind and not arrow.ghost and not arrow.magnet and not arrow.rock and arrow.supports.is_empty() and not board.is_heavy(arrow.id) and not _is_support(board, arrow.id)
+
+
+static func _is_support(board: BoardState, id: int) -> bool:
+	for arrow: Arrow in board.get_arrows():
+		if arrow.supports.has(id):
+			return true
+	return false
+
+
+static func clear_fire(level: LevelData) -> void:
+	level.fires.clear()
+	level.fire_links.clear()
+	level.fire_delay = 0.0
+	level.fire_limit = 0
+
+
+## True if a player releasing the arrows in [param order], one every
+## FIRE_FAIR_PACE seconds after FIRE_FIRST_LOOK seconds, never lets the
+## fire pass its limit.
+static func fire_is_fair(level: LevelData, order: Array[Vector2i]) -> bool:
+	var board := level.build_board()
+	if board == null:
+		return false
+	var fire := FireSpread.new(board)
+	var wait := FIRE_FIRST_LOOK
 	for cell: Vector2i in order:
 		var arrow := board.get_arrow_at(cell)
 		if arrow == null:
 			continue  # left with its twin
-		if not board.can_exit(arrow.id):
+		while wait > 0.0:
+			fire.advance(minf(wait, FIRE_SIM_STEP), board)
+			wait -= FIRE_SIM_STEP
+			if fire.has_failed():
+				return false
+		wait = FIRE_FAIR_PACE
+		var twin := board.get_twin(arrow.id)
+		if not board.try_exit(arrow.id):
 			return false
-		board.try_exit(arrow.id)
-	return board.is_cleared()
+		fire.extinguish(arrow.id)
+		if twin != null:
+			fire.extinguish(twin.id)
+	return true
 
 
-## Frozen arrows crack when other arrows fly right past them. A tempting
-## arrow (free at the start) is frozen with 1-2 layers; in the release order
-## it moves to just after enough arrows have flown past it, so the order
-## (replayed under the full rules) proves the ice can always be cracked.
+## How many arrows a player frees to get [param id] out, playing it
+## straight: on a copy of [param board], free only arrows in its way (on
+## its path, holding its lock, owning a chain across its path, and what
+## those need in turn) while it can't leave; if none of them can go, any
+## free arrow. -1 if it never gets out.
+static func releases_to_free(board: BoardState, id: int) -> int:
+	var copy := board.duplicate_state()
+	var count := 0
+	while copy.get_arrow(id) != null and not copy.can_exit(id):
+		var in_way := _in_the_way(copy, id)
+		var next := -1
+		for other: int in in_way:
+			if copy.can_exit(other):
+				next = other
+				break
+		if next < 0:
+			for arrow: Arrow in copy.get_arrows():
+				if arrow.id != id and copy.can_exit(arrow.id):
+					next = arrow.id
+					break
+		if next < 0 or not copy.try_exit(next):
+			return -1
+		count += 1
+	return count
+
+
+## Arrows standing in [param id]'s way, directly or through what they need.
+static func _in_the_way(board: BoardState, id: int) -> Array[int]:
+	var found: Array[int] = []
+	var stack: Array[int] = [id]
+	while not stack.is_empty():
+		var current: int = stack.pop_back()
+		var arrow := board.get_arrow(current)
+		if arrow == null:
+			continue
+		var needs: Array[int] = []
+		for cell: Vector2i in board.get_exit_path(current):
+			var other := board.get_arrow_at(cell)
+			if other != null:
+				needs.append(other.id)
+		needs.append_array(arrow.requires)
+		needs.append_array(arrow.supports)
+		var chain := board.find_blocking_chain(current)
+		if chain != null:
+			needs.append(chain.id)
+		for need: int in needs:
+			if need != id and not found.has(need) and board.get_arrow(need) != null:
+				found.append(need)
+				stack.append(need)
+	return found
+
+
+## Seconds on the fuse of a bomb whose arrow needs [param before] arrows
+## freed first.
+static func fuse_for(before: int) -> int:
+	var seconds := BOMB_SECONDS_BASE + BOMB_SECONDS_PER_ARROW * before
+	return clampi(ceili(seconds / 5.0) * 5, BOMB_SECONDS_RANGE.x, BOMB_SECONDS_RANGE.y)
+
+
+## Time Freeze: a tempting arrow (free at the start) gets a clock of 2-5
+## moves; in the release order it moves to just after that many releases,
+## so the order (replayed under the full rules) proves it.
 static func _add_frozen(level: LevelData, order: Array[Vector2i], used: Dictionary, rng: RandomNumberGenerator) -> void:
 	var board := level.build_board()
 	var count := rng.randi_range(FROZEN_COUNT.x, FROZEN_COUNT.y)
@@ -702,15 +1033,14 @@ static func _add_frozen(level: LevelData, order: Array[Vector2i], used: Dictiona
 		var cell: Vector2i = candidates.pop_at(rng.randi_range(0, candidates.size() - 1))
 		if used.has(cell):
 			continue
-		var layers := ICE_LAYERS.y if rng.randf() < TWO_LAYER_CHANCE else ICE_LAYERS.x
+		var clock := rng.randi_range(CLOCK_MOVES.x, mini(CLOCK_MOVES.y, order.size() - 1))
+		if clock < CLOCK_MOVES.x:
+			return
 		var old_index := order.find(cell)
 		order.remove_at(old_index)
-		var target := _index_after_fly_pasts(level, order, cell, layers)
-		if target < 0:
-			order.insert(old_index, cell)
-			continue
+		var target := mini(maxi(old_index, clock + rng.randi_range(0, 1)), order.size())
 		order.insert(target, cell)
-		level.frozen.append(Vector3i(cell.x, cell.y, layers))
+		level.frozen.append(Vector3i(cell.x, cell.y, clock))
 		if _replay(level, order):
 			used[cell] = true
 			count -= 1
@@ -718,78 +1048,6 @@ static func _add_frozen(level: LevelData, order: Array[Vector2i], used: Dictiona
 			level.frozen.pop_back()
 			order.remove_at(target)
 			order.insert(old_index, cell)
-	if count > 0:
-		_add_frozen_in_place(level, order, used, rng, count)
-
-
-## Fallback: freeze arrows that, in [param order], already have other arrows
-## fly right past them before their own turn. Nothing moves, so the order
-## stays valid; the ice gets as many layers (1-2) as fly-pasts there are.
-static func _add_frozen_in_place(level: LevelData, order: Array[Vector2i], used: Dictionary, rng: RandomNumberGenerator, count: int) -> void:
-	var positions: Array[int] = []
-	for index: int in range(ICE_LAYERS.x, order.size()):
-		positions.append(index)
-	while count > 0 and not positions.is_empty():
-		var index: int = positions.pop_at(rng.randi_range(0, positions.size() - 1))
-		var cell := order[index]
-		if used.has(cell) or _is_frozen_cell(level, cell):
-			continue
-		var before := order.slice(0, index)
-		var passes := _fly_pasts(level, before, cell)
-		if passes < ICE_LAYERS.x:
-			continue
-		# Two layers whenever the order has two fly-pasts (most of the time).
-		var layers := ICE_LAYERS.y if passes >= ICE_LAYERS.y and rng.randf() < TWO_LAYER_CHANCE else ICE_LAYERS.x
-		level.frozen.append(Vector3i(cell.x, cell.y, layers))
-		if _replay(level, order):
-			used[cell] = true
-			count -= 1
-		else:
-			level.frozen.pop_back()
-
-
-## How many releases in [param order] fly right past [param cell].
-static func _fly_pasts(level: LevelData, order: Array[Vector2i], cell: Vector2i) -> int:
-	var board := level.build_board()
-	if board == null:
-		return 0
-	var passes := 0
-	for step: Vector2i in order:
-		var arrow := board.get_arrow_at(step)
-		if arrow == null or not board.can_exit(arrow.id):
-			continue
-		var twin := board.get_twin(arrow.id)
-		if board.passes_beside(arrow.id, cell):
-			passes += 1
-		if twin != null and board.passes_beside(twin.id, cell):
-			passes += 1
-		board.try_exit(arrow.id)
-	return passes
-
-
-## Where in [param order] (which does not contain [param cell]) the arrow at
-## [param cell] can go once [param layers] releases have flown right past
-## it, or -1 if that never happens.
-static func _index_after_fly_pasts(level: LevelData, order: Array[Vector2i], cell: Vector2i, layers: int) -> int:
-	var board := level.build_board()
-	if board == null:
-		return -1
-	var passes := 0
-	for index: int in order.size():
-		var arrow := board.get_arrow_at(order[index])
-		if arrow == null:
-			continue
-		if not board.can_exit(arrow.id):
-			return -1
-		var twin := board.get_twin(arrow.id)
-		if board.passes_beside(arrow.id, cell):
-			passes += 1
-		if twin != null and board.passes_beside(twin.id, cell):
-			passes += 1
-		board.try_exit(arrow.id)
-		if passes >= layers:
-			return index + 1
-	return -1
 
 
 ## Rock traps: a tempting arrow (free early) becomes a rock whose
@@ -808,7 +1066,7 @@ static func _add_rocks(level: LevelData, order: Array[Vector2i], used: Dictionar
 	var candidates: Array[Vector2i] = []
 	for cell: Vector2i in order:
 		var arrow := board.get_arrow_at(cell)
-		if arrow != null and not arrow.spinner and arrow.twin < 0 and arrow.thaw <= 0 and not board.get_exit_path(arrow.id).is_empty():
+		if arrow != null and not arrow.wind and arrow.twin < 0 and arrow.thaw <= 0 and not board.get_exit_path(arrow.id).is_empty():
 			candidates.append(cell)
 	for index: int in range(candidates.size() - 1, 0, -1):
 		if rng.randf() < 0.3:
@@ -851,7 +1109,7 @@ static func _add_rocks(level: LevelData, order: Array[Vector2i], used: Dictionar
 			prefer_traps = false
 			for retry: Vector2i in order:
 				var again := board.get_arrow_at(retry)
-				if again != null and not used.has(retry) and not again.spinner and again.twin < 0 and again.thaw <= 0 and not board.get_exit_path(again.id).is_empty():
+				if again != null and not used.has(retry) and not again.wind and again.twin < 0 and again.thaw <= 0 and not board.get_exit_path(again.id).is_empty():
 					candidates.append(retry)
 
 
@@ -893,29 +1151,153 @@ static func _add_twins(level: LevelData, order: Array[Vector2i], used: Dictionar
 			level.twins.pop_back()
 
 
-static func _add_spinners(level: LevelData, order: Array[Vector2i], used: Dictionary, rng: RandomNumberGenerator) -> void:
-	var count := rng.randi_range(SPINNER_COUNT.x, SPINNER_COUNT.y)
-	# Positions where the spinner must have turned at least once by its turn.
+## Wind arrows face the way the last arrow flew. An arrow whose turn comes
+## right after an arrow pointing its own way (one is moved there from
+## earlier in the order if need be) becomes a wind arrow, starting turned
+## another way: by its turn the wind has set it straight.
+static func _add_winds(level: LevelData, order: Array[Vector2i], used: Dictionary, rng: RandomNumberGenerator) -> void:
+	var count := rng.randi_range(WIND_COUNT.x, WIND_COUNT.y)
 	var positions: Array[int] = []
 	for index: int in range(2, order.size()):
-		if index % 4 != 0:
-			positions.append(index)
+		positions.append(index)
+	var directions := _directions_by_cell(level)
 	while count > 0 and not positions.is_empty():
 		var index: int = positions.pop_at(rng.randi_range(0, positions.size() - 1))
 		var cell := order[index]
-		if used.has(cell) or _is_frozen_cell(level, cell):
+		if used.has(cell) or _is_frozen_cell(level, cell) or level.winds.has(cell):
 			continue
-		# Arrows gone before its turn = its place in the order.
+		var direction: Arrow.Direction = directions[cell]
+		# The arrow just before it must fly its way (and not be a wind arrow).
+		var lead := -1
+		for before: int in range(index - 1, -1, -1):
+			if directions[order[before]] == direction and not level.winds.has(order[before]):
+				lead = before
+				break
+		if lead < 0:
+			continue
+		var order_before := order.duplicate()
+		var leader := order[lead]
+		order.remove_at(lead)
+		order.insert(order.find(cell), leader)
 		var symbol := _symbol_at(level, cell)
-		var direction: Arrow.Direction = LevelData.SYMBOLS[symbol]
-		_set_symbol(level, cell, LevelData.symbol_for(Arrow.clockwise(direction, -index)))
-		level.spinners.append(cell)
+		_set_symbol(level, cell, LevelData.symbol_for(Arrow.clockwise(direction, rng.randi_range(1, 3))))
+		level.winds.append(cell)
 		if _replay(level, order):
 			used[cell] = true
 			count -= 1
 		else:
-			level.spinners.pop_back()
+			level.winds.pop_back()
 			_set_symbol(level, cell, symbol)
+			order.assign(order_before)
+
+
+## Ghost arrows: arrows standing in someone's way become ghosts, at an even
+## place in the order (solid on their turn); if the parity is off the arrow
+## swaps places with its neighbour in the order.
+static func _add_ghosts(level: LevelData, order: Array[Vector2i], used: Dictionary, rng: RandomNumberGenerator) -> void:
+	var board := level.build_board()
+	var count := rng.randi_range(GHOST_COUNT.x, GHOST_COUNT.y)
+	var candidates: Array[Vector2i] = []
+	for arrow: Arrow in board.get_arrows():
+		var blocker := board.find_blocker(arrow.id)
+		if blocker != null and not candidates.has(blocker.cell) and not board.is_master(blocker.id):
+			candidates.append(blocker.cell)
+	candidates.sort()
+	while count > 0 and not candidates.is_empty():
+		var cell: Vector2i = candidates.pop_at(rng.randi_range(0, candidates.size() - 1))
+		if used.has(cell) or _is_frozen_cell(level, cell) or level.winds.has(cell):
+			continue
+		level.ghosts.append(cell)
+		var order_before := order.duplicate()
+		var placed := _replay(level, order)
+		var index := order.find(cell)
+		for shift: int in [1, -1]:
+			if placed:
+				break
+			var other := index + shift
+			if other < 0 or other >= order.size():
+				continue
+			order[index] = order[other]
+			order[other] = cell
+			placed = _replay(level, order)
+			if not placed:
+				order.assign(order_before)
+		if placed:
+			used[cell] = true
+			count -= 1
+		else:
+			level.ghosts.pop_back()
+
+
+## Magnetic arrows: an arrow that, on its turn in the order, has another
+## arrow straight behind it becomes a magnet (the pull is replayed).
+static func _add_magnets(level: LevelData, order: Array[Vector2i], used: Dictionary, rng: RandomNumberGenerator) -> void:
+	var count := rng.randi_range(MAGNET_COUNT.x, MAGNET_COUNT.y)
+	var positions: Array[int] = []
+	for index: int in range(1, order.size() - 1):
+		positions.append(index)
+	while count > 0 and not positions.is_empty():
+		var index: int = positions.pop_at(rng.randi_range(0, positions.size() - 1))
+		var cell := order[index]
+		if used.has(cell) or _is_frozen_cell(level, cell) or level.winds.has(cell) or level.ghosts.has(cell):
+			continue
+		level.magnets.append(cell)
+		var board := _board_before(level, order, cell)
+		var arrow := board.get_arrow(_id_at_start(level, cell)) if board != null else null
+		if arrow != null and board.magnet_target(arrow.id) != null and _replay(level, order):
+			used[cell] = true
+			count -= 1
+		else:
+			level.magnets.pop_back()
+
+
+## Electric arrows: arrows stopped by a chain across their way at the start
+## become electric (they fly through it, breaking it). Breaking chains only
+## frees arrows, so the order still proves the level.
+static func _add_electrics(level: LevelData, order: Array[Vector2i], used: Dictionary, rng: RandomNumberGenerator) -> void:
+	var board := level.build_board()
+	var count := rng.randi_range(ELECTRIC_COUNT.x, ELECTRIC_COUNT.y)
+	var candidates: Array[Vector2i] = []
+	for arrow: Arrow in board.get_arrows():
+		if not board.crossed_links(arrow.id, true).is_empty() and not board.is_master(arrow.id):
+			candidates.append(arrow.cell)
+	candidates.sort()
+	while count > 0 and not candidates.is_empty():
+		var cell: Vector2i = candidates.pop_at(rng.randi_range(0, candidates.size() - 1))
+		if used.has(cell):
+			continue
+		level.electrics.append(cell)
+		if _replay(level, order):
+			used[cell] = true
+			count -= 1
+		else:
+			level.electrics.pop_back()
+
+
+## The id the arrow at [param cell] gets when the level is built.
+static func _id_at_start(level: LevelData, cell: Vector2i) -> int:
+	var board := level.build_board()
+	var arrow := board.get_arrow_at(cell) if board != null else null
+	return arrow.id if arrow != null else -1
+
+
+## The level's board just before the arrow that starts at [param cell] takes
+## its turn in [param order] (null if the order breaks first).
+static func _board_before(level: LevelData, order: Array[Vector2i], cell: Vector2i) -> BoardState:
+	var board := level.build_board()
+	if board == null:
+		return null
+	var ids := _order_ids(board, order)
+	var target := _id_at_start(level, cell)
+	for id: int in ids:
+		if id == target:
+			return board
+		if board.get_arrow(id) == null:
+			continue
+		if not board.can_exit(id):
+			return null
+		board.try_exit(id)
+	return null
 
 
 static func _is_frozen_cell(level: LevelData, cell: Vector2i) -> bool:

@@ -1,0 +1,11 @@
+<svg width="256" height="256" viewBox="0 0 256 256" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect width="256" height="256" fill="#F5F5F5"/>
+<g id="BOMB ARROW / VFX / Warning energy">
+<g id="Warning energy">
+<path id="Vector" d="M62 112C58 123.333 58.6667 133.333 64 142M123 102C129.667 108 133.333 114.333 134 121M81 165C93.6667 169 105 167 115 159" stroke-width="4" stroke-linecap="round" stroke="#FF3932" stroke-opacity="0.09"/>
+<path id="Vector_2" d="M62 112C58 123.333 58.6667 133.333 64 142M123 102C129.667 108 133.333 114.333 134 121" stroke-width="1.6" stroke-linecap="round" stroke="#EF493F" stroke-opacity="0.8"/>
+<path id="Vector_3" d="M81 165C93.6667 169 105 167 115 159" stroke-width="1.2" stroke-linecap="round" stroke="#FF7760" stroke-opacity="0.65"/>
+<path id="Vector_4" d="M53 121L52 128M134 102L138 108M91 173H99" stroke-linecap="round" stroke="#FF4438" stroke-opacity="0.45"/>
+</g>
+</g>
+</svg>

@@ -1,0 +1,1 @@
+for g in leo,mia,kenji,amara,sofia,omar kai,dex,nova,zara,ivy ronan,thorne,kazan,vesper,shiro aurelian,drakon,selene,nefira titan,celestia frame_common,frame_rare,frame_epic,frame_legendary,frame_ultimate; do bash shot.sh $g 1536 12; echo done $g; done

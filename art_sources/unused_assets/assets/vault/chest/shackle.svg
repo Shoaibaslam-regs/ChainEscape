@@ -1,0 +1,26 @@
+<svg width="56" height="59" viewBox="0 0 56 59" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Lock shackle">
+<path id="Vector" d="M12 1H44L49 19L44 32H12L7 19L12 1Z" fill="url(#paint0_linear_0_4)" stroke-width="2" stroke="#62401F"/>
+<path id="Vector_2" d="M8 51V32C8 5 48 5 48 32V51" stroke-width="16" stroke-linecap="round" stroke="#55331E"/>
+<path id="Vector_3" d="M8 49V30C8 5 48 5 48 30V49" stroke-width="11" stroke-linecap="round" stroke="url(#paint1_linear_0_4)"/>
+<path id="Vector_4" d="M5 43V30C5.66667 20 10.6667 14.6667 20 14" stroke-width="2.5" stroke-linecap="round" stroke="#FFF5C4"/>
+</g>
+<defs>
+<linearGradient id="paint0_linear_0_4" x1="7" y1="1" x2="7" y2="32" gradientUnits="userSpaceOnUse">
+<stop stop-color="#FFF6CF"/>
+<stop offset="0.2" stop-color="#F6CE77"/>
+<stop offset="0.48" stop-color="#B27225"/>
+<stop offset="0.73" stop-color="#603619"/>
+<stop offset="1" stop-color="#D29A49"/>
+</linearGradient>
+<linearGradient id="paint1_linear_0_4" x1="8" y1="11.25" x2="37.7715" y2="50.6825" gradientUnits="userSpaceOnUse">
+<stop stop-color="#FFF4C2"/>
+<stop offset="0.18" stop-color="#FFE69A"/>
+<stop offset="0.36" stop-color="#BE7924"/>
+<stop offset="0.52" stop-color="#FFDC77"/>
+<stop offset="0.72" stop-color="#DA9A35"/>
+<stop offset="0.89" stop-color="#85501D"/>
+<stop offset="1" stop-color="#F4C96C"/>
+</linearGradient>
+</defs>
+</svg>

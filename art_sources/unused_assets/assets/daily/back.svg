@@ -1,0 +1,11 @@
+<svg width="48" height="48" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Back" clip-path="url(#clip0_0_323)">
+<path id="Vector" d="M33 1H15C7.26801 1 1 7.26801 1 15V33C1 40.732 7.26801 47 15 47H33C40.732 47 47 40.732 47 33V15C47 7.26801 40.732 1 33 1Z" fill="#F1ECE0" stroke-width="2" stroke="#EADBB8"/>
+<path id="Vector_2" d="M27.5 16L19.5 24L27.5 32" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" stroke="#E8B04A"/>
+</g>
+<defs>
+<clipPath id="clip0_0_323">
+<rect width="48" height="48" fill="white"/>
+</clipPath>
+</defs>
+</svg>

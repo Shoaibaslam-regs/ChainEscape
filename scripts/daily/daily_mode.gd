@@ -37,15 +37,18 @@ func result_title() -> String:
 
 
 func result_caption(wrong_taps: int) -> String:
-	if wrong_taps == 0:
-		return "%s · flawless, no wrong taps." % DailyDate.long_label(date_key)
-	return "%s · %s. A new puzzle tomorrow." % [DailyDate.long_label(date_key), ChallengeMode.wrong_taps_text(wrong_taps)]
+	return "%s · %s" % [DailyDate.long_label(date_key), ChallengeMode.wrong_taps_text(wrong_taps)]
 
 
 func seal_text() -> String:
 	var streak := store.current_streak(date_key) if store != null else 0
-	return "%d-DAY STREAK" % streak if streak > 0 else ""
+	return "%d-day streak" % streak if streak > 0 else ""
+
+
+## Days toward the next Streak Treasure.
+func treasure_progress() -> Vector2i:
+	return Vector2i(store.treasure_day(date_key), DailyStore.TREASURE_DAYS) if store != null else Vector2i.ZERO
 
 
 func done_label() -> String:
-	return "BACK TO DAILY"
+	return "Back to Daily"

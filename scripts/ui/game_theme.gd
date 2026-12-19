@@ -7,6 +7,9 @@ extends RefCounted
 ## overriding fonts and colours per node.
 
 const FONT_PATH := "res://assets/fonts/Cairo-Variable.ttf"
+## The Home design's fonts (Figma): Outfit for display, Inter for text.
+const OUTFIT_PATH := "res://assets/fonts/Outfit-Variable.ttf"
+const INTER_PATH := "res://assets/fonts/Inter-Variable.ttf"
 
 const SIZE_DISPLAY := 84
 const SIZE_TITLE := 48
@@ -19,7 +22,6 @@ const SIZE_BUTTON := 32
 const BUTTON_RADIUS := 28
 const PRIMARY_RADIUS := 36
 const CARD_RADIUS := 32
-const ICON_BUTTON_SIZE := 88
 const TOGGLE_ON := "res://assets/icons/toggle_on.svg"
 const TOGGLE_OFF := "res://assets/icons/toggle_off.svg"
 
@@ -63,10 +65,30 @@ static func font(weight: int, letter_spacing: int = 0) -> Font:
 	return made
 
 
-static func _make_font(weight: int, letter_spacing: int) -> Font:
-	var base: FontFile = load(FONT_PATH)
+## Outfit at [param weight] (the Home design's display face).
+static func outfit(weight: int, letter_spacing: int = 0) -> Font:
+	return _family(OUTFIT_PATH, weight, letter_spacing)
+
+
+## Inter at [param weight] (the Home design's text face).
+static func inter(weight: int, letter_spacing: int = 0) -> Font:
+	return _family(INTER_PATH, weight, letter_spacing)
+
+
+static var _family_fonts: Dictionary = {}
+
+
+static func _family(path: String, weight: int, letter_spacing: int) -> Font:
+	var key := "%s:%d:%d" % [path, weight, letter_spacing]
+	if not _family_fonts.has(key):
+		_family_fonts[key] = _make_font(weight, letter_spacing, path)
+	return _family_fonts[key]
+
+
+static func _make_font(weight: int, letter_spacing: int, path: String = FONT_PATH) -> Font:
+	var base: FontFile = load(path)
 	if base == null:
-		push_error("GameTheme: missing font %s" % FONT_PATH)
+		push_error("GameTheme: missing font %s" % path)
 		return ThemeDB.fallback_font
 	var variation := FontVariation.new()
 	variation.base_font = base
@@ -90,11 +112,6 @@ static func _fill(theme: Theme) -> void:
 	_style_button(theme, "Button", Palette.SOFT_BUTTON, Palette.TEXT, Color(Palette.GOLD, 0.4), PopupStyle.SECONDARY_RADIUS)
 	theme.set_type_variation("PrimaryButton", "Button")
 	_style_button(theme, "PrimaryButton", Palette.GOLD, Palette.GOLD_INK, Color.TRANSPARENT, PopupStyle.PRIMARY_RADIUS)
-	for state: String in ["normal", "hover", "pressed", "disabled"]:
-		var box := theme.get_stylebox(state, "PrimaryButton") as StyleBoxFlat
-		box.border_color = Palette.GOLD_DARK
-		box.set_border_width_all(0)
-		box.border_width_bottom = 5
 	theme.set_type_variation("IconButton", "Button")
 	_style_button(theme, "IconButton", Palette.SURFACE, Palette.GOLD, Palette.GOLD_OUTLINE, 26, Vector4(22, 22, 22, 22))
 	theme.set_type_variation("FlatButton", "Button")
@@ -105,7 +122,7 @@ static func _fill(theme: Theme) -> void:
 	theme.set_constant("h_separation", "Button", 16)
 
 	_add_panel_style(theme, "ChipPanel", _box(Palette.SURFACE, Color(1, 1, 1, 0.06), 34, 2, Vector4(26, 10, 26, 10)))
-	_add_panel_style(theme, "CardPanel", _box(Palette.WORKBENCH, Color(1, 1, 1, 0.04), CARD_RADIUS, 2, Vector4(32, 28, 32, 28)))
+	_add_panel_style(theme, "CardPanel", PremiumCard.box(PremiumCard.Kind.CARD, 32.0, 28.0))
 	var sheet := _box(Palette.WORKBENCH, Palette.GOLD_OUTLINE, 52, 2, Vector4(48, 28, 48, 56))
 	sheet.corner_radius_bottom_left = 0
 	sheet.corner_radius_bottom_right = 0
@@ -140,7 +157,7 @@ static func _add_label_style(theme: Theme, type_name: StringName, weight: int, s
 	theme.set_color("font_color", type_name, color)
 
 
-static func _add_panel_style(theme: Theme, type_name: StringName, box: StyleBoxFlat) -> void:
+static func _add_panel_style(theme: Theme, type_name: StringName, box: StyleBox) -> void:
 	theme.set_type_variation(type_name, "PanelContainer")
 	theme.set_stylebox("panel", type_name, box)
 

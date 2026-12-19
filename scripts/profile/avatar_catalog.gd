@@ -24,9 +24,9 @@ const AVATARS: Array[Dictionary] = [
 	{"id": "girl_ponytail", "texture": "res://assets/avatars/12_girl_ponytail_purple.png"},
 ]
 
-## For testing only: true opens every avatar. Keep false in anything players
-## get: avatars open after level 20.
-static var unlock_all := false
+## For testing only: true opens every avatar. On only in the tester's
+## build (BuildKind): avatars open after level 20.
+static var unlock_all := BuildKind.is_unlocked()
 
 
 static func exists(id: String) -> bool:
@@ -45,10 +45,17 @@ static func resolve(id: String, highest_level: int) -> String:
 
 
 ## Shows [param id] in [param rect]: the avatar in its circle, or the default portrait.
-static func apply_to(rect: TextureRect, id: String) -> void:
+## [param soon]: loaded in the background and faded in (a list of them).
+static func apply_to(rect: TextureRect, id: String, soon: bool = false) -> void:
 	for avatar: Dictionary in AVATARS:
 		if avatar["id"] == id:
-			rect.texture = load(avatar["texture"])
+			if soon:
+				rect.texture = null
+				SoftLoader.fetch(avatar["texture"], rect, func(picture: Texture2D) -> void:
+					rect.texture = picture
+					SoftLoader.fade_in(rect))
+			else:
+				rect.texture = load(avatar["texture"])
 			var circle := ShaderMaterial.new()
 			circle.shader = CIRCLE
 			rect.material = circle

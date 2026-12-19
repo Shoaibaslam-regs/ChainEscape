@@ -20,10 +20,12 @@ const STAT_VAULT_CHALLENGES := "vault_challenges"
 const STAT_MASTERS_RELEASED := "masters_released"
 ## The most points the player has reached (arrow themes unlock by points).
 const STAT_POINTS := "points_reached"
+## The highest level the player has cleared (the crest frames' levels).
+const STAT_HIGHEST_LEVEL := "highest_level"
 const ALL_STATS: Array[String] = [
 	STAT_CHAINS_BROKEN, STAT_LEVELS_CLEARED, STAT_CLEAN_STREAK,
 	STAT_BEST_CLEAN_CHAINS, STAT_VAULT_CHALLENGES, STAT_MASTERS_RELEASED,
-	STAT_POINTS,
+	STAT_POINTS, STAT_HIGHEST_LEVEL,
 ]
 
 ## id, tier (its medal: 1 bronze, 2 silver, 3 gold), title, description,
@@ -48,9 +50,9 @@ const DEFINITIONS: Array[Dictionary] = [
 	{"id": "escape_veteran", "tier": 2, "title": "Escape Veteran", "description": "Clear 250 levels", "stat": STAT_LEVELS_CLEARED, "goal": 250},
 	{"id": "spotless", "tier": 3, "title": "Spotless", "description": "Clear 25 levels in a row without a wrong tap", "stat": STAT_CLEAN_STREAK, "goal": 25},
 	{"id": "emerald_finder", "tier": 1, "title": "Emerald Finder", "description": "Reach 500 points and unlock the Emerald theme", "stat": STAT_POINTS, "goal": 500},
-	{"id": "ruby_keeper", "tier": 3, "title": "Ruby Keeper", "description": "Unlock the Ruby theme (5,000 points). Reward: Crystal Deer frame", "stat": STAT_POINTS, "goal": 5000, "frame": "deer"},
-	{"id": "night_watch", "tier": 3, "title": "Night Watch", "description": "Unlock the Black theme (7,500 points). Reward: Onyx Owl frame", "stat": STAT_POINTS, "goal": 7500, "frame": "owl"},
-	{"id": "frost_lord", "tier": 3, "title": "Frost Lord", "description": "Unlock the Snowflake theme (10,000 points). Reward: Frost Dragon frame", "stat": STAT_POINTS, "goal": 10000, "frame": "dragon"},
+	{"id": "ruby_keeper", "tier": 3, "title": "Crimsonite Keeper", "description": "Unlock the Crimsonite theme (5,000 points). Reward: Crimsonite Crown frame", "stat": STAT_POINTS, "goal": 5000, "frame": "ruby_crown"},
+	{"id": "night_watch", "tier": 3, "title": "Night Watch", "description": "Reach 7,500 points", "stat": STAT_POINTS, "goal": 7500},
+	{"id": "frost_lord", "tier": 3, "title": "Frost Lord", "description": "Unlock the Snowflake theme (10,000 points). Reward: Marblite Star frame", "stat": STAT_POINTS, "goal": 10000, "frame": "sapphire_star"},
 ]
 
 var path: String
@@ -98,9 +100,13 @@ func save_achievements() -> bool:
 ## Updates statistics after a cleared level and returns the definitions
 ## unlocked by it, in definition order. Saves immediately.
 ## [param points]: the player's points after the clear (-1 = unknown).
-func record_level_cleared(chains_broken: int, wrong_taps: int, was_challenge: bool = false, master_released: bool = false, points: int = -1) -> Array[Dictionary]:
+## [param level_number]: the main-path level cleared (-1 for the
+## daily puzzle), for the highest-level achievements.
+func record_level_cleared(chains_broken: int, wrong_taps: int, was_challenge: bool = false, master_released: bool = false, points: int = -1, level_number: int = -1) -> Array[Dictionary]:
 	if points >= 0:
 		_stats[STAT_POINTS] = maxi(get_stat(STAT_POINTS), points)
+	if level_number > 0:
+		_stats[STAT_HIGHEST_LEVEL] = maxi(get_stat(STAT_HIGHEST_LEVEL), level_number)
 	_add(STAT_CHAINS_BROKEN, maxi(chains_broken, 0))
 	_add(STAT_LEVELS_CLEARED, 1)
 	if was_challenge:
@@ -124,9 +130,18 @@ func record_level_cleared(chains_broken: int, wrong_taps: int, was_challenge: bo
 ## Catches up on points earned before this stat existed (call at start):
 ## unlocks the points achievements already earned, quietly. Returns them.
 func sync_points(points: int) -> Array[Dictionary]:
-	if points <= get_stat(STAT_POINTS):
+	return _sync(STAT_POINTS, points)
+
+
+## Catches up on levels cleared before the highest-level stat existed.
+func sync_highest_level(level: int) -> Array[Dictionary]:
+	return _sync(STAT_HIGHEST_LEVEL, level)
+
+
+func _sync(stat: String, value: int) -> Array[Dictionary]:
+	if value <= get_stat(stat):
 		return []
-	_stats[STAT_POINTS] = points
+	_stats[stat] = value
 	var newly_unlocked: Array[Dictionary] = []
 	for definition: Dictionary in DEFINITIONS:
 		if not is_unlocked(definition["id"]) and get_stat(definition["stat"]) >= definition["goal"]:

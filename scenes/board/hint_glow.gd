@@ -1,13 +1,13 @@
 class_name HintGlow
 extends Node2D
 ## A pulsing gold halo around the arrow a hint points at. Lives on the
-## BoardView in board coordinates; fades away after a few pulses.
+## BoardView in board coordinates; keeps pulsing until stopped (the hint
+## lasts until its arrow is released).
 ##
 ## Entrance (like a twist's, but its own): a spark of light leaves the hint
 ## bulb, curves across the board on a sparkling white-gold trail, and
 ## blooms into the halo around the arrow.
 
-const PULSES := 3
 const PULSE_SECONDS := 0.9
 
 var _cell_size: float = 100.0
@@ -59,9 +59,12 @@ func show_at(center: Vector2, cell_size: float, arrow_id: int, from: Variant = n
 		_tween.tween_property(self, "_bloom", 1.0, BLOOM_SECONDS).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	else:
 		_bloom = 1.0
-	_tween.tween_property(self, "_phase", float(PULSES), PULSE_SECONDS * PULSES).from(0.0)
-	_tween.tween_property(self, "modulate:a", 0.0, 0.3)
-	_tween.tween_callback(stop)
+	_tween.tween_callback(_pulse)
+
+
+func _pulse() -> void:
+	_tween = create_tween().set_loops()
+	_tween.tween_property(self, "_phase", 1.0, PULSE_SECONDS).from(0.0)
 
 
 func _travel(t: float, start: Vector2, bend: Vector2) -> void:
@@ -70,10 +73,6 @@ func _travel(t: float, start: Vector2, bend: Vector2) -> void:
 	if _trail.size() > TRAIL_LENGTH:
 		_trail.pop_back()
 	queue_redraw()
-
-
-func is_travelling() -> bool:
-	return _travelling
 
 
 func stop() -> void:

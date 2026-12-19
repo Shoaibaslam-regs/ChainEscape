@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Hanging banner swing demo</title>
+<meta name="claude:search" content="An interactive demo of the Chain Escape leaderboard's top three, shown as gold, silver and bronze cloth banners hanging on chains from a gold bar. Tap a banner to poke it, or grab and pull any part: the cloth folds, waves and settles, with light on the folds. Three buttons change how lively the cloth is.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffe3b0,#0c1020);--ink:light-dark(#1e2230,#fff6e7);--card:light-dark(#fffaf0,#1c2340);--on:light-dark(#1e2230,#f2c14f);--onink:light-dark(#fff6e7,#2b1d08)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:600 16px/1.5 Cairo,system-ui,sans-serif;overflow-x:clip}
+main{max-width:980px;margin:auto;min-height:100vh;padding:20px 16px 32px;display:grid;gap:20px;justify-items:center;align-content:center}
+h1{font-size:32px;line-height:1.1;font-weight:800;margin:0 0 6px;text-wrap:balance}
+p{margin:0}
+.intro{width:100%;max-width:390px}
+.modes{display:flex;gap:8px;margin-top:14px}
+.look{margin-top:8px}
+.modes button{flex:1;min-height:46px;border:0;border-radius:15px;background:var(--card);color:var(--ink);font:800 16px Cairo,system-ui,sans-serif;cursor:pointer}
+.modes button[aria-pressed=true]{background:var(--on);color:var(--onink)}
+button:focus-visible{outline:3px solid #f0652e;outline-offset:3px}
+.phone{position:relative;width:min(390px,100%);aspect-ratio:390/844;border-radius:26px;background:light-dark(#fff6e2,#141b35)}
+.phone img{width:100%;height:100%;display:block;border-radius:26px}
+canvas{position:absolute;left:0;top:0;width:100%;pointer-events:none}
+.grab{position:absolute;border:0;background:none;padding:0;cursor:grab;touch-action:pan-y;-webkit-tap-highlight-color:transparent;border-radius:10px;user-select:none;-webkit-user-select:none}
+.grab:active{cursor:grabbing}
+@media(min-width:820px){main{grid-template-columns:390px 390px;gap:72px;justify-content:center;align-items:center}.phone{order:-1}h1{font-size:44px}}
+</style></head><body>
+<main>
+<section class="intro">
+<h1>Touch the banners</h1>
+<p>They are soft cloth now. Tap to poke one. Or hold any part of it, pull, and let go.</p>
+<div class="modes" role="group" aria-label="Swing strength">
+<button id="soft" aria-pressed="false">Soft</button><button id="smooth" aria-pressed="true">Smooth</button><button id="playful" aria-pressed="false">Playful</button>
+</div>
+<div class="modes look" role="group" aria-label="Game colours">
+<button id="light" aria-pressed="true">Light</button><button id="dark" aria-pressed="false">Dark</button>
+</div>
+</section>
+<div class="phone" id="phone"><img id="screen" src="screen_light.webp" alt="Chain Escape leaderboard with ranks four to eight" draggable="false"><canvas id="chains"></canvas><canvas id="cloth"></canvas></div>
+</main>
+<script>
+{const root=document.documentElement,screen=document.getElementById('screen'),names=['light','dark'];
+const look=n=>{root.dataset.theme=n;screen.src=`screen_${n}.webp`;for(const m of names)document.getElementById(m).setAttribute('aria-pressed',m===n);};
+for(const n of names)document.getElementById(n).addEventListener('click',()=>look(n));
+look(root.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));}
+</script>
+<script src="images.js"></script>
+<script src="cloth.js"></script>
+</body></html>

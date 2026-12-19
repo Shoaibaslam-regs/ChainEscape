@@ -11,16 +11,29 @@ extends RefCounted
 ## every remaining arrow at once (the level is complete).
 ##
 ## Special arrows:
-##   spinner  turns a quarter clockwise each time an arrow leaves (and when
-##            tapped while blocked), so its path changes as the board empties.
-##   frozen   stuck in ice: each time another arrow flies right past it
-##            (its path goes through a cell beside it) one layer cracks; it
-##            can leave once all [member Arrow.thaw] layers are gone.
+##   wind     turns to face the way each leaving arrow flew (the tapped
+##            arrow's direction), so its path changes with every move.
+##   frozen   Time Freeze: a clock of [member Arrow.thaw] moves; every move
+##            (a release anywhere) ticks it down; at 0 the ice cracks and it
+##            follows the usual rules.
+##   ghost    flips every move: solid after an even number of moves (it
+##            blocks and can leave), faded after an odd number (arrows fly
+##            through it and it can't be tapped).
+##   magnet   as it leaves it pulls the nearest arrow straight behind it
+##            (no tile between) into the square it left.
+##   electric flies through chains, and every chain its path crosses
+##            breaks as it leaves (those locks stop waiting on those keys).
 ##   twins    leave together: both must be free at once (each ignores the
 ##            other as an obstacle); releasing one releases both.
 ##   rock     as it leaves it knocks a stone (a wall, for good) into the
 ##            first square of its way out: arrows that need that square
 ##            must leave before it, or they are sealed in.
+##   heavy    held up by its support arrows (listed in the level, never
+##            worked out from what stands nearby): it cannot move while any
+##            of them is on the board; then it follows the usual rules.
+##   burning  on fire, which spreads along the level's fire links over
+##            time (see FireSpread); it follows the usual rules, only the
+##            clock is new.
 
 var size: Vector2i:
 	get:
@@ -40,14 +53,24 @@ var _white_holes: Dictionary[Vector2i, bool] = {}
 ## there; arrows fly straight across them).
 var _voids: Dictionary[Vector2i, bool] = {}
 var _master_id: int = -1
-## Arrows that have left so far (frozen arrows thaw by this count).
+## Arrows that have left so far.
 var _left_count: int = 0
-var _spinner_ids: Array[int] = []
+## Moves so far: releases (a twin pair is one move). Clocks tick and ghosts
+## flip by this count.
+var _moves: int = 0
+var _wind_ids: Array[int] = []
 var _last_stones: Array[Vector2i] = []
+## The last release's side effects (for the board's animation):
+## chains an electric arrow broke (lock id, key id), and arrows a magnet
+## pulled (id, from x, from y).
+var _last_cuts: Array[Vector2i] = []
+var _last_pulls: Array[Vector3i] = []
 ## Chains are barriers: an arrow cannot fly through a chain that is still on
 ## the board (it breaks when its key arrow leaves). Off on hidden-links
 ## levels, where the chains cannot be seen.
 var chains_block: bool = true
+## Burning Arrow levels: the fire's settings (null: no fire).
+var fire_rules: FireRules
 ## A flight path closer than this (in cells) to a chain crosses it.
 const CHAIN_BLOCK_DISTANCE := 0.2
 ## Flight paths never change while an arrow stays (arrows only ever leave),
@@ -184,23 +207,180 @@ func set_master(id: int) -> bool:
 	return true
 
 
-## Makes [param id] a spinner (it starts pointing in its current direction).
-func set_spinner(id: int) -> bool:
+## Makes [param id] a wind arrow (it starts pointing in its current direction).
+func set_wind(id: int) -> bool:
 	var arrow := get_arrow(id)
-	if arrow == null or arrow.spinner or is_master(id):
+	if arrow == null or arrow.wind or is_master(id):
 		return false
-	arrow.spinner = true
-	_spinner_ids.append(id)
+	arrow.wind = true
+	_wind_ids.append(id)
 	return true
 
 
-## Freezes [param id] in [param thaw] layers of ice (fly-pasts to crack it).
+## Makes [param id] a ghost arrow (solid at the start).
+func set_ghost(id: int) -> bool:
+	var arrow := get_arrow(id)
+	if arrow == null or arrow.ghost or is_master(id):
+		return false
+	arrow.ghost = true
+	return true
+
+
+## Makes [param id] a magnetic arrow.
+func set_magnet(id: int) -> bool:
+	var arrow := get_arrow(id)
+	if arrow == null or arrow.magnet or is_master(id):
+		return false
+	arrow.magnet = true
+	return true
+
+
+## Makes [param id] an electric arrow.
+func set_electric(id: int) -> bool:
+	var arrow := get_arrow(id)
+	if arrow == null or arrow.electric or is_master(id):
+		return false
+	arrow.electric = true
+	_block_cache.erase(id)
+	return true
+
+
+## True while a ghost arrow is faded (after an odd number of moves).
+func is_faded(id: int) -> bool:
+	var arrow := get_arrow(id)
+	return arrow != null and arrow.ghost and _moves % 2 == 1
+
+
+## The arrow a magnet would pull if it left now (or null): the nearest
+## arrow straight behind it, with only empty squares between.
+func magnet_target(id: int) -> Arrow:
+	var arrow := get_arrow(id)
+	if arrow == null or not arrow.magnet:
+		return null
+	var step := -Arrow.direction_to_vector(arrow.direction)
+	var cell := arrow.cell + step
+	while is_inside(cell):
+		if _walls.has(cell) or _mirrors.has(cell) or _portals.has(cell) or _white_holes.has(cell) or _voids.has(cell):
+			return null
+		var other := get_arrow_at(cell)
+		if other != null:
+			return null if other.id == arrow.twin else other
+		cell += step
+	return null
+
+
+## Chains broken in the last release, as (lock id, key id).
+func last_cuts() -> Array[Vector2i]:
+	return _last_cuts
+
+
+## Arrows pulled by a magnet in the last release, as (id, from x, from y).
+func last_pulls() -> Array[Vector3i]:
+	return _last_pulls
+
+
+## Freezes [param id] with a clock of [param thaw] moves.
 func set_frozen(id: int, thaw: int) -> bool:
 	var arrow := get_arrow(id)
 	if arrow == null or thaw <= 0 or is_master(id):
 		return false
 	arrow.thaw = thaw
 	return true
+
+
+## Straps a bomb with a [param seconds] fuse to [param id] (any arrow but
+## the master). It still follows the usual rules; only the clock is new.
+func set_bomb(id: int, seconds: int) -> bool:
+	var arrow := get_arrow(id)
+	if arrow == null or seconds <= 0 or is_master(id):
+		return false
+	arrow.fuse = seconds
+	return true
+
+
+## Makes [param support_id] one of the supports holding heavy arrow
+## [param heavy_id] up. Rejects unknown ids, the master arrow, self-support,
+## duplicates and anything that would make a cycle (a support that, itself,
+## must wait for the heavy arrow).
+func add_support(heavy_id: int, support_id: int) -> bool:
+	var heavy := get_arrow(heavy_id)
+	if heavy == null or get_arrow(support_id) == null or heavy_id == support_id:
+		return false
+	if is_master(heavy_id) or heavy.supports.has(support_id) or _depends_on(support_id, heavy_id):
+		return false
+	heavy.supports.append(support_id)
+	return true
+
+
+## Supports of [param id] still on the board (empty: free of them).
+func get_pending_supports(id: int) -> Array[Arrow]:
+	var pending: Array[Arrow] = []
+	var arrow := get_arrow(id)
+	if arrow == null:
+		return pending
+	for support_id: int in arrow.supports:
+		var support := get_arrow(support_id)
+		if support != null:
+			pending.append(support)
+	return pending
+
+
+func is_heavy(id: int) -> bool:
+	var arrow := get_arrow(id)
+	return arrow != null and not arrow.supports.is_empty()
+
+
+## True while a heavy arrow is still held up by a support.
+func is_braced(id: int) -> bool:
+	return not get_pending_supports(id).is_empty()
+
+
+## Sets [param id] on fire from the start (any arrow but the master).
+func set_burning(id: int) -> bool:
+	var arrow := get_arrow(id)
+	if arrow == null or arrow.burning or is_master(id):
+		return false
+	arrow.burning = true
+	_ensure_fire_rules()
+	return true
+
+
+## Fire from [param from_id] can spread to [param to_id] (an explicit link;
+## fire never spreads anywhere else). Rejects unknown ids, the master arrow,
+## self-links and duplicates.
+func add_fire_link(from_id: int, to_id: int) -> bool:
+	var from := get_arrow(from_id)
+	if from == null or get_arrow(to_id) == null or from_id == to_id:
+		return false
+	if is_master(from_id) or is_master(to_id) or from.fire_links.has(to_id):
+		return false
+	from.fire_links.append(to_id)
+	_ensure_fire_rules()
+	return true
+
+
+func is_burning(id: int) -> bool:
+	var arrow := get_arrow(id)
+	return arrow != null and arrow.burning
+
+
+## True if any arrow starts the level on fire.
+func has_fire() -> bool:
+	for arrow: Arrow in _arrows_by_id.values():
+		if arrow.burning:
+			return true
+	return false
+
+
+func _ensure_fire_rules() -> void:
+	if fire_rules == null:
+		fire_rules = FireRules.new()
+
+
+## The bomb's fuse on [param id] in seconds (0: no bomb).
+func get_fuse(id: int) -> int:
+	var arrow := get_arrow(id)
+	return arrow.fuse if arrow != null else 0
 
 
 ## Makes [param id] a rock arrow (it must have a square in front of it).
@@ -241,9 +421,9 @@ func set_twins(first_id: int, second_id: int) -> bool:
 	return true
 
 
-func is_spinner(id: int) -> bool:
+func is_wind(id: int) -> bool:
 	var arrow := get_arrow(id)
-	return arrow != null and arrow.spinner
+	return arrow != null and arrow.wind
 
 
 ## True while the arrow is still frozen.
@@ -252,19 +432,10 @@ func is_frozen(id: int) -> bool:
 	return arrow != null and arrow.thaw > 0
 
 
-## Layers of ice left on [param id] (0 when free of ice).
+## Moves left on [param id]'s clock (0 when free of ice).
 func thaw_remaining(id: int) -> int:
 	var arrow := get_arrow(id)
 	return arrow.thaw if arrow != null else 0
-
-
-## True if [param id]'s way out passes right beside [param cell] (through
-## one of its four neighbouring cells): flying past it cracks its ice.
-func passes_beside(id: int, cell: Vector2i) -> bool:
-	for path_cell: Vector2i in get_exit_path(id):
-		if absi(path_cell.x - cell.x) + absi(path_cell.y - cell.y) == 1:
-			return true
-	return false
 
 
 ## The twin still on the board, or null.
@@ -273,31 +444,36 @@ func get_twin(id: int) -> Arrow:
 	return get_arrow(arrow.twin) if arrow != null and arrow.twin >= 0 else null
 
 
-func left_count() -> int:
-	return _left_count
-
-
 func has_specials() -> bool:
 	for arrow: Arrow in _arrows_by_id.values():
-		if arrow.spinner or arrow.thaw > 0 or arrow.twin >= 0 or arrow.rock:
+		if arrow.wind or arrow.thaw > 0 or arrow.twin >= 0 or arrow.rock or not arrow.supports.is_empty() or arrow.ghost or arrow.magnet:
 			return true
 	return false
 
 
-## Turns a spinner a quarter clockwise (tapping it while it is blocked).
-func turn_spinner(id: int) -> bool:
-	if not is_spinner(id):
-		return false
-	_rotate(get_arrow(id), 1)
-	return true
+func _face(arrow: Arrow, direction: Arrow.Direction) -> void:
+	if arrow.direction == direction:
+		return
+	arrow.direction = direction
+	_forget_paths(arrow.id)
 
 
-func _rotate(arrow: Arrow, steps: int) -> void:
-	arrow.direction = Arrow.clockwise(arrow.direction, steps)
-	_trace_cache.erase(arrow.id)
-	_path_cache.erase(arrow.id)
-	_walled_cache.erase(arrow.id)
-	_block_cache.erase(arrow.id)
+func _forget_paths(id: int) -> void:
+	_trace_cache.erase(id)
+	_path_cache.erase(id)
+	_walled_cache.erase(id)
+	_block_cache.erase(id)
+
+
+## Moves an arrow to an empty [param cell] (a magnet's pull).
+func _move(arrow: Arrow, cell: Vector2i) -> void:
+	_arrow_id_by_cell.erase(arrow.cell)
+	arrow.cell = cell
+	_arrow_id_by_cell[cell] = arrow.id
+	_forget_paths(arrow.id)
+	# Its chains moved with it, so any arrow's path may meet them now.
+	_chains_dirty = true
+	_block_cache.clear()
 
 
 func get_master_id() -> int:
@@ -380,15 +556,17 @@ func get_exit_path(id: int) -> Array[Vector2i]:
 
 
 ## The nearest arrow standing in this arrow's exit path, or null if clear.
-## A twin never blocks its twin (they leave together).
+## A twin never blocks its twin (they leave together), and a faded ghost
+## blocks nobody.
 func find_blocker(id: int) -> Arrow:
 	var arrow := get_arrow(id)
 	if arrow == null:
 		return null
 	get_exit_path(id)
+	var faded := _moves % 2 == 1
 	for cell: Vector2i in _path_cache[id]:
 		var other := get_arrow_at(cell)
-		if other != null and other.id != id and other.id != arrow.twin:
+		if other != null and other.id != id and other.id != arrow.twin and not (faded and other.ghost):
 			return other
 	return null
 
@@ -436,7 +614,8 @@ func can_exit(id: int) -> bool:
 
 func _can_leave_alone(id: int) -> bool:
 	# Cheapest checks first.
-	return _arrows_by_id.has(id) and not is_locked(id) and not is_frozen(id) and not is_walled_in(id) \
+	var arrow: Arrow = _arrows_by_id.get(id)
+	return arrow != null and arrow.thaw <= 0 and not (arrow.ghost and _moves % 2 == 1) and not is_locked(id) and not is_braced(id) and not is_walled_in(id) \
 		and find_blocker(id) == null and find_blocking_link(id) == NO_LINK
 
 
@@ -469,6 +648,7 @@ const NO_LINK := Vector4i(-1, -1, -1, -1)
 
 
 ## The chain (lock cell, key cell) across this arrow's flight path, or NO_LINK.
+## Electric arrows fly through chains (breaking them).
 func find_blocking_link(id: int) -> Vector4i:
 	if not chains_block:
 		return NO_LINK
@@ -484,11 +664,23 @@ func find_blocking_link(id: int) -> Vector4i:
 
 func _find_blocking_link_now(id: int) -> Vector4i:
 	var arrow := get_arrow(id)
-	if arrow == null:
+	if arrow == null or arrow.electric:
 		return NO_LINK
+	var crossed := crossed_links(id, true)
+	return NO_LINK if crossed.is_empty() else crossed[0]
+
+
+## Chains (lock cell, key cell) lying across [param id]'s flight path, in
+## the order it meets them (only the first with [param first_only]). Its own
+## chains and its twin's are never counted.
+func crossed_links(id: int, first_only: bool = false) -> Array[Vector4i]:
+	var crossed: Array[Vector4i] = []
+	var arrow := get_arrow(id)
+	if arrow == null:
+		return crossed
 	var chains := get_active_chains()
 	if chains.is_empty():
-		return NO_LINK
+		return crossed
 	var twin := get_twin(id)
 	var twin_cell := twin.cell if twin != null else LevelData.NO_CELL
 	# The flight path as straight segments between neighbouring cell centres
@@ -505,9 +697,11 @@ func _find_blocking_link_now(id: int) -> Vector4i:
 			var key_cell := Vector2i(chain.z, chain.w)
 			if lock_cell == arrow.cell or key_cell == arrow.cell or lock_cell == twin_cell or key_cell == twin_cell:
 				continue
-			if _segment_near_chain(Vector2(a), Vector2(b), Vector2(lock_cell), Vector2(key_cell)):
-				return chain
-	return NO_LINK
+			if not crossed.has(chain) and _segment_near_chain(Vector2(a), Vector2(b), Vector2(lock_cell), Vector2(key_cell)):
+				crossed.append(chain)
+				if first_only:
+					return crossed
+	return crossed
 
 
 static func _segment_near_chain(a: Vector2, b: Vector2, c: Vector2, d: Vector2) -> bool:
@@ -522,7 +716,9 @@ static func _segment_near_chain(a: Vector2, b: Vector2, c: Vector2, d: Vector2) 
 
 ## Removes the arrow if it is unlocked and its path is clear. Removing the
 ## master arrow removes every arrow (all escape with it); a twin takes its
-## twin along. Spinners still on the board then turn once per arrow gone.
+## twin along. Then the move's side effects: electric arrows break the
+## chains they crossed, magnets pull, clocks tick, ghosts flip and wind
+## arrows turn to face the way the tapped arrow flew.
 ## Returns whether it exited. Arrows that required it become free of
 ## that requirement automatically, since pending requirements are
 ## computed from the arrows still on the board.
@@ -530,11 +726,15 @@ func try_exit(id: int) -> bool:
 	if not can_exit(id):
 		return false
 	_chains_dirty = true
+	_last_cuts.clear()
+	_last_pulls.clear()
 	if is_master(id):
 		_arrows_by_id.clear()
 		_arrow_id_by_cell.clear()
+		_moves += 1
 		return true
-	var leaving: Array[Arrow] = [_arrows_by_id[id]]
+	var mover := _arrows_by_id[id]
+	var leaving: Array[Arrow] = [mover]
 	var twin := get_twin(id)
 	if twin != null:
 		leaving.append(twin)
@@ -545,26 +745,43 @@ func try_exit(id: int) -> bool:
 		var stone := rock_stone_cell(leaver.id)
 		if stone != LevelData.NO_CELL:
 			stones.append(stone)
-	# Each leaving arrow cracks one layer of ice on every frozen arrow it flies
-	# right past (paths are read before anything leaves).
-	for arrow: Arrow in _arrows_by_id.values():
-		if arrow.thaw <= 0 or leaving.has(arrow):
-			continue
-		for leaver: Arrow in leaving:
-			if arrow.thaw > 0 and passes_beside(leaver.id, arrow.cell):
-				arrow.thaw -= 1
+	# Electric arrows break every chain across their way (read before
+	# anything leaves), and magnets find what they pull.
+	var cuts: Array[Vector2i] = []
+	var pulls: Dictionary[Arrow, Vector2i] = {}
+	for leaver: Arrow in leaving:
+		if leaver.electric:
+			for chain: Vector4i in crossed_links(leaver.id):
+				var lock := get_arrow_at(Vector2i(chain.x, chain.y))
+				var key := get_arrow_at(Vector2i(chain.z, chain.w))
+				if lock != null and key != null and not leaving.has(key):
+					cuts.append(Vector2i(lock.id, key.id))
+		var pulled := magnet_target(leaver.id)
+		if pulled != null and not leaving.has(pulled) and not pulls.has(pulled):
+			pulls[pulled] = leaver.cell
 	for arrow: Arrow in leaving:
 		_arrows_by_id.erase(arrow.id)
 		_arrow_id_by_cell.erase(arrow.cell)
 	_left_count += leaving.size()
+	_moves += 1
+	for cut: Vector2i in cuts:
+		if remove_dependency(cut.x, cut.y):
+			_last_cuts.append(cut)
+	for pulled: Arrow in pulls:
+		if not _arrow_id_by_cell.has(pulls[pulled]):
+			_last_pulls.append(Vector3i(pulled.id, pulled.cell.x, pulled.cell.y))
+			_move(pulled, pulls[pulled])
 	_last_stones.clear()
 	for stone: Vector2i in stones:
 		if add_wall(stone):
 			_last_stones.append(stone)
-	for spinner_id: int in _spinner_ids:
-		var spinner := get_arrow(spinner_id)
-		if spinner != null:
-			_rotate(spinner, leaving.size())
+	for arrow: Arrow in _arrows_by_id.values():
+		if arrow.thaw > 0:
+			arrow.thaw -= 1
+	for wind_id: int in _wind_ids:
+		var wind := get_arrow(wind_id)
+		if wind != null:
+			_face(wind, mover.direction)
 	return true
 
 
@@ -585,24 +802,34 @@ func duplicate_state() -> BoardState:
 	copy._block_cache = _block_cache.duplicate()
 	copy._master_id = _master_id
 	copy._left_count = _left_count
+	copy._moves = _moves
 	copy._last_stones = _last_stones.duplicate()
 	copy.chains_block = chains_block
+	copy.fire_rules = fire_rules.duplicate_rules() if fire_rules != null else null
 	for arrow: Arrow in _arrows_by_id.values():
 		var twin := Arrow.new(arrow.id, arrow.cell, arrow.direction)
 		twin.requires = arrow.requires.duplicate()
-		twin.spinner = arrow.spinner
+		twin.wind = arrow.wind
+		twin.ghost = arrow.ghost
+		twin.magnet = arrow.magnet
+		twin.electric = arrow.electric
 		twin.thaw = arrow.thaw
 		twin.twin = arrow.twin
 		twin.rock = arrow.rock
+		twin.fuse = arrow.fuse
+		twin.supports = arrow.supports.duplicate()
+		twin.burning = arrow.burning
+		twin.fire_links = arrow.fire_links.duplicate()
 		copy._arrows_by_id[arrow.id] = twin
 		copy._arrow_id_by_cell[arrow.cell] = arrow.id
-	for spinner_id: int in _spinner_ids:
-		if copy._arrows_by_id.has(spinner_id):
-			copy._spinner_ids.append(spinner_id)
+	for wind_id: int in _wind_ids:
+		if copy._arrows_by_id.has(wind_id):
+			copy._wind_ids.append(wind_id)
 	return copy
 
 
-## True if [param from_id] requires [param to_id], directly or transitively.
+## True if [param from_id] must wait for [param to_id] (as a key or a
+## support), directly or transitively.
 func _depends_on(from_id: int, to_id: int) -> bool:
 	var stack: Array[int] = [from_id]
 	var visited: Dictionary[int, bool] = {}
@@ -616,4 +843,5 @@ func _depends_on(from_id: int, to_id: int) -> bool:
 		var arrow := get_arrow(current)
 		if arrow != null:
 			stack.append_array(arrow.requires)
+			stack.append_array(arrow.supports)
 	return false

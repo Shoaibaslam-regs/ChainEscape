@@ -18,9 +18,13 @@ static func texture_of(id: String) -> Texture2D:
 	return load("res://assets/medals/%s.svg" % id) as Texture2D
 
 
-static func create(id: String, earned: bool, side: float) -> MedalView:
+## [param soon]: the picture loads in the background (a list of medals).
+static func create(id: String, earned: bool, side: float, soon: bool = false) -> MedalView:
 	var medal := MedalView.new()
-	medal.texture = texture_of(id)
+	if soon:
+		SoftLoader.fetch("res://assets/medals/%s.svg" % id, medal, func(picture: Texture2D) -> void: medal.texture = picture)
+	else:
+		medal.texture = texture_of(id)
 	medal.custom_minimum_size = Vector2(side, side)
 	if not earned:
 		medal.material = locked_material()

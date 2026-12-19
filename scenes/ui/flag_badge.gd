@@ -6,11 +6,22 @@ extends Control
 
 const CIRCLE := preload("res://assets/shaders/avatar_circle.gdshader")
 
+## True loads the flag in the background (a long list); set it before
+## [member country].
+var load_in_background := false
 var country: String = CountryCatalog.NONE:
 	set(value):
 		country = value
-		_flag.texture = CountryCatalog.flag(value)
-		visible = _flag.texture != null
+		var path := CountryCatalog.flag_path(value)
+		if load_in_background and not path.is_empty():
+			_flag.texture = null
+			visible = true
+			SoftLoader.fetch(path, self, func(picture: Texture2D) -> void:
+				if country == value:
+					_flag.texture = picture)
+		else:
+			_flag.texture = load(path) if not path.is_empty() else null
+			visible = _flag.texture != null
 		queue_redraw()
 
 var _flag := TextureRect.new()

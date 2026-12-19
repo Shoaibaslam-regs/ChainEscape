@@ -23,6 +23,12 @@ static var DEFAULT_CHAIN := PackedColorArray([Palette.CHAIN, Palette.STEEL_LIGHT
 static var DEFAULT_PADLOCK := PackedColorArray([Palette.GOLD, Palette.GOLD_LIGHT, Palette.GOLD_DARK, Palette.GOLD_INK])
 
 static var _cache: Dictionary[String, ImageTexture] = {}
+## Vault chain skins drawn from their prize-icon art: style -> skin id.
+const SKIN_ART: Dictionary[String, String] = {
+	ChainSkin.ROPE: "rope",
+	ChainSkin.CRYSTAL: "crystal",
+	ChainSkin.ROYAL: "royal_gold",
+}
 
 
 ## Paints every stamp now (call while a screen is still loading).
@@ -31,6 +37,7 @@ static func warm_up() -> void:
 	for side_on: bool in [false, true]:
 		link(side_on)
 		link_shadow(side_on)
+	link_sheet()
 	key_badge()
 	padlock_badge()
 
@@ -65,10 +72,53 @@ static func link(side_on: bool, metal: PackedColorArray = PackedColorArray()) ->
 		var shape := _link_shape(side_on)
 		var canvas := _link_canvas(shape)
 		var middle := canvas.middle()
-		canvas.ring(middle, shape.x, shape.w + shape.rim, Color(Palette.OBSIDIAN, 0.85), 0.0, TAU, shape.squash)
-		canvas.ring(middle, shape.x, shape.w, metal[0], 0.0, TAU, shape.squash)
-		canvas.ring(middle, shape.x, shape.w * 0.45, Color(metal[1], 0.85), PI * 1.1, PI * 1.9, shape.squash)
-		canvas.ring(middle, shape.x, shape.w * 0.4, Color(metal[2], 0.6), PI * 0.15, PI * 0.85, shape.squash)
+		var style := ChainSkin.style_of(metal)
+		if SKIN_ART.has(style):
+			# A Vault skin: the link from its prize icon.
+			_cache[key] = _skin_stamp(SKIN_ART[style] + ("_link_side" if side_on else "_link"), canvas.size)
+			return _cache[key]
+		var x: float = shape.x
+		var w: float = shape.w
+		var squash: float = shape.squash
+		match style:
+			ChainSkin.ROPE:
+				# Twisted rope: a thick cord with a dark brown edge, dark
+				# grooves across it every few degrees (the twist) and a lit
+				# fibre line along its top.
+				var cord := w * 1.6
+				canvas.ring(middle, x, cord + shape.rim, Color("2A1606", 0.95), 0.0, TAU, squash)
+				canvas.ring(middle, x, cord, metal[0], 0.0, TAU, squash)
+				var twists := 10
+				for index: int in twists:
+					var angle := TAU * index / twists
+					# Each twist: a dark groove, then a lit strand beside it.
+					canvas.ring(middle, x, cord * 0.95, Color(metal[2], 0.95), angle, angle + TAU / twists * 0.28, squash)
+					canvas.ring(middle, x + cord * 0.12, cord * 0.35, Color(metal[1], 0.8), angle + TAU / twists * 0.4, angle + TAU / twists * 0.75, squash)
+			ChainSkin.CRYSTAL:
+				# Ice glass: a fine blue edge, a see-through body, a broad
+				# bright highlight and a sparkle.
+				canvas.ring(middle, x, w + shape.rim * 2.2, Color(metal[0], 0.22), 0.0, TAU, squash)
+				canvas.ring(middle, x, w + shape.rim * 0.8, Color(metal[2], 0.9), 0.0, TAU, squash)
+				canvas.ring(middle, x, w, Color(metal[0], 0.45), 0.0, TAU, squash)
+				canvas.ring(middle, x + w * 0.22, w * 0.28, Color(1, 1, 1, 0.95), 0.0, TAU, squash)
+				canvas.ring(middle, x, w * 0.6, Color(metal[1], 0.95), PI * 1.1, PI * 1.7, squash)
+				canvas.disc(middle + Vector2(-x * 0.5, -x * squash * 0.85), w * 0.4, Color.WHITE)
+			_:
+				if style == ChainSkin.ROYAL:
+					canvas.ring(middle, x, w + shape.rim * 2.4, Color(metal[0], 0.25), 0.0, TAU, squash)
+				canvas.ring(middle, x, w + shape.rim, Color(Palette.OBSIDIAN, 0.85), 0.0, TAU, squash)
+				canvas.ring(middle, x, w, metal[0], 0.0, TAU, squash)
+				canvas.ring(middle, x, w * 0.45, Color(metal[1], 0.85), PI * 1.1, PI * 1.9, squash)
+				canvas.ring(middle, x, w * 0.4, Color(metal[2], 0.6), PI * 0.15, PI * 0.85, squash)
+				if style == ChainSkin.ROYAL:
+					# Royal Gold: a big ruby set on each link (a smaller one
+					# on the side-on links), gold-rimmed.
+					var top := middle + Vector2(0, -x * squash)
+					var gem := w * (0.95 if not side_on else 0.7)
+					canvas.disc(top, gem * 1.15, metal[2])
+					canvas.disc(top, gem * 0.95, Color("6A0A18"))
+					canvas.disc(top, gem * 0.75, Color("E8203E"))
+					canvas.disc(top + Vector2(-gem * 0.25, -gem * 0.25), gem * 0.26, Color(1, 1, 1, 0.9))
 		_cache[key] = canvas.texture()
 	return _cache[key]
 
@@ -82,6 +132,44 @@ static func link_shadow(side_on: bool) -> ImageTexture:
 		canvas.ring(canvas.middle(), shape.x, shape.w + shape.rim, Color.WHITE, 0.0, TAU, shape.squash)
 		_cache[key] = canvas.texture()
 	return _cache[key]
+
+
+## Clear space between the sheet's pictures, so small copies don't mix.
+const SHEET_GAP := 16
+static var _regions: Array[Rect2] = []
+
+
+## A metal's two links and their two shadows in one picture, so the phone
+## draws a whole chain at once (switching pictures for every link made 600
+## separate draws on a big board). Where each is: [method link_region].
+static func link_sheet(metal: PackedColorArray = PackedColorArray()) -> ImageTexture:
+	if metal.size() < 3:
+		metal = DEFAULT_CHAIN
+	var key := "link_sheet" + _metal_key(metal)
+	if not _cache.has(key):
+		var sheet := Image.create_empty(int(link_region(false, false).end.x) + SHEET_GAP, int(link_region(true, true).end.y) + SHEET_GAP, false, Image.FORMAT_RGBA8)
+		for side_on: bool in [false, true]:
+			for shadow: bool in [false, true]:
+				# (A copy: the headless renderer hands out the texture's own.)
+				var part := (link_shadow(side_on) if shadow else link(side_on, metal)).get_image().duplicate() as Image
+				part.clear_mipmaps()
+				sheet.blit_rect(part, Rect2i(Vector2i.ZERO, part.get_size()), Vector2i(link_region(side_on, shadow).position))
+		sheet.fix_alpha_edges()
+		sheet.generate_mipmaps()
+		_cache[key] = ImageTexture.create_from_image(sheet)
+	return _cache[key]
+
+
+## Where a link (or its shadow) is on every [method link_sheet].
+static func link_region(side_on: bool, shadow: bool) -> Rect2:
+	if _regions.is_empty():
+		var y := SHEET_GAP
+		for side: bool in [false, true]:
+			for copy: int in 2:
+				var size := link_shadow(side).get_size()
+				_regions.append(Rect2(Vector2(SHEET_GAP, y), size))
+				y += int(size.y) + SHEET_GAP
+	return _regions[(2 if side_on else 0) + (1 if shadow else 0)]
 
 
 ## The key badge: a teal metal ring on a dark disc with a soft shadow.
@@ -112,6 +200,15 @@ static func padlock_badge(body_metal: PackedColorArray = PackedColorArray(), sha
 	if not _cache.has(key):
 		var unit := BADGE_UNIT
 		var canvas := _Canvas.new(Vector2i.ONE * int(unit * 17.0 * 2.0 + unit * 2.0 * 2.0 + 6.0))
+		var style := ChainSkin.style_of(shackle_metal)
+		if PremiumChain.has(style):
+			# A premium skin: its own tiny lock, no disc behind it.
+			_cache[key] = _premium_lock(style, canvas.size, PremiumChain.LOCK * 100.0 * BADGE_UNIT)
+			return _cache[key]
+		if SKIN_ART.has(style):
+			# A Vault skin: the padlock from its prize icon, on the dark disc.
+			_cache[key] = _skin_stamp(SKIN_ART[style] + "_lock", canvas.size)
+			return _cache[key]
 		var center := canvas.middle()
 		canvas.disc(center + Vector2(0, unit * 2.0), unit * 17.0, Color(0, 0, 0, 0.3))
 		canvas.disc(center, unit * 17.0, Palette.OBSIDIAN)
@@ -119,15 +216,65 @@ static func padlock_badge(body_metal: PackedColorArray = PackedColorArray(), sha
 		var shackle := center + Vector2(0, -unit * 2.5)
 		canvas.ring(shackle, unit * 5.0, unit * 3.4, shackle_metal[2], PI, TAU)
 		canvas.ring(shackle, unit * 5.0, unit * 2.2, shackle_metal[1], PI, TAU)
+		if style == ChainSkin.ROPE:
+			# A rope shackle: twisted strands over it.
+			for index: int in 7:
+				var angle := PI + PI * (index + 0.5) / 7.0
+				canvas.disc(shackle + Vector2(cos(angle), sin(angle)) * unit * 5.0, unit * 1.1, shackle_metal[0] if index % 2 == 0 else shackle_metal[2])
 		var body := Rect2(center + Vector2(-unit * 7.5, -unit * 2.0), Vector2(unit * 15.0, unit * 11.0))
 		canvas.rect(body.grow(unit * 1.0), body_metal[3])
-		canvas.rect(body, body_metal[0])
+		canvas.rect(body, Color(body_metal[0], 0.78) if style == ChainSkin.CRYSTAL else body_metal[0])
 		canvas.rect(Rect2(body.position, Vector2(body.size.x, unit * 3.5)), Color(body_metal[1], 0.85))
 		canvas.rect(Rect2(body.position + Vector2(0, body.size.y - unit * 2.5), Vector2(body.size.x, unit * 2.5)), Color(body_metal[2], 0.8))
+		match style:
+			ChainSkin.ROPE:
+				# Wood grain and two dark iron bands.
+				for row: float in [0.42, 0.62]:
+					canvas.rect(Rect2(body.position + Vector2(unit * 1.0, body.size.y * row), Vector2(body.size.x - unit * 2.0, unit * 0.5)), Color(body_metal[2], 0.6))
+				for column: float in [0.12, 0.82]:
+					canvas.rect(Rect2(body.position + Vector2(body.size.x * column, 0), Vector2(unit * 1.4, body.size.y)), Color(body_metal[3], 0.75))
+			ChainSkin.CRYSTAL:
+				# A bright glint across the frosted body.
+				canvas.rect(Rect2(body.position + Vector2(unit * 2.0, unit * 4.5), Vector2(unit * 2.0, unit * 4.5)), Color(1, 1, 1, 0.75))
+			ChainSkin.ROYAL:
+				# A gold-ringed ruby for the keyhole.
+				canvas.disc(center + Vector2(0, unit * 3.4), unit * 3.0, body_metal[2])
 		canvas.disc(center + Vector2(0, unit * 3.0), unit * 1.8, body_metal[3])
 		canvas.rect(Rect2(center + Vector2(-unit * 0.8, unit * 3.5), Vector2(unit * 1.6, unit * 3.5)), body_metal[3])
+		if style == ChainSkin.ROYAL:
+			canvas.disc(center + Vector2(-unit * 0.5, unit * 2.5), unit * 0.6, Color(1, 1, 1, 0.8))
 		_cache[key] = canvas.texture()
 	return _cache[key]
+
+
+## The padlock for a counter or a card: the badge, or a premium skin's lock
+## filling the same square.
+static func padlock_icon(body_metal: PackedColorArray, shackle_metal: PackedColorArray) -> ImageTexture:
+	var style := ChainSkin.style_of(shackle_metal)
+	if not PremiumChain.has(style):
+		return padlock_badge(body_metal, shackle_metal)
+	var key := "lock_icon:" + style
+	if not _cache.has(key):
+		_cache[key] = _premium_lock(style, Vector2i(128, 128), 46.0)
+	return _cache[key]
+
+
+static func _premium_lock(style: String, size: Vector2i, unit: float) -> ImageTexture:
+	var image := PremiumChain.lock_image(style, size, unit)
+	image.fix_alpha_edges()
+	image.generate_mipmaps()
+	return ImageTexture.create_from_image(image)
+
+
+## A skin's picture (assets/chain_skins, drawn like its Vault prize icon)
+## made into a stamp [param size] pixels big.
+static func _skin_stamp(name: String, size: Vector2i) -> ImageTexture:
+	var image := (load("res://assets/chain_skins/%s.svg" % name) as Texture2D).get_image()
+	image.convert(Image.FORMAT_RGBA8)
+	image.resize(size.x, size.y, Image.INTERPOLATE_LANCZOS)
+	image.fix_alpha_edges()
+	image.generate_mipmaps()
+	return ImageTexture.create_from_image(image)
 
 
 static func _metal_key(metal: PackedColorArray) -> String:
@@ -161,7 +308,8 @@ static func _link_shape(side_on: bool) -> Dictionary:
 
 
 static func _link_canvas(shape: Dictionary) -> _Canvas:
-	var reach: float = shape.x + (shape.w + shape.rim) * 0.5 + 3.0
+	# Room for the widest skin (thick rope, a glow halo, a ruby on top).
+	var reach: float = shape.x + shape.w * 1.6 + shape.rim * 1.5 + 3.0
 	return _Canvas.new(Vector2i(int(reach * 2.0), int(reach * 2.0 * shape.squash + 6.0)))
 
 

@@ -1,6 +1,6 @@
 class_name ChallengeMode
 extends RefCounted
-## A special puzzle played outside the numbered levels (Daily, Weekly): its
+## A special puzzle played outside the numbered levels (the Daily): its
 ## texts on the game screen and Level complete, and where its result is
 ## saved. The game screen plays it the same way whatever the kind.
 
@@ -39,6 +39,11 @@ func result_caption(_wrong_taps: int) -> String:
 
 func seal_text() -> String:
 	return ""
+
+
+## The bar on its result: (done, goal), or (0, 0) for none.
+func treasure_progress() -> Vector2i:
+	return Vector2i.ZERO
 
 
 ## The button that leaves the result, e.g. "BACK TO DAILY".

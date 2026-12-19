@@ -1,0 +1,24 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Icon/Streak Freeze">
+<path id="Ice Aura" d="M18 36C27.9411 36 36 27.9411 36 18C36 8.05888 27.9411 0 18 0C8.05888 0 0 8.05888 0 18C0 27.9411 8.05888 36 18 36Z" fill="url(#paint0_radial_0_42)"/>
+<path id="Crystal" d="M18 3L30.3 10.2V25.8L18 33L5.7 25.8V10.2L18 3Z" fill="url(#paint1_linear_0_42)" stroke-width="0.9" stroke-linejoin="round" stroke="#F2C766"/>
+<path id="Facets" d="M18 3V12M18 12L23.4 14.4M18 12L12.6 14.4M30.3 10.2L23.4 14.4M23.4 14.4V21.6M30.3 25.8L23.4 21.6M23.4 21.6L18 24.6M18 33V24.6M18 24.6L12.6 21.6M5.7 25.8L12.6 21.6M12.6 21.6V14.4M5.7 10.2L12.6 14.4" stroke-width="0.6" stroke-linejoin="round" stroke="white" stroke-opacity="0.7"/>
+<path id="Gold Flame" d="M18 13.2C19.5 15.6 21.6 16.8 21.6 19.8C21.6 22.2 20.1 23.7 18 23.7C15.9 23.7 14.4 22.2 14.4 19.8C14.4 18.3 15.3 17.1 16.2 16.2C16.5 17.4 17.1 18 17.4 18.3C17.1 16.2 17.4 14.7 18 13.2Z" fill="url(#paint2_linear_0_42)"/>
+<path id="Sparkle" d="M28.8 3.6L29.55 5.55L31.5 6.3L29.55 7.05L28.8 9L28.05 7.05L26.1 6.3L28.05 5.55L28.8 3.6Z" fill="white"/>
+</g>
+<defs>
+<radialGradient id="paint0_radial_0_42" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(18 18) scale(18)">
+<stop stop-color="#8FD3FF" stop-opacity="0.5"/>
+<stop offset="1" stop-color="#8FD3FF" stop-opacity="0"/>
+</radialGradient>
+<linearGradient id="paint1_linear_0_42" x1="10.62" y1="3" x2="30.0636" y2="29.573" gradientUnits="userSpaceOnUse">
+<stop stop-color="#F2FBFF"/>
+<stop offset="0.5" stop-color="#9FDBFF"/>
+<stop offset="1" stop-color="#3B8FD9"/>
+</linearGradient>
+<linearGradient id="paint2_linear_0_42" x1="14.4" y1="13.2" x2="14.4" y2="23.7" gradientUnits="userSpaceOnUse">
+<stop stop-color="#FFD15C"/>
+<stop offset="1" stop-color="#FF8A1F"/>
+</linearGradient>
+</defs>
+</svg>

@@ -1,7 +1,8 @@
 class_name ShineSweep
 extends Control
 ## A soft diagonal band of light that sweeps across its parent now and
-## then (the Play button). The parent should clip its contents.
+## then (the Play button). The band is cut to the parent's round corners, so
+## it never shows past them.
 
 const BAND_WIDTH := 90.0
 const SLANT := 60.0
@@ -47,11 +48,43 @@ func is_running() -> bool:
 	return _tween != null and _tween.is_valid()
 
 
+## The parent's corner radius.
+func _corner() -> float:
+	var card := get_parent() as GradientCard
+	if card != null:
+		return card.radius
+	var button := get_parent() as Button
+	var box := button.get_theme_stylebox("normal") as StyleBoxFlat if button != null else null
+	return float(box.corner_radius_top_left) if box != null else 0.0
+
+
+## This control's box with round corners.
+func _shape() -> PackedVector2Array:
+	var radius := minf(_corner(), minf(size.x, size.y) * 0.5)
+	if radius < 1.0:
+		return PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0), size, Vector2(0, size.y)])
+	var points := PackedVector2Array()
+	var centers: Array[Vector2] = [Vector2(radius, radius), Vector2(size.x - radius, radius), size - Vector2(radius, radius), Vector2(radius, size.y - radius)]
+	for corner: int in 4:
+		for step: int in 9:
+			points.append(centers[corner] + Vector2.from_angle(PI + (corner + step / 8.0) * PI * 0.5) * radius)
+	return points
+
+
 func _draw() -> void:
-	if _x < -BAND_WIDTH * 4.0:
+	if _x < -BAND_WIDTH * 4.0 or size.x < 1.0 or size.y < 1.0:
 		return
 	var h := size.y
-	var mid := PackedVector2Array([Vector2(_x + SLANT, 0), Vector2(_x + SLANT + BAND_WIDTH * 0.5, 0), Vector2(_x + BAND_WIDTH * 0.5, h), Vector2(_x, h)])
-	var clear := Color(COLOR, 0.0)
-	draw_polygon(PackedVector2Array([Vector2(_x + SLANT - BAND_WIDTH * 0.5, 0), mid[0], mid[3], Vector2(_x - BAND_WIDTH * 0.5, h)]), PackedColorArray([clear, COLOR, COLOR, clear]))
-	draw_polygon(PackedVector2Array([mid[0], Vector2(_x + SLANT + BAND_WIDTH, 0), Vector2(_x + BAND_WIDTH, h), mid[3]]), PackedColorArray([COLOR, clear, clear, COLOR]))
+	var half := BAND_WIDTH * 0.5
+	var shape := _shape()
+	# Three strips: rising, full, fading. Each corner point left after the cut
+	# takes the band's strength where it is.
+	for from: float in [-half, 0.0, half]:
+		var strip := PackedVector2Array([Vector2(_x + SLANT + from, 0), Vector2(_x + SLANT + from + half, 0), Vector2(_x + from + half, h), Vector2(_x + from, h)])
+		for piece: PackedVector2Array in Geometry2D.intersect_polygons(strip, shape):
+			var colors := PackedColorArray()
+			for point: Vector2 in piece:
+				var across := point.x - _x - SLANT * (1.0 - point.y / h)
+				var past := maxf(-across, across - half)
+				colors.append(Color(COLOR, COLOR.a * clampf(1.0 - past / half, 0.0, 1.0)))
+			draw_polygon(piece, colors)

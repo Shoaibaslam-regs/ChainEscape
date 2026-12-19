@@ -150,6 +150,26 @@ func test_exit_of_requirement_unlocks_dependent_view() -> void:
 	await _teardown()
 
 
+func test_vault_lock_break_plays_over_the_padlock() -> void:
+	await _setup(_locked_board())
+	var lock_breaks := func() -> Array: return _view.get_children().filter(func(n: Node) -> bool: return n is LockBreak)
+	_view.arrow_lock_break = "coin_burst"
+	check_eq(_view.get_arrow_view(0).lock_break, "coin_burst", "the arrows know the worn effect")
+	_view.tap_at(_view.cell_to_local(Vector2i(2, 2)))
+	check_eq(lock_breaks.call().size(), 1, "the padlock breaks with the effect")
+	await wait_seconds(LockBreak.duration_of("coin_burst") + 0.5)
+	check_eq(lock_breaks.call().size(), 0, "the effect frees itself")
+	check(not _view.get_arrow_view(0).is_locked, "the arrow is free")
+	await _teardown()
+
+
+func test_without_lock_break_padlock_opens_as_usual() -> void:
+	await _setup(_locked_board())
+	_view.tap_at(_view.cell_to_local(Vector2i(2, 2)))
+	check_eq(_view.get_children().filter(func(n: Node) -> bool: return n is LockBreak).size(), 0, "no effect by default")
+	await _teardown()
+
+
 func test_dependent_can_exit_while_unlock_animates() -> void:
 	await _setup(_locked_board())
 	_view.tap_at(_view.cell_to_local(Vector2i(2, 2)))
@@ -314,39 +334,75 @@ func test_tap_blocked_by_chain_flashes_its_key() -> void:
 
 func test_special_arrows_signal_for_sounds() -> void:
 	var board := BoardState.new(Vector2i(5, 3))
-	var spinner := board.add_arrow(Vector2i(4, 1), Arrow.Direction.UP)
+	var wind := board.add_arrow(Vector2i(4, 1), Arrow.Direction.UP)
 	var cold := board.add_arrow(Vector2i(1, 0), Arrow.Direction.UP)
-	board.add_arrow(Vector2i(0, 1), Arrow.Direction.UP)
+	board.add_arrow(Vector2i(0, 1), Arrow.Direction.LEFT)
 	var twin_a := board.add_arrow(Vector2i(2, 2), Arrow.Direction.DOWN)
 	var twin_b := board.add_arrow(Vector2i(3, 2), Arrow.Direction.DOWN)
-	board.set_spinner(spinner)
+	board.set_wind(wind)
 	board.set_frozen(cold, 1)
 	board.set_twins(twin_a, twin_b)
 	await _setup(board)
 	var turns := [0]
 	var thawed: Array[Arrow] = []
 	var pairs := [0]
-	_view.spinners_turned.connect(func() -> void: turns[0] += 1)
+	_view.winds_turned.connect(func() -> void: turns[0] += 1)
 	_view.ice_thawed.connect(func(arrow: Arrow) -> void: thawed.append(arrow))
 	_view.twins_released.connect(func(_a: Arrow, _b: Arrow) -> void: pairs[0] += 1)
 	_view.tap_at(_view.cell_to_local(Vector2i(0, 1)))
-	check_eq(turns[0], 1, "a release turns the spinner (one sound)")
-	check_eq(thawed.size(), 1, "and flying right past the ice breaks it")
+	check_eq(turns[0], 1, "an arrow flies left: the wind turns (one sound)")
+	check_eq(_view.get_arrow_view(wind).direction, Arrow.Direction.LEFT, "the wind arrow faces left")
+	check_eq(thawed.size(), 1, "and the move ticks the clock to 0: the ice cracks")
 	_view.tap_at(_view.cell_to_local(Vector2i(2, 2)))
 	check_eq(pairs[0], 1, "twins leave together (one sound)")
-	check_eq(turns[0], 2, "and the spinner turns again")
+	check_eq(turns[0], 2, "and the wind turns again (down)")
+	await _teardown()
+
+
+func test_ghost_magnet_and_electric_arrows_animate() -> void:
+	var board := BoardState.new(Vector2i(5, 4))
+	var ghost := board.add_arrow(Vector2i(4, 3), Arrow.Direction.UP)
+	var magnet := board.add_arrow(Vector2i(2, 3), Arrow.Direction.RIGHT)
+	var pulled := board.add_arrow(Vector2i(0, 3), Arrow.Direction.UP)
+	board.add_wall(Vector2i(0, 2))
+	var bolt := board.add_arrow(Vector2i(0, 1), Arrow.Direction.RIGHT)
+	var lock := board.add_arrow(Vector2i(2, 0), Arrow.Direction.UP)
+	var key := board.add_arrow(Vector2i(2, 2), Arrow.Direction.DOWN)
+	board.add_dependency(lock, key)
+	board.set_ghost(ghost)
+	board.set_magnet(magnet)
+	board.set_electric(bolt)
+	await _setup(board)
+	var zaps := [0]
+	var pulls: Array[Arrow] = []
+	var flips: Array[bool] = []
+	_view.chains_zapped.connect(func(count: int) -> void: zaps[0] += count)
+	_view.magnet_pulled.connect(func(arrow: Arrow) -> void: pulls.append(arrow))
+	_view.ghosts_flipped.connect(func(faded: bool) -> void: flips.append(faded))
+	_view.tap_at(_view.cell_to_local(Vector2i(0, 1)))
+	check_eq(zaps[0], 1, "the electric arrow broke the chain it crossed")
+	check(not board.is_locked(lock), "the lock is free")
+	check_eq(flips, [true] as Array[bool], "the move faded the ghost")
+	await wait_seconds(0.4)
+	check(_view.get_arrow_view(ghost).self_modulate.a < 0.5, "a faded ghost is see-through")
+	_view.tap_at(_view.cell_to_local(Vector2i(2, 3)))
+	check_eq(pulls.size(), 1, "the magnet pulled an arrow")
+	check_eq(pulls[0].id, pulled, "the one behind it")
+	await wait_seconds(0.5)
+	check(_view.get_arrow_view(pulled).position.distance_to(_view.cell_to_local(Vector2i(2, 3))) < 0.5, "it slid into the magnet's square")
+	check_eq(_view.get_arrow_view(ghost).self_modulate.a, 1.0, "the ghost is solid again")
 	await _teardown()
 
 
 func test_board_changes_animate_into_their_final_state() -> void:
-	# Twins that both fly right past a frozen arrow (3 layers of ice).
+	# Twins leaving together are one move: a 2-move clock ticks to 1.
 	var board := BoardState.new(Vector2i(4, 3))
 	var twin_a := board.add_arrow(Vector2i(0, 0), Arrow.Direction.DOWN)
 	var twin_b := board.add_arrow(Vector2i(2, 2), Arrow.Direction.UP)
 	var cold := board.add_arrow(Vector2i(1, 1), Arrow.Direction.UP)
 	board.add_arrow(Vector2i(3, 0), Arrow.Direction.UP)
 	board.set_twins(twin_a, twin_b)
-	board.set_frozen(cold, 3)
+	board.set_frozen(cold, 2)
 	await _setup(board)
 	var view_a := _view.get_arrow_view(twin_a)
 	var view_b := _view.get_arrow_view(twin_b)
@@ -358,7 +414,7 @@ func test_board_changes_animate_into_their_final_state() -> void:
 	_view.cancel_press()
 	var ice := _view.get_arrow_view(cold)
 	_view.tap_at(_view.cell_to_local(Vector2i(0, 0)))
-	check_eq(ice.thaw_left, 1, "both twins flew past: the ice counts down to 1")
+	check_eq(ice.thaw_left, 1, "the twins' move ticks the clock down to 1")
 	check(ice.get("_ice_tick") > 0.5, "and its counter ticks with a pop")
 	await wait_seconds(0.5)
 	check(is_zero_approx(ice.get("_ice_tick")), "the tick settles")
@@ -385,20 +441,20 @@ func test_blocking_chain_flashes() -> void:
 
 func test_twist_arrow_travels_in_and_ends_in_its_real_state() -> void:
 	var board := BoardState.new(Vector2i(4, 4))
-	var spinner := board.add_arrow(Vector2i(1, 1), Arrow.Direction.RIGHT)
+	var wind := board.add_arrow(Vector2i(1, 1), Arrow.Direction.RIGHT)
 	board.add_arrow(Vector2i(3, 3), Arrow.Direction.DOWN)
-	board.set_spinner(spinner)
+	board.set_wind(wind)
 	await _setup(board)
-	var view := _view.get_arrow_view(spinner)
+	var view := _view.get_arrow_view(wind)
 	var home := _view.cell_to_local(Vector2i(1, 1))
 	_view.play_intro()
 	await wait_seconds(BoardView.INTRO_STAGGER_SECONDS + 0.5)
-	check(view.position.distance_to(home) > 1.0, "mid-intro the spinner is still travelling in")
+	check(view.position.distance_to(home) > 1.0, "mid-intro the wind arrow is still travelling in")
 	await wait_seconds(_view.get_intro_seconds())
 	check(view.position.distance_to(home) < 0.5, "it lands exactly in its cell")
 	check(view.modulate.is_equal_approx(Color.WHITE) and view.scale.is_equal_approx(Vector2.ONE), "in its real colours, settled")
-	check(is_equal_approx(view.special_reveal, 1.0), "with its spinner ring active")
-	check(board.can_exit(spinner) == board.can_exit(spinner), "the rules never changed")
+	check(is_equal_approx(view.special_reveal, 1.0), "with its wind gusts showing")
+	check(board.can_exit(wind) == board.can_exit(wind), "the rules never changed")
 	# Skipping mid-flight snaps it home in the same state.
 	_view.play_intro()
 	await wait_seconds(BoardView.INTRO_STAGGER_SECONDS + 0.5)
@@ -488,7 +544,7 @@ func test_rock_arrows_are_carved_stone_and_locks_wear_the_theme() -> void:
 
 
 func test_every_theme_entrance_ends_exactly_in_place() -> void:
-	for entrance: String in ["fly", "sprout", "drop", "crystallize", "slide", "snowfall"]:
+	for entrance: String in ["fly", "sprout", "drop", "crystallize", "slide", "snowfall", "launch"]:
 		await _setup()
 		_view.arrow_entrance = entrance
 		var view := _view.get_arrow_view(_free_id)
@@ -503,12 +559,12 @@ func test_every_theme_entrance_ends_exactly_in_place() -> void:
 
 func test_lightning_strikes_twist_arrows_on_snowflake_levels() -> void:
 	var board := BoardState.new(Vector2i(3, 3))
-	var spinner := board.add_arrow(Vector2i(1, 1), Arrow.Direction.UP)
-	board.set_spinner(spinner)
+	var wind := board.add_arrow(Vector2i(1, 1), Arrow.Direction.UP)
+	board.set_wind(wind)
 	board.add_arrow(Vector2i(0, 0), Arrow.Direction.UP)
 	await _setup(board)
 	_view.arrow_entrance = "snowfall"
-	var view := _view.get_arrow_view(spinner)
+	var view := _view.get_arrow_view(wind)
 	var home := view.position
 	_view.play_intro()
 	var struck := false
@@ -542,7 +598,7 @@ func test_every_theme_has_its_own_chain_and_padlock() -> void:
 	for theme: Dictionary in ArrowTheme.THEMES:
 		var chain := ArrowTheme.chain_of(theme)
 		var padlock := ArrowTheme.padlock_of(theme)
-		check(chain.size() == 3 and padlock.size() == 4, "%s has a chain and a padlock metal" % theme["id"])
+		check(chain.size() == (4 if ChainSkin.is_premium(chain) else 3) and padlock.size() == 4, "%s has a chain and a padlock metal" % theme["id"])
 		var key := chain[0].to_html() + padlock[0].to_html()
 		check(not seen.has(key), "%s's set differs from the others" % theme["id"])
 		seen[key] = true
@@ -586,3 +642,202 @@ func test_taps_are_forgiving_but_never_free() -> void:
 	_view.release_at(at + Vector2(cell * 0.7, 0))
 	check(board.get_arrow(free) == null and board.get_arrow(stuck) != null, "a small slip of the finger still releases it")
 	await _teardown()
+
+
+## A board with one bomb arrow (fuse 10 s) blocked by a free arrow.
+func _bomb_board() -> BoardState:
+	var board := BoardState.new(Vector2i(3, 3))
+	_blocked_id = board.add_arrow(Vector2i(0, 1), Arrow.Direction.RIGHT)
+	board.set_bomb(_blocked_id, 10)
+	_free_id = board.add_arrow(Vector2i(2, 1), Arrow.Direction.UP)
+	return board
+
+
+func test_bomb_clock_runs_only_when_allowed() -> void:
+	await _setup(_bomb_board())
+	_view.finish_intro()
+	check(_view.has_bombs(), "the board has a bomb")
+	check_eq(_view.get_bomb_seconds(_blocked_id), 10.0, "it starts on a full fuse")
+	check_eq(_view.get_arrow_view(_blocked_id).bomb_fuse, 10.0, "and its arrow wears it")
+	_view._process(0.2)
+	check_eq(_view.get_bomb_seconds(_blocked_id), 10.0, "no countdown while the clock is stopped (pause, intro, pop-ups)")
+	var ticks: Array[int] = []
+	_view.bomb_ticked.connect(func(_a: Arrow, left: int) -> void: ticks.append(left))
+	_view.bomb_clock_running = true
+	_view._process(0.2)
+	check(is_equal_approx(_view.get_bomb_seconds(_blocked_id), 9.8), "running: it counts down")
+	_view._process(5.0)
+	check(is_equal_approx(_view.get_bomb_seconds(_blocked_id), 9.55), "a long hitch counts at most a quarter second")
+	check(ticks.is_empty(), "no tick while the same second shows")
+	_view._process(0.25)
+	_view._process(0.25)
+	_view._process(0.1)
+	check_eq(ticks, [9], "a tick when the shown second changes")
+	await _teardown()
+
+
+func test_bomb_defused_when_its_arrow_leaves() -> void:
+	await _setup(_bomb_board())
+	_view.finish_intro()
+	var defused: Array[Arrow] = []
+	var exploded: Array[Arrow] = []
+	_view.bomb_defused.connect(func(a: Arrow) -> void: defused.append(a))
+	_view.bomb_exploded.connect(func(a: Arrow) -> void: exploded.append(a))
+	_view.bomb_clock_running = true
+	# The usual rules: the bomb's arrow is blocked until its way is clear.
+	_view.tap_at(_view.cell_to_local(Vector2i(0, 1)))
+	check_eq(_blocked.size(), 1, "tapping the blocked bomb arrow is refused, not a blast")
+	check(exploded.is_empty(), "a tap never sets it off")
+	var bomb_view := _view.get_arrow_view(_view.get_board().get_arrow_at(Vector2i(0, 1)).id)
+	_view.tap_at(_view.cell_to_local(Vector2i(2, 1)))
+	_view.tap_at(_view.cell_to_local(Vector2i(0, 1)))
+	check_eq(defused.size(), 1, "freeing it defuses the bomb")
+	check(not _view.has_bombs(), "no bomb left on the board")
+	check(bomb_view.bomb_safe and bomb_view.is_exiting, "the bomb arrow flies off in its own look, reading OK")
+	for step: int in 60:
+		_view._process(0.25)
+	check(exploded.is_empty(), "a defused bomb never goes off")
+	check_eq(_cleared_count, 1, "the board is cleared")
+	await _teardown()
+
+
+func test_bomb_explodes_at_zero_and_a_new_board_resets_it() -> void:
+	var board := _bomb_board()
+	await _setup(board.duplicate_state())
+	_view.finish_intro()
+	var exploded: Array[Arrow] = []
+	_view.bomb_exploded.connect(func(a: Arrow) -> void: exploded.append(a))
+	_view.bomb_clock_running = true
+	for step: int in 41:
+		_view._process(0.25)
+	check_eq(exploded.size(), 1, "time ran out: it explodes once")
+	check(_view.has_exploded() and _view.input_locked, "the board stops taking taps")
+	check(_view.get_children().any(func(n: Node) -> bool: return n is BombFx), "the explosion plays")
+	_view._process(1.0)
+	check_eq(exploded.size(), 1, "and only once")
+	# Restart: a fresh board starts on a full fuse, not where it stopped.
+	_view.input_locked = false
+	_view.set_board(board.duplicate_state())
+	check(not _view.has_exploded(), "a new attempt starts unexploded")
+	check_eq(_view.get_bomb_seconds(_blocked_id), 10.0, "on a full fuse")
+	await _teardown()
+
+
+## A heavy arrow at (1,1) pointing right, held by (0,0) and (0,2).
+func _heavy_board() -> BoardState:
+	var board := BoardState.new(Vector2i(3, 3))
+	_blocked_id = board.add_arrow(Vector2i(1, 1), Arrow.Direction.RIGHT)
+	_free_id = board.add_arrow(Vector2i(0, 0), Arrow.Direction.UP)
+	board.add_support(_blocked_id, _free_id)
+	board.add_support(_blocked_id, board.add_arrow(Vector2i(0, 2), Arrow.Direction.DOWN))
+	return board
+
+
+func test_heavy_arrow_is_refused_until_its_braces_fall() -> void:
+	await _setup(_heavy_board())
+	_view.finish_intro()
+	var view := _view.get_arrow_view(_blocked_id)
+	check(view.is_heavy() and view.is_braced(), "it wears its braces")
+	check_eq(view.heavy_braces, [true, true], "one brace per support")
+	var weakened: Array[Arrow] = []
+	var released: Array[Arrow] = []
+	var escaped: Array[Arrow] = []
+	_view.heavy_weakened.connect(func(a: Arrow) -> void: weakened.append(a))
+	_view.heavy_released.connect(func(a: Arrow) -> void: released.append(a))
+	_view.heavy_escaped.connect(func(a: Arrow) -> void: escaped.append(a))
+	_view.tap_at(_view.cell_to_local(Vector2i(1, 1)))
+	check_eq(_blocked.size(), 1, "a tap while held is refused")
+	check_eq(_blocked[0][1].id, _free_id, "pointing at a support")
+	check(_view.is_marked_wrong(_blocked_id), "and counts as a wrong move")
+	_view.tap_at(_view.cell_to_local(Vector2i(0, 0)))
+	check_eq(view.heavy_braces, [false, true], "a support gone: its brace falls")
+	check_eq(weakened.size(), 1, "the arrow weakens")
+	_view.tap_at(_view.cell_to_local(Vector2i(0, 2)))
+	check(not view.is_braced(), "all braces fell")
+	check_eq(released.size(), 1, "it is released")
+	check(not _view.is_marked_wrong(_blocked_id), "no longer red once it can move")
+	_view.tap_at(_view.cell_to_local(Vector2i(1, 1)))
+	check_eq(escaped.size(), 1, "it pushes off with its impact")
+	check_eq(_cleared_count, 1, "and the board is clear")
+	await _teardown()
+
+
+func test_heavy_twist_demo_plays_its_rule() -> void:
+	var board := TwistDemo.board_for(LevelData.TWIST_HEAVY)
+	var heavy := board.get_arrow_at(Vector2i(1, 1))
+	check(board.is_braced(heavy.id), "the demo's heavy arrow starts held")
+	for cell: Vector2i in TwistDemo.TAPS[LevelData.TWIST_HEAVY]:
+		var arrow := board.get_arrow_at(cell)
+		if arrow != null and board.can_exit(arrow.id):
+			board.try_exit(arrow.id)
+	check(board.is_cleared(), "its taps clear the board, the heavy arrow last")
+
+
+func _premium_breaks(locks: bool) -> Array:
+	return _view.get_children().filter(func(n: Node) -> bool: return n is PremiumBreak and (n as PremiumBreak).is_lock() == locks)
+
+
+func test_premium_chain_and_lock_break_their_own_way() -> void:
+	await _setup(_locked_board())
+	_view.apply_theme(ChainSkin.dress(ArrowTheme.THEMES[0], "phoenix_flight"))
+	_view.tap_at(_view.cell_to_local(Vector2i(2, 2)))
+	check_eq(_premium_breaks(false).size(), 1, "the chain burns")
+	check_eq(_premium_breaks(true).size(), 1, "the bird leaves the lock")
+	await wait_seconds(1.9)
+	check_eq(_premium_breaks(false).size() + _premium_breaks(true).size(), 0, "both free themselves")
+	check(not _view.get_arrow_view(0).is_locked, "the arrow is free")
+	await _teardown()
+
+
+func test_black_hole_takes_the_chain_unless_a_vault_effect_is_worn() -> void:
+	await _setup(_locked_board())
+	_view.apply_theme(ArrowTheme.find("onyx"))
+	_view.tap_at(_view.cell_to_local(Vector2i(2, 2)))
+	check_eq(_premium_breaks(false).size(), 0, "the chain does not break by itself")
+	check_eq(_premium_breaks(true).size(), 1, "the lock's black hole opens")
+	if _premium_breaks(true).size() == 1:
+		check_eq((_premium_breaks(true)[0] as PremiumBreak).get_chain_count(), 1, "and takes the chain in")
+	await _teardown()
+	await _setup(_locked_board())
+	_view.apply_theme(ArrowTheme.find("onyx"))
+	_view.arrow_lock_break = "firework"
+	_view.tap_at(_view.cell_to_local(Vector2i(2, 2)))
+	check_eq(_premium_breaks(true).size(), 0, "Firework: no black hole")
+	check_eq(_premium_breaks(false).size(), 1, "the chain still breaks the skin's way")
+	check_eq(_view.get_children().filter(func(n: Node) -> bool: return n is LockBreak).size(), 1, "the lock uses Firework")
+	await _teardown()
+
+
+func test_black_hole_waits_for_the_last_chain() -> void:
+	var board := BoardState.new(Vector2i(3, 3))
+	var locked := board.add_arrow(Vector2i(0, 0), Arrow.Direction.LEFT)
+	board.add_dependency(locked, board.add_arrow(Vector2i(2, 0), Arrow.Direction.RIGHT))
+	board.add_dependency(locked, board.add_arrow(Vector2i(2, 2), Arrow.Direction.RIGHT))
+	await _setup(board)
+	_view.apply_theme(ArrowTheme.find("onyx"))
+	_view.tap_at(_view.cell_to_local(Vector2i(2, 0)))
+	check_eq(_premium_breaks(false).size(), 1, "the first chain breaks by itself")
+	check_eq(_premium_breaks(true).size(), 0, "the lock still holds")
+	_view.tap_at(_view.cell_to_local(Vector2i(2, 2)))
+	check_eq(_premium_breaks(true).size(), 1, "the last one opens the hole")
+	await _teardown()
+
+
+## What the board asks to hear while the locked board's key leaves.
+func _break_sounds(theme: Dictionary) -> Array[String]:
+	await _setup(_locked_board())
+	_view.apply_theme(theme)
+	var heard: Array[String] = []
+	_view.plain_chain_broken.connect(func() -> void: heard.append("plain"))
+	_view.premium_broken.connect(func(style: String, is_lock: bool) -> void: heard.append("%s %s" % [style, "lock" if is_lock else "chain"]))
+	_view.tap_at(_view.cell_to_local(Vector2i(2, 2)))
+	await _teardown()
+	return heard
+
+
+func test_each_premium_chain_sounds_its_own_way() -> void:
+	check_eq(await _break_sounds(ArrowTheme.THEMES[0]), ["plain"] as Array[String], "other chains keep their sound")
+	check_eq(await _break_sounds(ChainSkin.dress(ArrowTheme.THEMES[0], "butterfly_court")), ["butterfly chain", "butterfly lock"] as Array[String], "Butterfly Court")
+	check_eq(await _break_sounds(ChainSkin.dress(ArrowTheme.THEMES[0], "phoenix_flight")), ["phoenix chain", "phoenix lock"] as Array[String], "Phoenix Flight")
+	check_eq(await _break_sounds(ArrowTheme.find("ember_forge")), ["inferno chain", "inferno lock"] as Array[String], "Inferno Energy")
+	check_eq(await _break_sounds(ArrowTheme.find("onyx")), ["eclipse lock"] as Array[String], "the black hole takes the chain, sound and all")

@@ -1,0 +1,24 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="150" height="108" viewBox="0 0 150 108" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Canonical arrow geometry / HEAVY ARROW">
+<path id="Vector" d="M0 31H88V0L150 54L88 108V77H0V31Z" fill="#66503B"/>
+<path id="Vector_2" d="M0 31H88V0L150 54L144 56L88 101V71H0V31Z" fill="url(#paint0_linear_0_448)"/>
+<path id="Vector_3" d="M6 37H94V13L138 52L94 91V65H6V37Z" fill="url(#paint1_linear_0_448)"/>
+<path id="Vector_4" opacity="0.4" d="M6 37H94V13L138 52L99 45L6 51V37Z" fill="#D0D3D1"/>
+<path id="Vector_5" opacity="0.24" d="M99 45L138 52L94 91V65L99 45Z" fill="#695844"/>
+<path id="Vector_6" d="M3 67V33H90V5L120 31" stroke-width="2" stroke="#FFF7D8"/>
+</g>
+<defs>
+<linearGradient id="paint0_linear_0_448" x1="0" y1="0" x2="69.1578" y2="128.387" gradientUnits="userSpaceOnUse">
+<stop stop-color="#8E969E"/>
+<stop offset="0.28" stop-color="#BBA080"/>
+<stop offset="0.55" stop-color="#BBA080"/>
+<stop offset="0.8" stop-color="#BBA080"/>
+<stop offset="1" stop-color="#BBA080"/>
+</linearGradient>
+<linearGradient id="paint1_linear_0_448" x1="6" y1="13" x2="47.0495" y2="112.24" gradientUnits="userSpaceOnUse">
+<stop stop-color="#D0D3D1"/>
+<stop offset="0.4" stop-color="#8E969E"/>
+<stop offset="1" stop-color="#8E969E"/>
+</linearGradient>
+</defs>
+</svg>

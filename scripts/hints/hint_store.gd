@@ -92,13 +92,6 @@ func on_level_cleared(level_number: int) -> bool:
 	return true
 
 
-## Levels until the next free hint after [param highest_cleared].
-func levels_until_free_hint(highest_cleared: int) -> int:
-	if FREE_HINT_EVERY <= 0:
-		return -1
-	return FREE_HINT_EVERY - (highest_cleared % FREE_HINT_EVERY)
-
-
 ## How many more hints rewarded videos can give today.
 func ad_hints_left(today: String = DailyDate.today_key()) -> int:
 	return maxi(MAX_AD_HINTS_PER_DAY - _ads_today(today), 0)

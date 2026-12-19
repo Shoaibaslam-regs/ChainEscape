@@ -1,0 +1,30 @@
+{
+  "name": "Sovereign Crown",
+  "rarity": "MYTHIC",
+  "canvas": {"width": 1400, "height": 1400},
+  "gameplay_area": {"x": 300, "y": 362, "width": 800, "height": 800, "corner_radius": 40, "note": "fully transparent in every layer"},
+  "layer_order_bottom_to_top": [
+    "05_drop_shadow.png",
+    "10_main_frame_structure.png",
+    "15_metallic_border_gold_only.png (optional duplicate of the gold parts, for tinting or masking)",
+    "20_royal_crown.png",
+    "30-33_corner_*.png",
+    "40_central_royal_emblem.png",
+    "50_gemstones.png",
+    "60_glow_effects.png (blend: Screen or Add)"
+  ],
+  "composite_reference": "00_full_frame.png",
+  "all_layers_share_the_same_canvas": "place every layer at (0,0) and they align exactly",
+  "animations": {
+    "fps": 24,
+    "blend": "Additive / Screen over the frame",
+    "01_golden_energy_flow": {"frames": 96, "loop": true, "desc": "two amber pulses travel around the inner channel"},
+    "02_crown_glow": {"frames": 48, "loop": true, "desc": "soft royal glow breathing on the crown"},
+    "03_gemstone_shimmer": {"frames": 72, "loop": true, "desc": "each gem glints once per loop, staggered"},
+    "04_metallic_reflection": {"frames": 48, "loop": false, "desc": "diagonal reflection sweep across the gold; play every 6-10 s"},
+    "05_magical_particles": {"frames": 96, "loop": true, "desc": "16 tiny golden motes drifting just outside the frame"},
+    "06_legendary_reveal": {"frames": 72, "loop": false, "blend": "normal (full RGBA frames)", "desc": "light seed -> golden ring -> frame forms behind a gold front -> crown flare -> gems ignite -> reflection settle; play once after purchase"}
+  },
+  "ui": ["rarity_badge_mythic.png", "unlock_button_normal.png", "unlock_button_pressed.png", "unlock_button_disabled.png"],
+  "price_label": "$19.99 is a placeholder - replace with your store price"
+}

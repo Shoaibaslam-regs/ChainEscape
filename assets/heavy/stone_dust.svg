@@ -1,0 +1,20 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="80" height="32" viewBox="0 0 80 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Stone dust">
+<path id="Vector" d="M23 16L28 12L34 16L32 22L25 23L23 16Z" fill="#363B3C" stroke-width="0.8" stroke-linejoin="round" stroke="#282D2F"/>
+<path id="Vector_2" d="M23 16L28 12L34 16L29 18L23 16Z" fill="#85857A"/>
+<path id="Vector_3" d="M29 18L34 16L32 22L28 21L29 18Z" fill="#505650"/>
+<path id="Vector_4" d="M59 22L64 18L69 21L67 26L61 27L59 22Z" fill="#3B4140" stroke-width="0.7" stroke-linejoin="round" stroke="#303532"/>
+<path id="Vector_5" d="M59 22L64 18L69 21L64 23L59 22Z" fill="#939082"/>
+<path id="Vector_6" d="M4 20L8 17L12 20L10 24H6L4 20Z" fill="#444846" stroke-width="0.7" stroke-linejoin="round" stroke="#303532"/>
+<path id="Vector_7" d="M4 20L8 17L12 20L8 21L4 20Z" fill="#9B9586"/>
+<path id="Vector_8" d="M74 3L78 0L80 4L77 8L74 6V3Z" fill="#454945"/>
+<path id="Vector_9" d="M74 3L78 0L80 4L77 3H74Z" fill="#8C897C"/>
+<path id="Vector_10" d="M41 24L45 22L47 26L43 28L41 24Z" fill="#575B53"/>
+<path id="Vector_11" d="M15 28L18 26L21 29L18 31L15 28ZM52 14L55 16L52 18L50 16L52 14ZM71 30L73 28L75 31L72 32L71 30ZM1 10L3 11L1 13L0 12L1 10Z" fill="#C5AF89"/>
+<path id="Vector_12" d="M35 31.4C35.7732 31.4 36.4 30.7732 36.4 30C36.4 29.2268 35.7732 28.6 35 28.6C34.2268 28.6 33.6 29.2268 33.6 30C33.6 30.7732 34.2268 31.4 35 31.4Z" fill="#D9C4A1"/>
+<path id="Vector_13" d="M54 30C54.5523 30 55 29.5523 55 29C55 28.4477 54.5523 28 54 28C53.4477 28 53 28.4477 53 29C53 29.5523 53.4477 30 54 30Z" fill="#BAA37D"/>
+<path id="Vector_14" d="M19 18.2C19.6627 18.2 20.2 17.6627 20.2 17C20.2 16.3373 19.6627 15.8 19 15.8C18.3373 15.8 17.8 16.3373 17.8 17C17.8 17.6627 18.3373 18.2 19 18.2Z" fill="#DAC9A8"/>
+<path id="Vector_15" d="M74 16.1C74.6075 16.1 75.1 15.6075 75.1 15C75.1 14.3925 74.6075 13.9 74 13.9C73.3925 13.9 72.9 14.3925 72.9 15C72.9 15.6075 73.3925 16.1 74 16.1Z" fill="#BDA985"/>
+<path id="Vector_16" d="M36 9C36.5523 9 37 8.55228 37 8C37 7.44772 36.5523 7 36 7C35.4477 7 35 7.44772 35 8C35 8.55228 35.4477 9 36 9Z" fill="#D5BF98"/>
+</g>
+</svg>

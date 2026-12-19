@@ -3,7 +3,7 @@ extends Node
 ## Plays sound effects and vibration, respecting the player's settings.
 ## Created once by Main and handed to the screens that need it.
 
-enum Sound { EXIT, BLOCKED, CHAIN_BREAK, UNLOCK, LEVEL_COMPLETE, BUTTON, LEVEL_START, PRAISE, LINK_JOIN, SPLASH_RISE, CHAIN_SLIDE, LOCK_SNAP, TITLE_CHIME, SPINNER_TURN, ICE_CRACK, TWINS_RELEASE, TWIST_ARRIVE }
+enum Sound { EXIT, BLOCKED, CHAIN_BREAK, UNLOCK, LEVEL_COMPLETE, BUTTON, LEVEL_START, PRAISE, LINK_JOIN, SPLASH_RISE, CHAIN_SLIDE, LOCK_SNAP, TITLE_CHIME, SPINNER_TURN, ICE_CRACK, TWINS_RELEASE, TWIST_ARRIVE, BOMB_TICK, BOMB_DEFUSE, BOMB_EXPLODE, FIRE_CATCH, FIRE_OUT, FIRE_WARNING, CHEST_OPEN }
 
 const STREAMS: Dictionary[Sound, AudioStream] = {
 	Sound.EXIT: preload("res://assets/audio/exit.wav"),
@@ -22,9 +22,18 @@ const STREAMS: Dictionary[Sound, AudioStream] = {
 	Sound.SPINNER_TURN: preload("res://assets/audio/spinner_turn.wav"),
 	Sound.ICE_CRACK: preload("res://assets/audio/ice_crack.wav"),
 	Sound.TWINS_RELEASE: preload("res://assets/audio/twins_release.wav"),
+	Sound.BOMB_TICK: preload("res://assets/audio/bomb_tick.wav"),
+	Sound.BOMB_DEFUSE: preload("res://assets/audio/bomb_defuse.wav"),
+	Sound.BOMB_EXPLODE: preload("res://assets/audio/bomb_explode.wav"),
+	Sound.FIRE_CATCH: preload("res://assets/audio/fire_catch.wav"),
+	Sound.FIRE_OUT: preload("res://assets/audio/fire_out.wav"),
+	Sound.FIRE_WARNING: preload("res://assets/audio/fire_warning.wav"),
+	# The Vault chest opening, in step with its animation
+	# (tools/generate_chest_sound.py).
+	Sound.CHEST_OPEN: preload("res://assets/audio/chest_open.wav"),
 }
 ## The premium themes' own level start and twist arrival sounds
-## (tools/generate_theme_sounds.py). Arrows leave with the same sound in
+## (tools/generate_theme_sounds.py, generate_ember_sounds.py). Arrows leave with the same sound in
 ## every theme (the user's choice), and other themes have no twist sound.
 const THEME_STREAMS: Dictionary[String, Dictionary] = {
 	"ruby": {
@@ -35,11 +44,31 @@ const THEME_STREAMS: Dictionary[String, Dictionary] = {
 		Sound.LEVEL_START: preload("res://assets/audio/onyx_start.wav"),
 		Sound.TWIST_ARRIVE: preload("res://assets/audio/onyx_twist.wav"),
 	},
+	"ember_forge": {
+		Sound.LEVEL_START: preload("res://assets/audio/ember_start.wav"),
+		Sound.TWIST_ARRIVE: preload("res://assets/audio/ember_twist.wav"),
+	},
 	"snowflake": {
 		Sound.LEVEL_START: preload("res://assets/audio/snowflake_start.wav"),
 		Sound.TWIST_ARRIVE: preload("res://assets/audio/snowflake_twist.wav"),
 	},
 }
+## The premium chains' own breaks: [the chain, the lock]. Real recordings,
+## timed to PremiumChain's animations and levelled to stay light
+## (art_sources/chain_sounds/make7.py, install.py).
+const BREAK_STREAMS: Dictionary[String, Array] = {
+	ChainSkin.BUTTERFLY: [preload("res://assets/audio/break_butterfly_chain.wav"), preload("res://assets/audio/break_butterfly_lock.wav")],
+	ChainSkin.PHOENIX: [preload("res://assets/audio/break_phoenix_chain.wav"), preload("res://assets/audio/break_phoenix_lock.wav")],
+	ChainSkin.ECLIPSE: [preload("res://assets/audio/break_eclipse_chain.wav"), preload("res://assets/audio/break_eclipse_lock.wav")],
+	ChainSkin.INFERNO: [preload("res://assets/audio/break_inferno_chain.wav"), preload("res://assets/audio/break_inferno_lock.wav")],
+}
+## They last up to two seconds, so they have voices of their own: quick taps
+## never cut them, or the other sounds, off.
+const BREAK_VOICES := 4
+## Each break still sounding makes the next one this much softer.
+const BREAK_SOFTER_DB := -4.0
+## Several chains broken by one arrow sound once.
+const BREAK_GAP_MS := 80
 ## Sounds that repeat quickly get a small random pitch change each time so a
 ## run of taps doesn't sound mechanical.
 const PITCH_VARIATION: Dictionary[Sound, float] = {
@@ -59,6 +88,10 @@ var _next_voice: int = 0
 ## Last sound and pitch requested, for tests.
 var last_sound: int = -1
 var last_pitch: float = 1.0
+## Last premium break played, for tests: "style chain" or "style lock".
+var last_break: String = ""
+var _break_voices: Array[AudioStreamPlayer] = []
+var _break_times: Dictionary[String, int] = {}
 
 
 func _ready() -> void:
@@ -66,12 +99,16 @@ func _ready() -> void:
 		var voice := AudioStreamPlayer.new()
 		add_child(voice)
 		_voices.append(voice)
+	for index: int in BREAK_VOICES:
+		var voice := AudioStreamPlayer.new()
+		add_child(voice)
+		_break_voices.append(voice)
 
 
 ## Stop every voice before going away so the audio server releases its
 ## playbacks cleanly (e.g. leaving the game while a sound is still playing).
 func _exit_tree() -> void:
-	for voice: AudioStreamPlayer in _voices:
+	for voice: AudioStreamPlayer in _voices + _break_voices:
 		voice.stop()
 		# Let go of the sound too, so nothing is still in use when the app closes.
 		voice.stream = null
@@ -95,6 +132,29 @@ func play(sound: Sound, pitch: float = 1.0) -> void:
 	_next_voice = (_next_voice + 1) % _voices.size()
 	voice.stream = stream
 	voice.pitch_scale = pitch * (1.0 + randf_range(-variation, variation))
+	voice.play()
+
+
+## A premium chain of [param style], or its lock, breaks.
+func play_break(style: String, is_lock: bool) -> void:
+	if not sound_enabled or _break_voices.is_empty() or not BREAK_STREAMS.has(style):
+		return
+	var id := "%s %s" % [style, "lock" if is_lock else "chain"]
+	var now := Time.get_ticks_msec()
+	if _break_times.has(id) and now - _break_times[id] < BREAK_GAP_MS:
+		return
+	_break_times[id] = now
+	last_break = id
+	# The voice that is free, or else the one that has played longest.
+	var voice := _break_voices[0]
+	var busy := 0
+	for other: AudioStreamPlayer in _break_voices:
+		if other.playing:
+			busy += 1
+		if voice.playing and (not other.playing or other.get_playback_position() > voice.get_playback_position()):
+			voice = other
+	voice.stream = BREAK_STREAMS[style][1 if is_lock else 0]
+	voice.volume_db = BREAK_SOFTER_DB * busy
 	voice.play()
 
 
