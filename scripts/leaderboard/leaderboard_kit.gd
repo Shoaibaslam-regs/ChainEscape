@@ -149,10 +149,9 @@ static func country(code: String, size: float, color: Variant, x: float, y: floa
 static func name_plate(player: Dictionary, x: float, y: float, w: float, h: float, parent: Control, plain: Variant, centred: bool = true) -> void:
 	var plate := String(player.get("plate", ""))
 	if NamePlate.exists(plate):
-		var bar := Control.new()
-		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		bar.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		bar.draw.connect(func() -> void: NamePlate.draw(bar, Rect2(Vector2.ZERO, bar.size), plate))
+		# With its own shimmer, as on Profile.
+		var bar := NamePlate.new()
+		bar.plate_id = plate
 		DesignKit.place(bar, x, y, w, h, parent)
 		fitted(String(player["name"]), 800, h * 0.51, 7.0, NamePlate.PLATES[plate][2], x + h * 0.45, y, w - h * 0.9, h, parent)
 	else:
@@ -194,4 +193,10 @@ static func _print_player(banner: ClothBanner, player: Dictionary, look: Array, 
 	name_plate(player, 4.0 * s, 136.0 * s, w - 8.0 * s, 25.0 * s, face, look[4])
 	text(str(rank), 900, 32.0 * s, look[4], 0, 163.0 * s, w, 34.0 * s, face)
 	fitted(points_text(int(player.get("points", 0))), 800, maxf(15.0 * s, 12.0), 9.0, look[4], 6.0 * s, 195.0 * s, w - 12.0 * s, 22.0 * s, face)
+	banner.live = has_moving_look(player)
 	banner.refresh()
+
+
+## True when the player's frame or plate moves.
+static func has_moving_look(player: Dictionary) -> bool:
+	return String(player.get("frame", FrameCatalog.NONE)) != FrameCatalog.NONE or NamePlate.SHIMMERS.has(String(player.get("plate", "")))

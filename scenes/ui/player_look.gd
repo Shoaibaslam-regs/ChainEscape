@@ -1,8 +1,9 @@
 class_name PlayerLook
 extends Control
-## A player's avatar in their frame as a still picture: the leaderboard
-## shows many at once (AnimatedFrame is the living one). The pictures load
-## in the background; [signal ready_to_show] tells when they are in.
+## A player's avatar in their frame, moving as it does on Home and Profile
+## (AnimatedFrame; still for reduced motion): the leaderboard shows many at
+## once. The pictures load in the background; [signal ready_to_show] tells
+## when they are in.
 
 signal ready_to_show
 
@@ -16,19 +17,20 @@ var avatar_id := ""
 var frame_id := FrameCatalog.NONE
 
 var _avatar := TextureRect.new()
-var _frame := TextureRect.new()
+var _frame := AnimatedFrame.new()
 var _loading := 0
 var _shown := 0
 
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for art: TextureRect in [_avatar, _frame]:
-		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		art.stretch_mode = TextureRect.STRETCH_SCALE
-		art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		add_child(art)
+	_avatar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_avatar.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_avatar.stretch_mode = TextureRect.STRETCH_SCALE
+	_avatar.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	add_child(_avatar)
+	_frame.name = "Frame"
+	add_child(_frame)
 	resized.connect(_layout)
 
 
@@ -39,7 +41,7 @@ func dress(avatar: String, frame: String) -> void:
 	_loading = 1
 	_avatar.material = null
 	_avatar.texture = null
-	_frame.texture = null
+	_frame.frame_id = FrameCatalog.NONE
 	var picture := ""
 	for entry: Dictionary in AvatarCatalog.AVATARS:
 		if entry["id"] == avatar:
@@ -51,9 +53,15 @@ func dress(avatar: String, frame: String) -> void:
 			_avatar.texture = texture
 			_avatar.material = _circle())
 	if frame_id != FrameCatalog.NONE:
-		_fetch(String(FrameCatalog.find(frame_id)["texture"]), func(texture: Texture2D) -> void: _frame.texture = texture)
+		_fetch(String(FrameCatalog.find(frame_id)["texture"]), func(_texture: Texture2D) -> void:
+			# In memory now, so the frame takes it at once.
+			_frame.frame_id = frame_id)
 	_layout()
 	_one_in()
+
+
+func get_frame() -> AnimatedFrame:
+	return _frame
 
 
 func is_ready_to_show() -> bool:

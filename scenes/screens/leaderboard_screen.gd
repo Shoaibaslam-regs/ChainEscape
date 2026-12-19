@@ -514,7 +514,10 @@ func _wearing_row(id: String, plate: bool, y: float, mine: bool, sheet: Control)
 	elif worn:
 		# The frame alone.
 		LeaderboardKit.pill(LeaderboardKit.CHIP, Color.TRANSPARENT, 30, 4, 48, 48, row, 12.0)
-		DesignKit.place(DesignKit.picture(load(String(FrameCatalog.find(id)["texture"]))), 32, 5, 46, 46, row)
+		var frame := AnimatedFrame.new()
+		frame.load_in_background = true
+		DesignKit.place(frame, 31, 5, 46, 46, row)
+		frame.frame_id = id
 	var words := NamePlate.name_of(id) if plate else String(FrameCatalog.find(id)["name"])
 	LeaderboardKit.fitted(words, 800, 14, 10, LeaderboardKit.INK, 110, 9, 140, 22, row, HORIZONTAL_ALIGNMENT_LEFT)
 	LeaderboardKit.text("Name plate" if plate else "Frame", 700, 11, LeaderboardKit.SOFT, 110, 30, 140, 16, row, HORIZONTAL_ALIGNMENT_LEFT)
@@ -671,6 +674,7 @@ static func _print_own(banner: ClothBanner, me: Dictionary, cloth: Vector2, look
 	LeaderboardKit.fitted(line, 900, line_size, 9, look[3], 10, y, w - 20, line_size * 1.5, face)
 	if not small.is_empty():
 		LeaderboardKit.fitted(small, 700, 11.5, 8, look[5], 12, y + line_size * 1.5, w - 24, 18, face)
+	banner.live = LeaderboardKit.has_moving_look(me)
 	banner.refresh()
 
 

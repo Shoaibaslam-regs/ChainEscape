@@ -174,3 +174,29 @@ func test_results_show_once() -> void:
 	check_eq(screen.get_page_kind(), LeaderboardScreen.Page.BOARD, "then the new week")
 	check(store.get_results().is_empty(), "results show once")
 	await _shut(screen, "board_results")
+
+
+## Frames and plates move on the cloth and in the list, as on Profile, and
+## stay still for reduced motion.
+func test_frames_and_plates_move() -> void:
+	for moving: bool in [true, false]:
+		AnimatedFrame.animate = moving
+		var screen := await _open("board_moving")
+		ClothBanner.calm = not moving
+		screen.choose(LeaderboardSource.GLOBAL, LeaderboardSource.ALL_TIME)
+		await wait_seconds(1.5)
+		var board := screen.get_board()
+		var first := screen.get_banners()[1]
+		check_eq(first.is_repainting(), moving, "the cloth's picture is kept fresh")
+		check(not first.find_children("*", "PlateShimmer", true, false).is_empty(), "the royal plate has its shimmer")
+		for shimmer: PlateShimmer in first.find_children("*", "PlateShimmer", true, false):
+			check_eq(shimmer.is_shimmering(), moving, "the plate shimmers")
+		for row: LeaderboardRow in screen.get_rows():
+			if row.visible and row.player["frame"] != FrameCatalog.NONE:
+				var frame := (row.find_children("*", "AnimatedFrame", true, false)[0]) as AnimatedFrame
+				check_eq(frame.frame_id, String(row.player["frame"]), "the row wears its frame")
+				check_eq(frame.is_animating(), moving, "the row's frame moves")
+		check(not board.is_empty(), "a board")
+		await _shut(screen, "board_moving")
+	AnimatedFrame.animate = true
+	ClothBanner.calm = false

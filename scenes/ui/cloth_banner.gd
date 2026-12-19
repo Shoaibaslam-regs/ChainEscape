@@ -3,8 +3,8 @@ extends Control
 ## A cloth banner hanging from a gold bar: what is put on its [member face]
 ## is printed on the cloth. Touching it pokes it, dragging pulls it about;
 ## it waves and comes to rest straight (ClothNet, worked out on another
-## thread). At rest it costs nothing: the picture is painted once and
-## nothing runs.
+## thread). At rest nothing is worked out; the picture is painted once, or
+## again and again while [member live] (a moving frame or plate on it).
 
 ## A tap (not a drag) on the cloth.
 signal tapped
@@ -15,6 +15,8 @@ const K := DesignKit.K
 const SHARP := 1.5
 const MESH := Vector2i(18, 40)
 const MOST_STEPS := 6
+## The frames' own effects step 24 to 30 times a second.
+const REPAINT_SECONDS := 0.03
 const NOTCH := 18.0
 const DRAG_FROM := 5.0
 const LINK_LIGHT := Color("E8B04C")
@@ -23,6 +25,15 @@ const LINK_DARK := Color("C98A1E")
 ## Reduce motion: the cloth stays still.
 static var calm := false
 static var _meshes: Dictionary[Vector2i, ArrayMesh] = {}
+
+## The face has something moving on it (not for reduced motion).
+var live := false:
+	set(value):
+		live = value
+		if live and AnimatedFrame.animate and not calm:
+			_repaint.start()
+		else:
+			_repaint.stop()
 
 ## Put the banner's words and pictures here (design pixels x K).
 var face := Control.new()
@@ -34,6 +45,7 @@ var _sheet := Control.new()
 var _chains := Control.new()
 var _paint := ShaderMaterial.new()
 var _job := -1
+var _repaint := Timer.new()
 ## The chains as they hang in this picture (the net itself may already be
 ## moving on, on its thread).
 var _chain_lines: Array[Array] = []
@@ -81,6 +93,11 @@ func _init(cloth: Vector2, look: Array, one_chain: bool = false) -> void:
 	add_child(_sheet)
 	# The shader moves the mesh far from where it was drawn.
 	RenderingServer.canvas_item_set_custom_rect(_sheet.get_canvas_item(), true, Rect2(-cloth * K, cloth * K * 3.0))
+	_repaint.wait_time = REPAINT_SECONDS
+	_repaint.timeout.connect(func() -> void:
+		if is_visible_in_tree():
+			_window.render_target_update_mode = SubViewport.UPDATE_ONCE)
+	add_child(_repaint)
 	set_process(false)
 
 
@@ -92,6 +109,10 @@ func _exit_tree() -> void:
 func refresh() -> void:
 	face.queue_redraw()
 	_window.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
+func is_repainting() -> bool:
+	return not _repaint.is_stopped()
 
 
 func get_net() -> ClothNet:

@@ -34,7 +34,8 @@ func _init() -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_ENTER_TREE:
+	# (READY too: a node with _process starts processing by itself there.)
+	if what == NOTIFICATION_ENTER_TREE or what == NOTIFICATION_READY:
 		_update_processing()
 
 
