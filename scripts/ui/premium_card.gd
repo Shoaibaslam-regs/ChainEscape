@@ -42,13 +42,6 @@ static func pressed(style: StyleBoxTexture) -> StyleBoxTexture:
 	return down
 
 
-## Every state of [param button] gets the card; pressed is a touch darker.
-static func style_button(button: Button, style: StyleBoxTexture) -> void:
-	for state: String in ["normal", "hover", "focus", "disabled", "hover_pressed"]:
-		button.add_theme_stylebox_override(state, style)
-	button.add_theme_stylebox_override("pressed", pressed(style))
-
-
 ## Puts the current mode's art on [param style] (a premium card).
 static func refresh(style: StyleBoxTexture) -> void:
 	var art: Array = ART[int(style.get_meta(META))]

@@ -140,6 +140,8 @@ func test_clearing_level_shows_complete_then_next() -> void:
 	check_eq(main.get_feedback().last_sound, Feedback.Sound.PRAISE, "the stars chime as they land")
 	await wait_seconds(CompletePanel.SETTLE_SECONDS)
 	check_eq(game.get_complete_panel().get_points_text(), "+5", "a first clear earns 5 points, counted up")
+	check_eq(game.get_complete_panel().get_coins_text(), "+15", "and 15 coins for three stars")
+	check_eq(main.get_shop().coins(), 15, "the coins are kept")
 	check_eq(main.get_progress().get_stars(1), 3, "3 stars saved for level 1")
 	check_eq(game.get_complete_panel().get_caption_text(), "No wrong taps  ·  Vault in %d levels" % (LevelSequence.FIRST_CHALLENGE_LEVEL - 1), "countdown to the first vault chest")
 	game.get_complete_panel().get_retry_button().visible = true
@@ -148,6 +150,8 @@ func test_clearing_level_shows_complete_then_next() -> void:
 	check(await _clear_level(game), "level 1 cleared again")
 	await wait_seconds(CompletePanel.BURST_AT + 2.5)
 	check_eq(game.get_complete_panel().get_points_text(), "", "a replay earns no points, so none are shown")
+	check_eq(game.get_complete_panel().get_coins_text(), "", "and no coins")
+	check_eq(main.get_shop().coins(), 15, "coins unchanged by a replay")
 	game.get_complete_panel().get_next_button().pressed.emit()
 	check_eq(game.get_level_number(), 2, "Next opens level 2")
 	check(not game.get_complete_panel().visible, "panel closed")
@@ -350,7 +354,9 @@ func test_wrong_tap_breaks_streak() -> void:
 func test_twist_debut_popup_over_board() -> void:
 	var main: Main = await _boot("flow_vault")
 	var game: GameScreen = await _open_game(main)
-	game.play_level(LevelSequence.FIRST_CHALLENGE_LEVEL)
+	# The first twist debuts on its own fixed level, not on a Vault.
+	var debut := main.get_levels().debut_level(0)
+	game.play_level(debut)
 	check_eq(game.get_state(), GameScreen.State.INTRO, "waiting for the twist pop-up")
 	check(game.get_board_view().visible, "the board is shown first")
 	check(not game.get_twist_popup().visible, "pop-up waits for the arrows to land")
@@ -367,14 +373,22 @@ func test_twist_debut_popup_over_board() -> void:
 	check(popup.get_demos()[0].is_playing(), "and plays by itself")
 	popup.get_got_it_button().pressed.emit()
 	check_eq(game.get_state(), GameScreen.State.PLAYING, "GOT IT starts play")
+	# Vault 1 comes before any twist: no pop-up, straight to play.
+	game.play_level(LevelSequence.FIRST_CHALLENGE_LEVEL)
+	game.get_board_view().finish_intro()
+	check_eq(game.get_state(), GameScreen.State.PLAYING, "no twist pop-up on Vault 1")
+	check(not popup.visible, "pop-up stays closed")
 	check(await _clear_level(game), "challenge cleared")
-	check_eq(game.get_complete_panel().get_caption_text(), "Your Vault chest is ready", "a Vault reached")
+	var cleared := game.get_vault_cleared()
+	check(cleared.visible, "a Vault reached: its own finish card")
+	check(not game.get_complete_panel().visible, "in place of Level Finish")
+	check_eq(cleared.get_caption_text(), "You won a treasure chest!", "a chest won")
 	check_eq(main.get_achievements().get_stat(AchievementTracker.STAT_VAULT_CHALLENGES), 1, "challenge counted")
-	await wait_seconds(CompletePanel.SETTLE_SECONDS)
-	check_eq(game.get_complete_panel().get_points_text(), "+5", "5 for the level (the chest's prize is a surprise)")
-	check_eq(CardLook.button_text(game.get_complete_panel().get_next_button()), "OPEN THE CHEST", "NEXT becomes OPEN THE CHEST")
+	check(cleared.get_card().find_child("Results", true, false) != null, "the level's result is shown")
+	check_eq(CardLook.button_text(cleared.get_open_button()), "OPEN THE CHEST", "OPEN THE CHEST")
 	# OPEN THE CHEST: the Vault's treasure chest comes before anything else, closed.
-	game.get_complete_panel().get_next_button().pressed.emit()
+	cleared.get_open_button().pressed.emit()
+	check(not cleared.visible, "the card closes")
 	var chest := game.get_vault_chest()
 	check(chest.visible, "Vault 1 wins a treasure chest")
 	check(chest.is_found_mode(), "closed: YOU GOT a chest")
@@ -396,7 +410,7 @@ func test_twist_debut_popup_over_board() -> void:
 	check(not chest.visible, "a replay opens no chest")
 	# Practice level: same twist, but the player is never told again. (Not an
 	# INSANE one: that would explain rock arrows the first time.)
-	var practice := LevelSequence.FIRST_CHALLENGE_LEVEL + 1
+	var practice := debut + 1
 	while main.get_levels().is_extreme(practice):
 		practice += 1
 	game.play_level(practice)
@@ -427,7 +441,10 @@ func test_every_twist_demo_solves_itself() -> void:
 func test_complete_card_says_how_far_the_vault_is() -> void:
 	var main: Main = await _boot("flow_vault_bar")
 	var game: GameScreen = await _open_game(main)
+	# An ordinary level after Vault 1 (INSANE ones have rock traps).
 	var level := VaultTrack.vault_level(1) + 3
+	while main.get_levels().is_extreme(level) or main.get_levels().get_level(level).twists.size() > 0:
+		level += 1
 	main.get_progress().record_level_completed(level - 1)
 	game.play_level(level)
 	_start_play(game)
@@ -437,7 +454,7 @@ func test_complete_card_says_how_far_the_vault_is() -> void:
 	await _shutdown(main)
 
 
-func test_all_prizes_found_chests_give_hints() -> void:
+func test_all_prizes_found_chests_give_coins_and_diamonds() -> void:
 	var main: Main = await _boot("flow_hint_chest")
 	var progress := main.get_progress()
 	var everything := VaultTrack.collection().size()
@@ -446,11 +463,13 @@ func test_all_prizes_found_chests_give_hints() -> void:
 		progress.open_vault_chest(0.0)
 	for index: int in VaultTrack.PRIZES.size():
 		progress.open_vault_chest(0.5)
-	var hints_before := main.get_hints().get_hints()
+	var coins_before := main.get_shop().coins()
+	var diamonds_before := main.get_shop().diamonds()
 	var points_before := progress.get_points()
 	main.open_vault()
 	main.get_vault_sheet().open_requested.emit()
-	check_eq(main.get_hints().get_hints(), hints_before + VaultTrack.HINTS_PER_CHEST, "+2 hints")
+	check_eq(main.get_shop().coins(), coins_before + 200, "+200 coins")
+	check_eq(main.get_shop().diamonds(), diamonds_before + 20, "+20 diamonds")
 	check_eq(progress.get_points(), points_before, "no points")
 	check_eq(progress.get_chests_to_open(), 0, "the chest is opened")
 	await _shutdown(main)
@@ -528,6 +547,29 @@ func test_master_level_release_completes() -> void:
 	view.tap_at(view.cell_to_local(board.get_arrow(master_id).cell))
 	check(board.is_cleared(), "master release clears the board")
 	check(game.was_master_released(), "release noted")
+	await wait_seconds(COMPLETE_WAIT)
+	# Level 50 is a Vault too: its own card wins, the master still counts.
+	check(game.get_vault_cleared().visible, "a master level that is also a Vault shows the Vault card")
+	check(main.get_achievements().is_unlocked("master_escape"), "Master Escape unlocked on the Vault")
+	# Level 100: a master level only.
+	check(not main.get_levels().is_challenge(100), "level 100 is no Vault")
+	game.play_level(100)
+	view.finish_intro()
+	if game.get_twist_popup().visible:
+		game.get_twist_popup().get_got_it_button().pressed.emit()
+	board = view.get_board()
+	master_id = board.get_master_id()
+	while not board.can_exit(master_id):
+		var moved := false
+		for arrow: Arrow in board.get_arrows():
+			if arrow.id != master_id and board.can_exit(arrow.id):
+				view.tap_at(view.cell_to_local(arrow.cell))
+				moved = true
+				break
+		if not moved:
+			break
+	view.tap_at(view.cell_to_local(board.get_arrow(master_id).cell))
+	check(board.is_cleared(), "level 100: master release clears the board")
 	await wait_seconds(COMPLETE_WAIT)
 	check_eq(game.get_complete_panel().get_title_text(), "MASTER CLEAR!", "master clear title")
 	check_eq(game.get_complete_panel().get_caption_text().get_slice("  ·  ", 0), "You freed the Master arrow", "and why")
@@ -607,10 +649,13 @@ func test_profile_name_and_facebook() -> void:
 	var old_size := tree.root.size
 	tree.root.size = Vector2i(720, 1280)
 	await wait_frames(3)
-	var bottom := profile.get_facebook_button().get_global_rect().end.y
-	var note_end := (profile.find_child("AccountNote", true, false) as Control).get_global_rect().end.y
-	check(note_end <= 1280.0, "and the note under it (ends at %d)" % note_end)
-	check(bottom <= 1280.0 - 40.0, "Profile fits a 16:9 phone, Facebook included (ends at %d)" % bottom)
+	if ProfileScreen.SOCIAL_LOGIN:
+		var bottom := profile.get_facebook_button().get_global_rect().end.y
+		var note_end := (profile.find_child("AccountNote", true, false) as Control).get_global_rect().end.y
+		check(note_end <= 1280.0, "and the note under it (ends at %d)" % note_end)
+		check(bottom <= 1280.0 - 40.0, "Profile fits a 16:9 phone, Facebook included (ends at %d)" % bottom)
+	else:
+		check(not profile.get_facebook_button().is_visible_in_tree(), "Facebook sign-in is hidden for now")
 	tree.root.size = old_size
 	await wait_frames(2)
 	# Name: cleaned, too short is refused.
@@ -623,10 +668,11 @@ func test_profile_name_and_facebook() -> void:
 	check_eq(main.get_profile().player_name, "Amir the Great", "a 1-letter name is refused")
 	check_eq(edit.text, "Amir the Great", "and the field goes back to the saved name")
 	check_eq(profile.get_name_note(), ProfileScreen.NAME_INVALID, "with a short explanation")
-	# Facebook: not set up yet, so it says so.
-	profile.get_facebook_button().pressed.emit()
-	await wait_frames(2)
-	check_eq(profile.get_account_note(), SocialLogin.COMING_SOON, "Facebook says coming soon")
+	# Facebook: not set up yet, so it says so (when it is shown).
+	if ProfileScreen.SOCIAL_LOGIN:
+		profile.get_facebook_button().pressed.emit()
+		await wait_frames(2)
+		check_eq(profile.get_account_note(), SocialLogin.COMING_SOON, "Facebook says coming soon")
 	main.handle_back()
 	await wait_frames(2)
 	home = main.get_current_screen() as HomeScreen
@@ -719,37 +765,58 @@ func test_shop_gift_purchases_and_back() -> void:
 	await wait_frames(2)
 	var shop := main.get_current_screen() as ShopScreen
 	var hints := main.get_hints()
-	var start := hints.get_hints()
-	check_eq(shop.get_hints_text(), "%d hints" % start, "hints owned")
-	check(shop.is_starter_shown(), "the Welcome pack shows in the first month")
-	check_eq(shop.get_price_text(ShopStore.FREEZE_3), "Full", "3 more freezes would pass the most held")
-	# Free Daily Gift: one hint, then claimed until tomorrow.
+	check_eq(shop.get_tab(), ShopScreen.REDEEM, "Redeem opens first")
+	check_eq(shop.get_wallet_text(), PackedStringArray(["0", "10"]), "no coins, 10 welcome diamonds")
+	# The 7-day check-in: OPEN shows the week, COLLECT adds day 1's coins.
+	check_eq(shop.get_gift_text(), "Day 1 of 7", "day 1 waits")
 	shop.get_gift_button().pressed.emit()
-	check(shop.is_popup_open(), "the gift opens the success card")
-	check_eq(shop.get_popup_title(), "+1 HINT", "one free hint")
-	check_eq(hints.get_hints(), start + 1, "the hint is added")
-	shop.get_popup_button().pressed.emit()
-	check(not shop.is_popup_open(), "GREAT! closes it")
-	check_eq(shop.get_gift_text(), "Claimed", "claimed for today")
-	# A hint pack.
-	shop.get_buy_button(ShopStore.HINTS_20).pressed.emit()
-	check(shop.is_confirm_open() and not shop.is_popup_open(), "Buy asks first, never buys on one tap")
-	check_eq(shop.get_confirm_texts(), PackedStringArray(["20 Hints", "$2.99"]), "naming the product and its price")
-	check_eq(hints.get_hints(), start + 1, "nothing bought yet")
+	check(shop.is_checkin_open() and not shop.is_popup_open(), "OPEN shows the week")
+	shop.get_checkin_collect_button().pressed.emit()
+	check(not shop.is_checkin_open() and not shop.is_popup_open(), "COLLECT closes it; the coins fly to the top")
+	check_eq(main.get_shop().coins(), 20, "20 coins")
+	check_eq(shop.get_gift_text(), "Collected", "collected for today")
+	check_eq(shop.get_wallet_text()[0], "20", "the coins show at the top")
+	# Too few coins for a hint: "Not enough coins", then GET COINS: the packs.
+	shop.get_redeem_button(ShopStore.HINT_COIN).pressed.emit()
+	check(shop.is_short_open(), "short of coins: the Not enough card")
+	check_eq(shop.get_confirm_texts()[0], "You need 80 more", "how many more")
+	check(not shop.get_confirm_cancel_button().disabled, "Later can be tapped")
 	shop.get_confirm_cancel_button().pressed.emit()
-	check(not shop.is_confirm_open(), "Cancel closes it")
-	check_eq(hints.get_hints(), start + 1, "and buys nothing")
-	shop.get_buy_button(ShopStore.HINTS_20).pressed.emit()
+	check(not shop.is_confirm_open() and shop.get_tab() == ShopScreen.REDEEM, "Later stays")
+	shop.get_redeem_button(ShopStore.HINT_COIN).pressed.emit()
+	shop.get_confirm_buy_button().pressed.emit()
+	check(not shop.is_confirm_open() and shop.get_tab() == ShopScreen.BUY, "GET COINS: the packs")
+	# A coin pack, asked first.
+	shop.get_buy_button(ShopStore.COINS_500).pressed.emit()
+	check(shop.is_confirm_open() and not shop.is_popup_open(), "Buy asks first, never buys on one tap")
+	check_eq(shop.get_confirm_texts(), PackedStringArray(["500 Coins", "$0.99"]), "naming the product and its price")
+	check(not shop.get_confirm_cancel_button().disabled, "Cancel can be tapped")
+	shop.get_confirm_cancel_button().pressed.emit()
+	check(not shop.is_confirm_open() and main.get_shop().coins() == 20, "Cancel buys nothing")
+	shop.get_buy_button(ShopStore.COINS_500).pressed.emit()
 	shop.handle_back()
-	check(not shop.is_confirm_open() and hints.get_hints() == start + 1, "back cancels too")
-	shop.get_buy_button(ShopStore.HINTS_20).pressed.emit()
+	check(not shop.is_confirm_open() and main.get_shop().coins() == 20, "back cancels too")
+	shop.get_buy_button(ShopStore.COINS_500).pressed.emit()
 	shop.get_confirm_buy_button().pressed.emit()
 	check(not shop.is_confirm_open(), "BUY closes the confirmation")
-	check_eq(shop.get_popup_title(), "+20 HINTS", "the success card names the pack")
-	check_eq(hints.get_hints(), start + 21, "20 hints added")
-	check_eq(shop.get_hints_text(), "%d hints" % (start + 21), "the pill follows")
+	check_eq(shop.get_popup_title(), "+500 COINS", "the success card names the pack")
+	await wait_seconds(0.4)
+	check(not shop.get_paper().is_flying(), "a coin pack: no paper confetti")
 	shop.handle_back()
 	check(not shop.is_popup_open(), "back closes the card first")
+	check_eq(shop.get_wallet_text()[0], "520", "the coins follow")
+	# A hint for 100 coins.
+	shop.show_tab(ShopScreen.REDEEM)
+	var start := hints.get_hints()
+	check_eq(shop.get_price_text(ShopStore.HINT_COIN), "100", "a hint is 100 coins")
+	shop.get_redeem_button(ShopStore.HINT_COIN).pressed.emit()
+	check_eq(shop.get_confirm_texts(), PackedStringArray(["1 Hint", "100"]), "it asks first")
+	shop.get_confirm_buy_button().pressed.emit()
+	check_eq(shop.get_popup_title(), "+1 HINT", "one hint")
+	await wait_seconds(0.4)
+	check(shop.get_paper().is_flying(), "an item bought: the paper cannons fire")
+	check(hints.get_hints() == start + 1 and main.get_shop().coins() == 420, "for 100 coins")
+	shop.handle_back()
 	# Remove Ads is one-time.
 	shop.get_buy_button(ShopStore.REMOVE_ADS).pressed.emit()
 	shop.get_confirm_buy_button().pressed.emit()
@@ -758,12 +825,6 @@ func test_shop_gift_purchases_and_back() -> void:
 	check_eq(shop.get_price_text(ShopStore.REMOVE_ADS), "Owned", "then shows owned")
 	shop.get_buy_button(ShopStore.REMOVE_ADS).pressed.emit()
 	check(not shop.is_popup_open() and not shop.is_confirm_open(), "owned: nothing to buy")
-	# The Welcome pack sells once, then leaves the page.
-	shop.get_buy_button(ShopStore.STARTER).pressed.emit()
-	shop.get_confirm_buy_button().pressed.emit()
-	shop.handle_back()
-	check(not shop.is_starter_shown(), "bought: the Welcome pack is gone")
-	check_eq(main.get_daily().freezes(), DailyStore.STARTING_FREEZES + 1, "its Streak Freeze added")
 	# Theme preview: tap a theme's art, compare with Classic, buy from the bar.
 	(shop.find_child("Preview_" + ShopStore.THEME_CORAL, true, false) as Button).pressed.emit()
 	check(shop.is_preview_open(), "a theme opens its preview")
@@ -864,6 +925,21 @@ func test_shop_gift_purchases_and_back() -> void:
 	await wait_frames(1)
 	var game := await _open_game(main)
 	check(game.find_children("*", "BoardView", true, false).any(func(board: BoardView) -> bool: return board.has_board_card()), "levels use its board")
+	await _shutdown(main)
+
+
+func test_profile_shows_the_wallet() -> void:
+	var main: Main = await _boot("flow_profile_wallet")
+	(main.get_current_screen() as SplashScreen).skip()
+	await wait_frames(1)
+	main.get_shop().add_coins(1240)
+	main.show_profile()
+	await wait_frames(2)
+	var profile := main.get_current_screen() as ProfileScreen
+	check_eq(profile.get_wallet_text(), "1,240 %s" % AchievementsScreen.with_commas(main.get_shop().diamonds()), "MY STATS shows the coins and diamonds")
+	profile.get_wallet_button().pressed.emit()
+	await wait_frames(2)
+	check(main.get_current_screen() is ShopScreen, "the wallet opens the Shop")
 	await _shutdown(main)
 
 
@@ -1064,6 +1140,98 @@ func test_three_wrong_moves_end_the_attempt() -> void:
 	check_eq(game.get_state(), GameScreen.State.PLAYING, "restart plays again")
 	check_eq(game.get_move_budget().remaining(), 3, "restart restores all moves")
 	check(game.get_board_view().get_board().arrow_count() >= arrows, "board reset")
+	await _shutdown(main)
+
+
+## Out of moves → Shop opens over the level; Back returns to the same
+## board, and coins bought there are ready on the card.
+func test_out_of_moves_shop_keeps_the_level() -> void:
+	var main: Main = await _boot("flow_moves_shop")
+	var game: GameScreen = await _open_game(main)
+	await _start_generated_level(game, 10)
+	var arrows := game.get_board_view().get_board().arrow_count()
+	for tap: int in 3:
+		_tap_wrong(game)
+	await wait_seconds(BrokenKeyFx.duration() + 0.8)
+	var panel := game.get_out_of_moves_panel()
+	check(panel.get_coin_button().disabled, "no coins yet")
+	panel.get_shop_button().pressed.emit()
+	await wait_frames(3)
+	check(main.is_shop_over_game(), "the Shop opens")
+	check_eq(main.get_current_screen(), game, "over the same level")
+	check_eq(main.get_shop_over_game().get_tab(), ShopScreen.BUY, "on the Buy tab (coin packs)")
+	main.get_shop().add_coins(500)
+	main.handle_back()
+	await wait_frames(2)
+	check(not main.is_shop_over_game(), "Back closes the Shop")
+	check_eq(game.get_state(), GameScreen.State.OUT_OF_MOVES, "the level still waits")
+	check_eq(game.get_board_view().get_board().arrow_count(), arrows, "with the same board")
+	check(panel.visible and not panel.get_coin_button().disabled, "the coins are ready to use")
+	await _shutdown(main)
+
+
+## Out of moves: 200 coins buy one more move, after a second tap; too few
+## coins leave the button faded.
+func test_coins_buy_one_more_move() -> void:
+	var main: Main = await _boot("flow_coin_move")
+	var game: GameScreen = await _open_game(main)
+	await _start_generated_level(game, 10)
+	for tap: int in 3:
+		_tap_wrong(game)
+	await wait_seconds(BrokenKeyFx.duration() + 0.8)
+	var panel := game.get_out_of_moves_panel()
+	var coin := panel.get_coin_button()
+	check(coin.visible and coin.disabled, "coin button shown, faded with no coins")
+	check(not panel.get_restart_button().visible, "no Restart on the plain card")
+	check(panel.get_shop_button().visible, "a Shop button instead")
+	panel.get_restart_button().pressed.emit()
+	main.get_shop().add_coins(250)
+	await _start_generated_level(game, 10)
+	for tap: int in 3:
+		_tap_wrong(game)
+	check_eq(game.get_state(), GameScreen.State.OUT_OF_MOVES, "out of moves again")
+	await wait_seconds(BrokenKeyFx.duration() + 0.8)
+	check(coin.visible and not coin.disabled, "enough coins: ready")
+	coin.pressed.emit()
+	check(coin.is_asking(), "first tap asks")
+	check_eq(main.get_shop().coins(), 250, "nothing spent yet")
+	coin.pressed.emit()
+	check_eq(main.get_shop().coins(), 50, "200 coins spent")
+	check_eq(game.get_state(), GameScreen.State.PLAYING, "playing again")
+	check_eq(game.get_move_budget().remaining(), 1, "with one more move")
+	check(not panel.visible, "card closed")
+	await _shutdown(main)
+
+
+## The Daily: 15 coins for the day's first solve, a bonus on streak
+## milestones (7 / 30 / 100 days), nothing for a replay.
+func test_daily_gives_coins() -> void:
+	check_eq(ShopStore.daily_coins(1), 15, "a plain day")
+	check_eq(ShopStore.daily_coins(7), 45, "7 days: +30")
+	check_eq(ShopStore.daily_coins(30), 115, "30 days: +100")
+	check_eq(ShopStore.daily_coins(100), 415, "100 days: +400")
+	check_eq(ShopStore.level_coins(1), 5, "one star")
+	check_eq(ShopStore.level_coins(2), 10, "two stars")
+	var main: Main = await _boot("flow_daily_coins")
+	main.show_daily_game()
+	await wait_frames(1)
+	var game := main.get_current_screen() as GameScreen
+	game.get_board_view().finish_intro()
+	if game.get_twist_popup().visible:
+		game.get_twist_popup().get_got_it_button().pressed.emit()
+	var diamonds := main.get_shop().diamonds()
+	check(await _clear_level(game), "Daily solved")
+	# Achievements unlocked by the solve pay their own coins and diamonds.
+	var medals := 0
+	var unlocked := 0
+	for definition: Dictionary in AchievementTracker.DEFINITIONS:
+		if main.get_achievements().is_unlocked(definition["id"]):
+			medals += ShopStore.achievement_coins(int(definition["tier"]))
+			unlocked += 1
+	check_eq(main.get_shop().coins() - medals, 15, "15 coins for the Daily")
+	check_eq(main.get_shop().diamonds() - diamonds, ShopStore.ACHIEVEMENT_DIAMONDS * unlocked, "2 diamonds for each medal")
+	await wait_seconds(CompletePanel.BURST_AT + 2.5)
+	check_eq(game.get_complete_panel().get_coins_text(), "+15", "shown on the card")
 	await _shutdown(main)
 
 
@@ -1451,7 +1619,15 @@ func test_settings_save_and_apply() -> void:
 	var main: Main = await _boot("flow_settings")
 	main.open_settings()
 	var panel := main.get_settings_panel()
+	await wait_frames(1)
+	var sound_switch := panel.get_toggle("sound_enabled").get_node("Switch") as SmoothSwitch
+	check(sound_switch.is_on() and is_equal_approx(sound_switch.get_amount(), 1.0), "the switch starts on")
 	panel.get_toggle("sound_enabled").button_pressed = false
+	await wait_frames(2)
+	check(not sound_switch.is_on(), "the switch turns off")
+	check(sound_switch.get_amount() > 0.0 and sound_switch.get_amount() < 1.0, "sliding, not jumping")
+	await wait_seconds(SmoothSwitch.SECONDS + 0.05)
+	check(is_zero_approx(sound_switch.get_amount()), "and settles off")
 	panel.get_toggle("reduced_motion").button_pressed = true
 	check(not main.get_settings().sound_enabled and main.get_settings().reduced_motion, "store updated")
 	var reloaded := SettingsStore.new(_paths[1])
@@ -1496,13 +1672,15 @@ func test_arrow_style_chains_and_locks() -> void:
 	for id: String in LockBreak.STYLES:
 		check(page.get_tile(ArrowStylePage.Tab.LOCKS, id) != null, "%s is listed" % id)
 	# The light switch builds the page again in the other colours.
-	panel.get_light_mode_toggle().button_pressed = false
+	panel.get_dark_mode_toggle().button_pressed = true
+	await wait_seconds(SmoothSwitch.SECONDS + 0.1)
 	await wait_frames(3)
 	check(panel.is_arrow_style_open(), "the page stays open through a light change")
 	panel.close_arrow_style()
-	panel.get_light_mode_toggle().button_pressed = true
+	panel.get_dark_mode_toggle().button_pressed = false
+	await wait_seconds(SmoothSwitch.SECONDS + 0.1)
 	await wait_frames(3)
-	check(panel.get_light_mode_toggle().button_pressed, "the switch follows")
+	check(not panel.get_dark_mode_toggle().button_pressed and Palette.is_light, "the switch follows")
 	await _shutdown(main)
 
 
@@ -1684,7 +1862,8 @@ func test_light_mode_is_the_default_and_dark_mode_is_saved() -> void:
 	check(Palette.is_light and main.get_settings().light_mode, "light by default")
 	check(background.color.is_equal_approx(Color("FFFEFA")), "screens use the #FFFEFA background")
 	check(GameTheme.get_theme().get_color("font_color", "Label").get_luminance() < 0.3, "with dark text")
-	panel.get_light_mode_toggle().button_pressed = false
+	check(not panel.get_dark_mode_toggle().button_pressed, "the Dark mode switch starts off")
+	panel.get_dark_mode_toggle().button_pressed = true
 	await wait_frames(2)
 	check(not Palette.is_light and not main.get_settings().light_mode, "the toggle switches to dark and saves it")
 	check(background.color.is_equal_approx(Color("0B0C10")), "dark background")
@@ -1697,7 +1876,8 @@ func test_light_mode_is_the_default_and_dark_mode_is_saved() -> void:
 	check(not Palette.is_light, "still dark after a relaunch")
 	again.open_settings()
 	await wait_frames(2)
-	again.get_settings_panel().get_light_mode_toggle().button_pressed = true
+	check(again.get_settings_panel().get_dark_mode_toggle().button_pressed, "Dark mode shows on")
+	again.get_settings_panel().get_dark_mode_toggle().button_pressed = false
 	await wait_frames(2)
 	check(Palette.is_light, "and back to light")
 	check((again.get_settings_panel().find_child("ScreenBackground", true, false) as ColorRect).color.is_equal_approx(Color("FFFEFA")), "light background again")
@@ -1850,7 +2030,7 @@ func test_theme_preview_shows_its_scenery_and_sells_shop_items() -> void:
 	preview.get_buy_button().pressed.emit()
 	var confirm := panel.get_purchase_confirm()
 	check(confirm.visible, "BUY asks first")
-	check_eq(confirm.get_texts(), PackedStringArray(["Moonlit", "$1.99"]), "naming the theme and its price")
+	check_eq(confirm.get_texts(), PackedStringArray(["Moonlit", "$6.99"]), "naming the theme and its price")
 	confirm.get_cancel_button().pressed.emit()
 	check(not confirm.visible and not main.get_shop().owns(ShopStore.THEME_MOONLIT), "Cancel buys nothing")
 	preview.get_buy_button().pressed.emit()
@@ -1949,7 +2129,7 @@ func test_home_chip_full_name_shop_streak_treasure_and_ring_chest() -> void:
 	home.shop_requested.connect(func() -> void: shop[0] = true)
 	home.get_shop_button().pressed.emit()
 	check(shop[0], "the Shop bag opens the Shop")
-	# The leaderboard button: the place this week once joined.
+	# The leaderboard button: the place in the tier this week once joined.
 	check_eq(home.get_leaderboard_rank_text(), "", "no place before joining")
 	home.set_leaderboard_rank(1284)
 	check_eq(home.get_leaderboard_rank_text(), "#1.2K", "the place on the button")
@@ -1998,7 +2178,8 @@ func test_vault_track_and_sheet() -> void:
 	var all := PackedStringArray()
 	for entry: Dictionary in VaultTrack.PRIZES:
 		all.append(entry["id"])
-	check_eq(VaultTrack.pick(all, 0.5)["kind"], VaultTrack.KIND_HINTS, "everything found: chests hold free hints")
+	check_eq(VaultTrack.pick(all, 0.5)["kind"], VaultTrack.KIND_WALLET, "everything found: chests hold coins and diamonds")
+	check_eq([VaultTrack.WALLET_PRIZE["coins"], VaultTrack.WALLET_PRIZE["diamonds"]], [200, 20], "200 coins and 20 diamonds")
 	check_eq(VaultTrack.title_for(PackedStringArray(["safecracker", "lockpicker"]))["name"], "Safecracker", "the best title")
 	# Many openings: never a repeat, legendary prizes come late on average.
 	var store := ProgressStore.new(temp_save_path("vault_rolls"))
@@ -2403,4 +2584,58 @@ func test_gift_badges_lead_to_new_prizes() -> void:
 	var reloaded := ProgressStore.new(progress.path)
 	reloaded.load_progress()
 	check(not reloaded.is_new_prize(frame_id), "seen stays seen after reload")
+	await _shutdown(main)
+
+
+func test_button_sounds_switch() -> void:
+	var main: Main = await _boot("flow_clicks")
+	var feedback := main.get_feedback()
+	var settings := main.get_settings()
+	check(settings.button_sounds_enabled, "button sounds are on at first")
+	var button := Button.new()
+	main.add_child(button)
+	feedback.last_sound = -1
+	button.pressed.emit()
+	check_eq(feedback.last_sound, Feedback.Sound.BUTTON, "a button tap clicks")
+	var toggle := CheckButton.new()
+	main.add_child(toggle)
+	# A new tap (the one-click-per-tap guard counts real milliseconds).
+	feedback._last_click_msec = -100000
+	toggle.pressed.emit()
+	check_eq(feedback.last_sound, Feedback.Sound.TICK, "a switch ticks")
+	# Settings → Click off: taps are quiet, the game's sounds play on.
+	settings.button_sounds_enabled = false
+	feedback.apply_settings(settings)
+	feedback._last_click_msec = -100000
+	feedback.last_sound = -1
+	button.pressed.emit()
+	check_eq(feedback.last_sound, -1, "no click with Click off")
+	feedback.play(Feedback.Sound.EXIT)
+	check_eq(feedback.last_sound, Feedback.Sound.EXIT, "other sounds still play")
+	settings.save_settings()
+	var reloaded := SettingsStore.new(settings.path)
+	reloaded.load_settings()
+	check(not reloaded.button_sounds_enabled, "the choice is saved")
+	await _shutdown(main)
+
+
+func test_settings_credits_page() -> void:
+	var main: Main = await _boot("flow_credits")
+	main.open_settings()
+	await wait_frames(2)
+	var panel := main.get_settings_panel()
+	check_eq(panel.get_version_label().text, "Version %s" % ProjectSettings.get_setting("application/config/version", ""), "only the version at the bottom")
+	panel.get_credits_row().pressed.emit()
+	check(panel.is_credits_open(), "Credits & licences opens its page")
+	var page := panel.get_credits_page()
+	for title: String in ["Music", "Sounds", "Font · Cairo", "Flags", "Game engine"]:
+		check(page.get_entry_titles().has(title), "%s is credited" % title)
+	for entry: Array in CreditsPage.ENTRIES:
+		if not String(entry[3]).is_empty():
+			check(CreditsPage.licence_text(entry[3]).length() > 200, "%s: the full licence is there" % entry[0])
+	var show: Button = page.get_licence_buttons()[2]
+	show.pressed.emit()
+	check_eq(show.text, "Hide licence", "Show licence opens the text")
+	main.handle_back()
+	check(not panel.is_credits_open() and panel.visible, "back closes the page, Settings stays")
 	await _shutdown(main)

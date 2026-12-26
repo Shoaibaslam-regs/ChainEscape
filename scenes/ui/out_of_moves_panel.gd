@@ -1,8 +1,9 @@
 class_name OutOfMovesPanel
 extends Control
 ## Shown when the level's wrong moves are used up: how much of the board was
-## freed, then watch a rewarded ad for one more move (only offered when an ad
-## is ready), restart for free, or go home.
+## freed, then watch a rewarded ad or spend coins for one more move, open the
+## Shop for more coins (the level waits underneath), or go home. No Restart
+## here: the player keeps the board they built.
 ## Also the card for a level lost to a twist: BOOM! (a bomb went off),
 ## BURNED! (the fire spread too far) and SEALED IN! (a rock's stone walled an
 ## arrow in) each get their own hero art rising out
@@ -11,10 +12,15 @@ extends Control
 
 signal restart_requested
 signal extra_move_requested
+## Spend coins (ShopStore.MOVE_COINS) for one more move.
+signal coin_move_requested
 signal home_requested
+## The Shop, for coins (the plain card only).
+signal shop_requested
 
 const RESTART_ICON := preload("res://assets/icons/restart.svg")
 const HOME_ICON := preload("res://assets/icons/home_solid.svg")
+const SHOP_ICON := preload("res://assets/icons/shop_bag.svg")
 ## The twist failures' looks: hero art, title lettering, the glow and bar
 ## colour, the hero's box and how far it sinks into the card. (The art loads
 ## only when a level is lost.)
@@ -38,7 +44,9 @@ const CLOSE_SHARE := 0.7
 @onready var _caption: Label = %Caption
 @onready var _watch_button: WatchButton = %WatchButton
 @onready var _restart_button: Button = %RestartButton
+@onready var _shop_button: Button = %ShopButton
 
+var _coin_button := CoinMoveButton.new()
 var _hero_slot := Control.new()
 var _hero := TextureRect.new()
 var _hero_glow := TextureRect.new()
@@ -57,6 +65,7 @@ func _ready() -> void:
 	_card.add_theme_stylebox_override("panel", PopupStyle.card_box(Palette.GOLD))
 	PopupStyle.soften_buttons(_card)
 	PopupStyle.add_icon_label(_restart_button, RESTART_ICON, "Restart")
+	PopupStyle.add_icon_label(_shop_button, SHOP_ICON, "Shop")
 	PopupStyle.add_icon_label(%HomeButton as Button, HOME_ICON, "Home")
 	# The key that just broke, small, on top of the card.
 	var key := BrokenKeyIcon.new()
@@ -66,13 +75,19 @@ func _ready() -> void:
 	content.add_child(key)
 	content.move_child(key, 0)
 	_build_twist_look(content)
+	# Coins for one more move, under the ad.
+	content.add_child(_coin_button)
+	content.move_child(_coin_button, _watch_button.get_index() + 1)
+	_coin_button.spend_requested.connect(coin_move_requested.emit)
 	_watch_button.pressed.connect(extra_move_requested.emit)
 	_restart_button.pressed.connect(restart_requested.emit)
+	_shop_button.pressed.connect(shop_requested.emit)
 	%HomeButton.pressed.connect(home_requested.emit)
 
 
-## [param progress]: (arrows freed, arrows in the level).
-func open(ad_available: bool, progress: Vector2i) -> void:
+## [param progress]: (arrows freed, arrows in the level); [param coins]:
+## the player's coins for the coin button (-1: no coin button).
+func open(ad_available: bool, progress: Vector2i, coins: int = -1) -> void:
 	FramePacer.wake(3.0)
 	var share := float(progress.x) / maxi(progress.y, 1)
 	var left := progress.y - progress.x
@@ -80,6 +95,10 @@ func open(ad_available: bool, progress: Vector2i) -> void:
 	_caption.text = "Only %d %s left to free" % [left, "arrow" if left == 1 else "arrows"] if share >= CLOSE_SHARE else "Look for arrows with a clear way out"
 	_progress.show_progress(progress)
 	_watch_button.offer(ad_available)
+	_coin_button.offer(coins)
+	# Shop instead of Restart (Shop only where coins exist).
+	_restart_button.visible = coins < 0
+	_shop_button.visible = coins >= 0
 	_set_key_visible(true)
 	_set_twist_look("")
 	PopupStyle.play_open(self, _card, _card.get_node("Content") as Container, null, _watch_button.get_shine())
@@ -113,6 +132,10 @@ func open_sealed(progress: Vector2i) -> void:
 func _open_twist_failure(look: String, progress: Vector2i) -> void:
 	_progress.show_progress(progress)
 	_watch_button.visible = false
+	_coin_button.visible = false
+	# Nothing can save a lost twist level: Restart is the way on.
+	_restart_button.visible = true
+	_shop_button.visible = false
 	_set_key_visible(false)
 	_set_twist_look(look)
 	PopupStyle.play_open(self, _card, _card.get_node("Content") as Container, null, null)
@@ -232,10 +255,21 @@ func _set_key_visible(shown: bool) -> void:
 		key.visible = shown
 
 
-## The ad could not be shown: say so and leave Restart.
+## The ad could not be shown: say so and point to coins or the Shop.
 func show_ad_unavailable() -> void:
 	_watch_button.visible = false
-	_caption.text = "No ad is available right now. Restart and try again."
+	if not _coin_button.visible:
+		_caption.text = "No ad is available right now. Restart and try again."
+	elif _coin_button.disabled:
+		_caption.text = "No ad is available right now. Get coins in the Shop."
+	else:
+		_caption.text = "No ad is available right now. Use coins instead."
+
+
+## Back from the Shop: the coin button shows the new balance.
+func update_coins(coins: int) -> void:
+	if _coin_button.visible:
+		_coin_button.offer(coins)
 
 
 func close() -> void:
@@ -251,5 +285,13 @@ func get_watch_button() -> Button:
 	return _watch_button
 
 
+func get_coin_button() -> CoinMoveButton:
+	return _coin_button
+
+
 func get_restart_button() -> Button:
 	return _restart_button
+
+
+func get_shop_button() -> Button:
+	return _shop_button

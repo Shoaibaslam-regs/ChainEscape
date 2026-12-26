@@ -3,7 +3,7 @@ extends Node
 ## Plays sound effects and vibration, respecting the player's settings.
 ## Created once by Main and handed to the screens that need it.
 
-enum Sound { EXIT, BLOCKED, CHAIN_BREAK, UNLOCK, LEVEL_COMPLETE, BUTTON, LEVEL_START, PRAISE, LINK_JOIN, SPLASH_RISE, CHAIN_SLIDE, LOCK_SNAP, TITLE_CHIME, SPINNER_TURN, ICE_CRACK, TWINS_RELEASE, TWIST_ARRIVE, BOMB_TICK, BOMB_DEFUSE, BOMB_EXPLODE, FIRE_CATCH, FIRE_OUT, FIRE_WARNING, CHEST_OPEN }
+enum Sound { EXIT, BLOCKED, CHAIN_BREAK, UNLOCK, LEVEL_COMPLETE, BUTTON, LEVEL_START, PRAISE, LINK_JOIN, SPLASH_RISE, CHAIN_SLIDE, LOCK_SNAP, TITLE_CHIME, SPINNER_TURN, ICE_CRACK, TWINS_RELEASE, TWIST_ARRIVE, BOMB_TICK, BOMB_DEFUSE, BOMB_EXPLODE, FIRE_CATCH, FIRE_OUT, FIRE_WARNING, CHEST_OPEN, PURCHASE, TICK }
 
 const STREAMS: Dictionary[Sound, AudioStream] = {
 	Sound.EXIT: preload("res://assets/audio/exit.wav"),
@@ -11,7 +11,10 @@ const STREAMS: Dictionary[Sound, AudioStream] = {
 	Sound.CHAIN_BREAK: preload("res://assets/audio/chain_break.wav"),
 	Sound.UNLOCK: preload("res://assets/audio/unlock.wav"),
 	Sound.LEVEL_COMPLETE: preload("res://assets/audio/level_complete.wav"),
+	# Button taps: a soft kalimba pluck (art_sources/click_sounds/make_v3.py,
+	# F, chosen 2026-12-26); switches, tabs and small picks tick (make.py).
 	Sound.BUTTON: preload("res://assets/audio/button.wav"),
+	Sound.TICK: preload("res://assets/audio/tick.wav"),
 	Sound.LEVEL_START: preload("res://assets/audio/level_start.wav"),
 	Sound.PRAISE: preload("res://assets/audio/praise.wav"),
 	Sound.LINK_JOIN: preload("res://assets/audio/link_join.wav"),
@@ -31,6 +34,9 @@ const STREAMS: Dictionary[Sound, AudioStream] = {
 	# The Vault chest opening, in step with its animation
 	# (tools/generate_chest_sound.py).
 	Sound.CHEST_OPEN: preload("res://assets/audio/chest_open.wav"),
+	# A Shop item bought: two soft paper poppers, the paper rustling down and
+	# an airy shimmer (art_sources/purchase_sounds/make.py, sound A).
+	Sound.PURCHASE: preload("res://assets/audio/purchase.wav"),
 }
 ## The premium themes' own level start and twist arrival sounds
 ## (tools/generate_theme_sounds.py, generate_ember_sounds.py). Arrows leave with the same sound in
@@ -77,6 +83,12 @@ const PITCH_VARIATION: Dictionary[Sound, float] = {
 }
 ## Enough voices for quick taps to overlap without cutting each other off.
 const VOICE_COUNT := 8
+## Two clicks closer than this are one tap: the second stays silent.
+const CLICK_GAP_MS := 120
+
+var _last_click_msec := -100000
+## Settings → Click (inside Sound effects: both must be on).
+var button_sounds_enabled := true
 
 var sound_enabled: bool = true
 var vibration_enabled: bool = true
@@ -92,6 +104,10 @@ var last_pitch: float = 1.0
 var last_break: String = ""
 var _break_voices: Array[AudioStreamPlayer] = []
 var _break_times: Dictionary[String, int] = {}
+## The sound of a tier show; loaded only when one is played.
+var last_tier: String = ""
+var _tier_voice := AudioStreamPlayer.new()
+var _tier_fade: Tween
 
 
 func _ready() -> void:
@@ -103,12 +119,14 @@ func _ready() -> void:
 		var voice := AudioStreamPlayer.new()
 		add_child(voice)
 		_break_voices.append(voice)
+	add_child(_tier_voice)
+	_tier_voice.finished.connect(func() -> void: _tier_voice.stream = null)
 
 
 ## Stop every voice before going away so the audio server releases its
 ## playbacks cleanly (e.g. leaving the game while a sound is still playing).
 func _exit_tree() -> void:
-	for voice: AudioStreamPlayer in _voices + _break_voices:
+	for voice: AudioStreamPlayer in _voices + _break_voices + [_tier_voice]:
 		voice.stop()
 		# Let go of the sound too, so nothing is still in use when the app closes.
 		voice.stream = null
@@ -117,6 +135,7 @@ func _exit_tree() -> void:
 func apply_settings(settings: SettingsStore) -> void:
 	sound_enabled = settings.sound_enabled
 	vibration_enabled = settings.vibration_enabled
+	button_sounds_enabled = settings.button_sounds_enabled
 
 
 ## Plays [param sound]. [param pitch] scales it (the release sound climbs a
@@ -125,6 +144,14 @@ func play(sound: Sound, pitch: float = 1.0) -> void:
 	var stream := stream_for(sound)
 	if not sound_enabled or _voices.is_empty() or stream == null:
 		return
+	# One tap clicks once, even when the button and its screen both ask.
+	if sound == Sound.BUTTON or sound == Sound.TICK:
+		if not button_sounds_enabled:
+			return
+		var now := Time.get_ticks_msec()
+		if now - _last_click_msec < CLICK_GAP_MS:
+			return
+		_last_click_msec = now
 	var variation: float = PITCH_VARIATION.get(sound, 0.0)
 	last_sound = sound
 	last_pitch = pitch
@@ -156,6 +183,41 @@ func play_break(style: String, is_lock: bool) -> void:
 	voice.stream = BREAK_STREAMS[style][1 if is_lock else 0]
 	voice.volume_db = BREAK_SOFTER_DB * busy
 	voice.play()
+
+
+## Falling back a tier: one soft sound for every tier (assets/audio/tier_down.wav).
+const TIER_DOWN := "down"
+
+
+## Moving up to a tier ([param id] of Tiers.IDS), or falling back
+## (TIER_DOWN); timed to TierMoveShow.
+func play_tier(id: String) -> void:
+	var path := "res://assets/audio/tier_%s.wav" % id
+	if not sound_enabled or not ResourceLoader.exists(path):
+		return
+	if _tier_fade != null:
+		_tier_fade.kill()
+	last_tier = id
+	_tier_voice.stream = load(path)
+	_tier_voice.volume_db = 0.0
+	_tier_voice.play()
+
+
+func is_tier_sounding() -> bool:
+	return _tier_voice.playing
+
+
+## The show was skipped or left: its sound goes softly with it.
+func fade_tier() -> void:
+	if not _tier_voice.playing:
+		return
+	if _tier_fade != null:
+		_tier_fade.kill()
+	_tier_fade = create_tween()
+	_tier_fade.tween_property(_tier_voice, "volume_db", -50.0, 0.45)
+	_tier_fade.tween_callback(func() -> void:
+		_tier_voice.stop()
+		_tier_voice.stream = null)
 
 
 ## The theme's own sound if it has one, else the usual one (null: silent).

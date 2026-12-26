@@ -54,6 +54,8 @@ func _process(_delta: float) -> void:
 
 
 func _pace() -> void:
+	# Awake: no limit. A limit at the screen's own rate (90) fights its
+	# timing on Android and drops to about 60 (measured on a Galaxy A05s).
 	var wanted := 0 if not _paces or is_awake() else IDLE_FPS
 	if Engine.max_fps != wanted:
 		Engine.max_fps = wanted

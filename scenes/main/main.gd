@@ -73,6 +73,10 @@ var _shop: ShopStore
 var _ranking: LeaderboardStore
 ## DEMO players for now; the online ranking takes its place later.
 var _ranking_source: LeaderboardSource = DemoLeaderboard.new()
+## The online account and database (null: demo players, as in the tests).
+var _firebase: FirebaseClient
+## False keeps the demo players even with Firebase set up (tests, pictures).
+var online := true
 
 
 func _ready() -> void:
@@ -96,8 +100,8 @@ func _ready() -> void:
 	_achievements = AchievementTracker.new(achievements_path)
 	_achievements.load_achievements()
 	# Points earned before the points achievements existed count too.
-	_achievements.sync_points(_progress.get_points())
-	_achievements.sync_highest_level(_progress.get_highest_completed_level())
+	var caught_up := _achievements.sync_points(_progress.get_points())
+	caught_up.append_array(_achievements.sync_highest_level(_progress.get_highest_completed_level()))
 	_hints = HintStore.new(hints_path)
 	_hints.load_hints()
 	_profile = ProfileStore.new(profile_path)
@@ -108,17 +112,34 @@ func _ready() -> void:
 	_shop = ShopStore.new(shop_path)
 	_shop.load_shop()
 	_shop.daily = _daily
+	# Every achievement pays coins (by its medal) and diamonds.
+	_achievements.on_unlock = func(definition: Dictionary) -> void:
+		_shop.add_coins(ShopStore.achievement_coins(int(definition["tier"])))
+		_shop.add_diamonds(ShopStore.ACHIEVEMENT_DIAMONDS)
+	for definition: Dictionary in caught_up:
+		_achievements.on_unlock.call(definition)
 	ShopStore.current = _shop
 	_shop.changed.connect(_note_premium)
 	_note_premium()
 	_ranking = LeaderboardStore.new(leaderboard_path)
 	_ranking.load_board()
+	# A top-10 week pays diamonds.
+	_ranking.on_prize = _shop.add_diamonds
+	_profile.on_leaderboard = func() -> bool: return _ranking.joined
+	_start_online()
 	_note_ranking()
+	if PerfTour.wanted():
+		var tour := PerfTour.new()
+		tour.name = "PerfTour"
+		add_child(tour)
+		tour.start(self)
 	_feedback = Feedback.new()
 	add_child(_feedback)
 	_ads = RewardedAds.new()
 	add_child(_ads)
 	_feedback.apply_settings(_settings)
+	# Every button in the game clicks (Feedback keeps one tap to one click).
+	get_tree().node_added.connect(_wire_click)
 	# Music starts on Home (the splash has its own sounds).
 	_music = Music.new()
 	add_child(_music)
@@ -182,7 +203,7 @@ func show_home() -> void:
 	screen.daily_requested.connect(show_daily)
 	screen.shop_requested.connect(show_shop)
 	screen.leaderboard_requested.connect(show_leaderboard)
-	screen.set_leaderboard_rank(_week_rank())
+	screen.set_leaderboard_rank(_tier_rank() if _ranking.joined else 0)
 	screen.set_shop_gift(func() -> bool: return _shop.gift_ready(get_today()))
 
 
@@ -210,6 +231,11 @@ func show_profile() -> void:
 	screen.back_requested.connect(show_home)
 	screen.achievements_requested.connect(show_achievements)
 	screen.customize_requested.connect(show_customize)
+	screen.set_wallet(_shop.coins(), _shop.diamonds())
+	screen.shop_requested.connect(show_shop)
+	if _ranking.joined:
+		screen.show_tier(_ranking.tier, _tier_rank())
+		screen.tier_requested.connect(show_leaderboard.bind(true))
 
 
 ## Profile → CUSTOMIZE: avatars, frames and name plates, with a live preview.
@@ -256,24 +282,73 @@ func show_shop() -> void:
 	var screen := _show_screen(_scene("shop_screen_scene")) as ShopScreen
 	if screen == null:
 		return
+	_setup_shop(screen)
+	screen.back_requested.connect(show_home)
+
+
+func _setup_shop(screen: ShopScreen) -> void:
 	screen.setup(_shop, _hints, _daily, get_today(), _profile.player_name, _settings.reduced_motion, AvatarCatalog.resolve(_profile.avatar_id, _progress.get_highest_completed_level()))
 	screen.set_worn(get_arrow_theme(), get_chain_skin(), _feedback)
 	screen.equip_requested.connect(func(item: String) -> void:
 		_equip_shop_item(item)
 		screen.set_worn(get_arrow_theme(), get_chain_skin()))
-	screen.back_requested.connect(show_home)
 
 
-## Home → the leaderboard.
-func show_leaderboard() -> void:
+## The Shop over a level (Out of moves → Shop): the level waits underneath,
+## paused and not drawn, and Back returns to it with the new coins.
+var _shop_over_game: ShopScreen
+
+
+func _open_shop_over_game() -> void:
+	if _shop_over_game != null:
+		return
+	var scene := _scene("shop_screen_scene")
+	if scene == null:
+		return
+	FramePacer.wake(3.0)
+	_shop_over_game = scene.instantiate() as ShopScreen
+	_overlay_container.add_child(_shop_over_game)
+	_setup_shop(_shop_over_game)
+	_shop_over_game.back_requested.connect(_close_shop_over_game)
+	_rest_covered_screen()
+	_shop_over_game.modulate.a = 0.0
+	_shop_over_game.create_tween().tween_property(_shop_over_game, "modulate:a", 1.0, SCREEN_FADE_SECONDS)
+	# Straight to the coin packs, once the page is laid out.
+	await get_tree().process_frame
+	if _shop_over_game != null:
+		_shop_over_game.show_coin_packs()
+
+
+func _close_shop_over_game() -> void:
+	if _shop_over_game == null:
+		return
+	_shop_over_game.queue_free()
+	_shop_over_game = null
+	_rest_covered_screen()
+	FramePacer.wake(1.0)
+	var game := _current_screen as GameScreen
+	if game != null:
+		game.refresh_coins()
+
+
+func is_shop_over_game() -> bool:
+	return _shop_over_game != null
+
+
+func get_shop_over_game() -> ShopScreen:
+	return _shop_over_game
+
+
+## Home → the leaderboard; Profile's tier → My tier ([param my_tier]).
+func show_leaderboard(my_tier: bool = false) -> void:
 	_note_ranking()
 	var screen := _show_screen(_scene("leaderboard_screen_scene")) as LeaderboardScreen
 	if screen == null:
 		return
-	screen.back_requested.connect(show_home)
+	screen.back_requested.connect(show_profile if my_tier else show_home)
 	screen.play_requested.connect(show_game)
 	screen.shop_requested.connect(_show_shop_from_leaderboard)
-	screen.setup(_ranking, _ranking_source, _profile, _ranked_player, _feedback, _settings.reduced_motion)
+	screen.setup(_ranking, _ranking_source, _profile, _ranked_player, _feedback, _settings.reduced_motion, my_tier)
 
 
 ## "See in Shop" on a player's card; back returns to the leaderboard.
@@ -296,7 +371,7 @@ func _ranked_player(period: String) -> Dictionary:
 	if period == LeaderboardSource.WEEK:
 		points = _ranking.week_points()
 	elif period == LeaderboardSource.LAST_WEEK:
-		points = int(_ranking.get_results().get("points", 0))
+		points = _ranking.get_last_week_points()
 	var found := _progress.get_vault_prizes()
 	return {
 		"id": "me",
@@ -304,8 +379,10 @@ func _ranked_player(period: String) -> Dictionary:
 		"name": _profile.player_name if not _profile.player_name.is_empty() else "Player",
 		"country": _profile.country,
 		"avatar": AvatarCatalog.resolve(_profile.avatar_id, level),
+		"photo": ProfilePhoto.version(),
 		"frame": FrameCatalog.resolve(_profile.frame_id, _achievements, level, _wearable_vault_prizes()),
 		"plate": _profile.plate_id if NamePlate.is_unlocked(_profile.plate_id, _wearable_vault_prizes()) else "",
+		"tier": _ranking.tier,
 		"points": points,
 		"all_points": _progress.get_points(),
 		"level": level,
@@ -317,16 +394,51 @@ func _ranked_player(period: String) -> Dictionary:
 
 func _note_ranking() -> void:
 	_ranking.note_points(_progress.get_points(), LeaderboardWeek.now())
+	if _ranking_source is FirebaseLeaderboard and _ranking.joined:
+		(_ranking_source as FirebaseLeaderboard).upload(_ranked_player(LeaderboardSource.WEEK))
 
 
-## This week's place in the world for Home's badge (0: not joined, or no
-## points yet).
-func _week_rank() -> int:
-	var demo := _ranking_source as DemoLeaderboard
-	if not _ranking.joined or demo == null:
-		return _ranking.last_seen(LeaderboardSource.key(LeaderboardSource.GLOBAL, LeaderboardSource.WEEK))
+## Real players when Firebase is set up (config/firebase.cfg) and a screen
+## is there: headless runs (tests, pictures) keep the demo players.
+func _start_online() -> void:
+	if not online or DisplayServer.get_name() == "headless":
+		return
+	var client := FirebaseClient.new()
+	if not client.is_configured():
+		client.free()
+		return
+	_firebase = client
+	PhotoCache.client = client
+	client.name = "Firebase"
+	add_child(client)
+	_ranking_source = FirebaseLeaderboard.new(client, _ranking)
+	# The Monday tier move waits for the real place in the group.
+	_ranking.referee = Callable()
+	_catch_up_online.call_deferred()
+
+
+## A finished week's tier move, then the player's score (in the background).
+func _catch_up_online() -> void:
+	var source := _ranking_source as FirebaseLeaderboard
+	if source == null:
+		return
+	await source.settle_pending()
+	if _ranking.joined:
+		await source.upload(_ranked_player(LeaderboardSource.WEEK), true)
+
+
+func get_firebase() -> FirebaseClient:
+	return _firebase
+
+
+## The place in the tier's group of 100 (0: no points yet).
+func _tier_rank() -> int:
 	var points := _ranking.week_points()
-	return DemoLeaderboard.rank_for(LeaderboardSource.key(LeaderboardSource.GLOBAL, LeaderboardSource.WEEK), points) if points > 0 else 0
+	if points <= 0:
+		return 0
+	if _ranking_source is FirebaseLeaderboard:
+		return (_ranking_source as FirebaseLeaderboard).group_rank
+	return DemoLeaderboard.group_rank(_ranking.tier, points) if _ranking_source is DemoLeaderboard else 0
 
 
 ## TEST: each page of the leaderboard, on a saved file of its own.
@@ -341,13 +453,31 @@ func show_test_leaderboard(kind: String) -> void:
 		store.join()
 	store.note_points(points, now - LeaderboardWeek.SECONDS if kind == "ranking_results" else now)
 	store.note_points(points, now)
+	# "ranking_tier_3": My tier; "ranking_up_4", "ranking_down_2",
+	# "ranking_stay_2", "ranking_idle_2": the week's news for that tier.
+	var parts := kind.split("_")
+	if parts.size() == 3:
+		var tier := int(parts[2])
+		var week := LeaderboardWeek.index_of(now) - 1
+		match parts[1]:
+			"tier":
+				store.tier = tier
+			"up":
+				store.tell_tier_news(week, tier - 1, tier, 8 if tier >= Tiers.DIAMOND else 28, points)
+			"stay":
+				store.tell_tier_news(week, tier, tier, 41, points)
+			"down":
+				store.tell_tier_news(week, tier + 1, tier, 82, 120)
+			"idle":
+				store.tell_tier_news(week, tier + 1, tier, 0, 0)
 	screen.back_requested.connect(show_home)
 	screen.play_requested.connect(show_game)
 	screen.shop_requested.connect(_show_shop_from_leaderboard)
 	screen.setup(store, source, _profile, func(period: String) -> Dictionary:
 		var me := _ranked_player(period)
 		me["points"] = points
-		return me, _feedback, _settings.reduced_motion)
+		me["tier"] = store.tier
+		return me, _feedback, _settings.reduced_motion, parts.size() == 3)
 
 
 func get_ranking() -> LeaderboardStore:
@@ -392,6 +522,7 @@ func show_daily_game() -> void:
 	screen.settings_requested.connect(open_settings)
 	screen.challenge_finished.connect(show_daily)
 	screen.setup(_levels, _progress, _achievements, _feedback, _settings.reduced_motion, _ads)
+	screen.set_shop_store(_shop)
 	screen.set_arrow_theme(get_arrow_theme())
 	var today := get_today()
 	_challenges.known_twists = _progress.get_known_twists()
@@ -426,6 +557,7 @@ func show_game() -> void:
 	screen.setup(_levels, _progress, _achievements, _feedback, _settings.reduced_motion, _ads)
 	screen.set_arrow_theme(get_arrow_theme())
 	screen.set_hint_store(_hints)
+	screen.set_shop_store(_shop)
 	screen.play_level(_progress.get_next_level_number())
 
 
@@ -440,6 +572,7 @@ func open_vault() -> void:
 		_vault_sheet.open_requested.connect(_open_vault_chest)
 		_vault_sheet.closed.connect(_on_vault_closed)
 		_vault_sheet.rewards_requested.connect(open_rewards)
+		_vault_sheet.visibility_changed.connect(_rest_covered_screen)
 	_overlay_container.move_child(_vault_sheet, -1)
 	if _feedback != null:
 		_feedback.play(Feedback.Sound.BUTTON)
@@ -470,14 +603,22 @@ func get_rewards_screen() -> RewardsScreen:
 	return _rewards
 
 
+## What a chest of hints or of coins and diamonds adds.
+func _grant_chest(prize: Dictionary) -> void:
+	if prize.get("kind", "") == VaultTrack.KIND_HINTS:
+		_hints.add_hints(int(prize["hints"]))
+	elif prize.get("kind", "") == VaultTrack.KIND_WALLET:
+		_shop.add_coins(int(prize["coins"]))
+		_shop.add_diamonds(int(prize["diamonds"]))
+
+
 ## The Vault's OPEN CHEST: the prize is drawn and saved at once, then the
 ## chest opens over the Vault and reveals it.
 func _open_vault_chest() -> void:
 	var prize := _progress.open_vault_chest()
 	if prize.is_empty():
 		return
-	if prize["kind"] == VaultTrack.KIND_HINTS:
-		_hints.add_hints(int(prize["hints"]))
+	_grant_chest(prize)
 	_testing_chest = false
 	_show_chest_opening(prize)
 
@@ -673,6 +814,7 @@ func show_test_level(number: int) -> GameScreen:
 	screen.setup(_levels, _progress, _achievements, _feedback, _settings.reduced_motion, _ads)
 	screen.set_arrow_theme(get_arrow_theme())
 	screen.set_hint_store(_hints)
+	screen.set_shop_store(_shop)
 	screen.play_level(number)
 	return screen
 
@@ -712,10 +854,14 @@ func _apply_arrow_theme() -> void:
 ## drawn meanwhile.
 func _rest_covered_screen() -> void:
 	var rewards := _rewards != null and _rewards.visible
-	_screen_container.visible = not rewards and not (_settings_panel != null and _settings_panel.is_covering())
+	var shop := _shop_over_game != null
+	_screen_container.visible = not rewards and not shop and not (_settings_panel != null and _settings_panel.is_covering())
 	if _vault_sheet != null:
 		# (Still open, as is_vault_open says; only not drawn.)
 		_vault_sheet.visibility_layer = 0 if rewards else 1
+	# Under the Vault the screen still shows (dimmed) but holds still: its
+	# moving bits would paint the whole screen again 30 times a second.
+	_screen_container.process_mode = Node.PROCESS_MODE_DISABLED if is_vault_open() or shop else Node.PROCESS_MODE_INHERIT
 
 
 func is_settings_open() -> bool:
@@ -725,6 +871,9 @@ func is_settings_open() -> bool:
 ## Android back: closes Settings, otherwise lets the current screen handle
 ## it; if nothing does (Home), the app exits.
 func handle_back() -> void:
+	if _shop_over_game != null:
+		_shop_over_game.handle_back()
+		return
 	if _rewards != null and _rewards.visible:
 		_rewards.handle_back()
 		return
@@ -808,6 +957,10 @@ func _show_screen(screen_scene: PackedScene, fade_in: bool = true) -> Node:
 	if screen_scene == null:
 		push_error("Main: screen scene is not assigned.")
 		return null
+	if _shop_over_game != null:
+		_shop_over_game.queue_free()
+		_shop_over_game = null
+		_rest_covered_screen()
 	if _current_screen != null:
 		# Stop it right away (e.g. the splash's sound cues), not at frame end.
 		if _current_screen.has_method("dismiss"):
@@ -818,6 +971,7 @@ func _show_screen(screen_scene: PackedScene, fade_in: bool = true) -> Node:
 	if _current_screen is GameScreen:
 		# A level needs none of the crown's or the chest's pictures.
 		SovereignFrame.free_sheets()
+		(_current_screen as GameScreen).shop_requested.connect(_open_shop_over_game)
 	_screen_container.add_child(_current_screen)
 	var canvas_item := _current_screen as CanvasItem
 	if fade_in and canvas_item != null:
@@ -843,3 +997,22 @@ func _scene(property: String) -> PackedScene:
 			scene = ResourceLoader.load_threaded_get(path) as PackedScene
 		set(property, scene)
 	return scene
+
+
+## A button anywhere: its tap clicks. Switches, toggles and tabs tick.
+## Opt out with the meta "no_click"; "click_if" (() -> bool) can hold the
+## click back (a scroll that ended over a button); "click" = "tick" ticks.
+func _wire_click(node: Node) -> void:
+	if not node is BaseButton or node.has_meta("_clicks"):
+		return
+	node.set_meta("_clicks", true)
+	(node as BaseButton).pressed.connect(_on_button_click.bind(node))
+
+
+func _on_button_click(button: BaseButton) -> void:
+	if _feedback == null or button.has_meta("no_click"):
+		return
+	if button.has_meta("click_if") and not (button.get_meta("click_if") as Callable).call():
+		return
+	var tick: bool = button is CheckButton or button is CheckBox or button.toggle_mode or button.get_meta("click", "") == "tick"
+	_feedback.play(Feedback.Sound.TICK if tick else Feedback.Sound.BUTTON)

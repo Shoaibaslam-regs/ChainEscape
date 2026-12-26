@@ -84,11 +84,17 @@ func _process(_delta: float) -> void:
 		_update()
 
 
+## The shapes of the masks from add_mask(), kept the same as the card.
+var _mask_shapes: Array[StyleBoxFlat] = []
+
+
 ## A layer for art bigger than the card (a glow): cut to the round corners.
 ## (Clipping by the card itself leaves a square, as it is drawn by a shader.)
 func add_mask() -> Panel:
 	var shape := StyleBoxFlat.new()
 	shape.set_corner_radius_all(roundi(radius))
+	# setup() may set the corners later: the mask follows them (_update).
+	_mask_shapes.append(shape)
 	var mask := Panel.new()
 	mask.add_theme_stylebox_override("panel", shape)
 	mask.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -113,6 +119,8 @@ func setup(from: Color, to: Color, edge: Color, corner: float, edge_width: float
 
 func _update() -> void:
 	_light = Palette.is_light
+	for shape: StyleBoxFlat in _mask_shapes:
+		shape.set_corner_radius_all(roundi(radius))
 	var shader := material as ShaderMaterial
 	var middle := _mode(mid_color) if mid_color.a > 0.0 else _mode(from_color).lerp(_mode(to_color), 0.5)
 	shader.set_shader_parameter("box_size", size)

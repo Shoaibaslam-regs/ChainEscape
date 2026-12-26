@@ -1,7 +1,7 @@
 class_name SovereignFrame
 extends Control
 ## The Sovereign Crown (Mythic) avatar frame, played from the artist's pack
-## (assets/Sovereign_Crown_Mythic, spec.json), packed into sheets by
+## (art_sources/sovereign/original_pack, spec.json), packed into sheets by
 ## art_sources/sovereign (make_sheets.py, pack_sheets.gd):
 ## - idle, always on while visible: 01 golden energy flow (4 s), 02 crown
 ##   glow (2 s), 03 gemstone shimmer (3 s), 05 magical particles (4 s), all

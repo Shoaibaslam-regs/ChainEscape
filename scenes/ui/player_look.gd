@@ -34,7 +34,9 @@ func _init() -> void:
 	resized.connect(_layout)
 
 
-func dress(avatar: String, frame: String) -> void:
+## [param player]: whose look it is (their "id", "photo" version, "me"),
+## for a player's own photo.
+func dress(avatar: String, frame: String, player: Dictionary = {}) -> void:
 	avatar_id = avatar
 	frame_id = String(FrameCatalog.find(frame)["id"])
 	_shown += 1
@@ -46,7 +48,18 @@ func dress(avatar: String, frame: String) -> void:
 	for entry: Dictionary in AvatarCatalog.AVATARS:
 		if entry["id"] == avatar:
 			picture = entry["texture"]
-	if picture.is_empty():
+	if avatar == AvatarCatalog.PHOTO:
+		_avatar.texture = AvatarCatalog.BADGE_TEXTURE
+		if player.get("me", false) or not player.has("id"):
+			_show_photo(ProfilePhoto.texture())
+		else:
+			_loading += 1
+			var now := _shown
+			PhotoCache.fetch(String(player["id"]), int(player.get("photo", 0)), func(texture: Texture2D) -> void:
+				if now == _shown and is_instance_valid(self):
+					_show_photo(texture)
+					_one_in())
+	elif picture.is_empty():
 		_avatar.texture = AvatarCatalog.BADGE_TEXTURE
 	else:
 		_fetch(picture, func(texture: Texture2D) -> void:
@@ -58,6 +71,13 @@ func dress(avatar: String, frame: String) -> void:
 			_frame.frame_id = frame_id)
 	_layout()
 	_one_in()
+
+
+func _show_photo(texture: Texture2D) -> void:
+	if texture == null:
+		return
+	_avatar.texture = texture
+	_avatar.material = _circle()
 
 
 func get_frame() -> AnimatedFrame:

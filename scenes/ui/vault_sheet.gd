@@ -224,7 +224,7 @@ func _fill_odds(owned: PackedStringArray) -> void:
 		done.name = "Chip"
 		done.theme_type_variation = &"CaptionLabel"
 		done.add_theme_font_size_override("font_size", 21)
-		done.text = "Every prize found · chests now hold +%d hints" % VaultTrack.HINTS_PER_CHEST
+		done.text = "Every prize found · chests now hold %d coins + %d diamonds" % [VaultTrack.WALLET_COINS, VaultTrack.WALLET_DIAMONDS]
 		var holder := Control.new()
 		holder.custom_minimum_size = done.get_combined_minimum_size()
 		done.name = "Text"

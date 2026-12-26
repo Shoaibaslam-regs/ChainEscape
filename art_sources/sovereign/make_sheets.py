@@ -1,4 +1,4 @@
-"""Packs the Sovereign Crown pack (assets/Sovereign_Crown_Mythic) into
+"""Packs the Sovereign Crown pack (art_sources/sovereign/original_pack) into
 phone-sized sprite sheets in art_sources/sovereign/sheets/ (then run
 pack_sheets.gd, which packs them for the game).
 
@@ -26,7 +26,7 @@ import sys
 from PIL import Image, ImageChops, ImageFilter, ImageStat
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-SRC = os.path.join(ROOT, "assets", "Sovereign_Crown_Mythic")
+SRC = os.path.join(ROOT, "art_sources", "sovereign", "original_pack")
 OUT = os.path.join(ROOT, "art_sources", "sovereign", "sheets")
 GAME = os.path.join(ROOT, "assets", "frames", "sovereign")
 CANVAS = 1400

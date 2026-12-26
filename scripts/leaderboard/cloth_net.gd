@@ -120,8 +120,14 @@ func ring_line(index: int) -> Array[Vector2]:
 	return [Vector2(_ring_at[index].x, _ring_at[index].y), Vector2(held.x, held.y)]
 
 
-func is_held() -> bool:
-	return not _held.is_empty()
+## Where a point of the cloth is now; [param at] from (0, 0) to (1, 1).
+func spot_at(at: Vector2) -> Vector2:
+	var place := at.clampf(0.0, 1.0) * Vector2(COLS - 1, ROWS - 1)
+	var c := mini(int(place.x), COLS - 2)
+	var r := mini(int(place.y), ROWS - 2)
+	var i := r * COLS + c
+	var spot := pos[i].lerp(pos[i + 1], place.x - c).lerp(pos[i + COLS].lerp(pos[i + COLS + 1], place.x - c), place.y - r)
+	return Vector2(spot.x, spot.y)
 
 
 ## The furthest any point is from its place at rest.

@@ -121,16 +121,6 @@ static func line(words: String, size: float, weight: int, color: Color) -> Label
 	return label
 
 
-## The big gold word (PERFECT!, ACHIEVEMENTS).
-static func gold_title(words: String, size: float, look: Dictionary) -> MetalLabel:
-	var label := MetalLabel.new()
-	style(label, size, 700, Color.WHITE)
-	label.colors.assign(look["gold"])
-	label.text = words
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	return label
-
-
 # --- Boxes -----------------------------------------------------------------------
 
 ## A flat rounded box, top-to-bottom [param colors], with a thin edge. Its

@@ -1,0 +1,8 @@
+{
+  "indexes": [
+    {"collectionGroup": "scores", "queryScope": "COLLECTION", "fields": [{"fieldPath": "group", "order": "ASCENDING"}, {"fieldPath": "points", "order": "DESCENDING"}]},
+    {"collectionGroup": "scores", "queryScope": "COLLECTION", "fields": [{"fieldPath": "country", "order": "ASCENDING"}, {"fieldPath": "points", "order": "DESCENDING"}]},
+    {"collectionGroup": "players", "queryScope": "COLLECTION", "fields": [{"fieldPath": "country", "order": "ASCENDING"}, {"fieldPath": "all_points", "order": "DESCENDING"}]}
+  ],
+  "fieldOverrides": []
+}

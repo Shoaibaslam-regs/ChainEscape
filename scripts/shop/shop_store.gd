@@ -1,7 +1,7 @@
 class_name ShopStore
 extends RefCounted
 ## The Shop's offline state, saved in user://shop.cfg: what the player owns,
-## the day the Free Daily Gift was last claimed and when the Starter Bundle's
+## their coins and diamonds, the 7-day check-in and when the Starter Bundle's
 ## month began. Hints and Streak Freezes bought here go straight into
 ## HintStore and DailyStore.
 ##
@@ -16,7 +16,27 @@ const SECTION := "shop"
 const FORMAT_VERSION := 1
 ## The Starter Bundle is offered for this long after the Shop first opens.
 const STARTER_SECONDS := 30 * 24 * 3600
-const GIFT_HINTS := 1
+## Diamonds every new player starts with.
+## Coins for a level's first clear, by stars (1, 2, 3).
+const LEVEL_COINS: Array[int] = [5, 10, 15]
+## Coins for solving the day's Daily (once a day).
+const DAILY_COINS := 15
+## Daily streak milestones: days -> coins.
+const STREAK_COINS := {7: 30, 30: 100, 100: 400}
+## Out of moves: one more move for this many coins.
+const MOVE_COINS := 200
+const WELCOME_DIAMONDS := 10
+## The 7-day check-in: coins for days 1-6, diamonds on day 7. Missing a day
+## starts again at day 1.
+const CHECKIN_COINS: Array[int] = [20, 20, 20, 30, 30, 30, 0]
+const CHECKIN_DIAMONDS: Array[int] = [0, 0, 0, 0, 0, 0, 5]
+## An achievement: coins by its medal (bronze, silver, gold), and diamonds.
+const ACHIEVEMENT_COINS: Array[int] = [10, 20, 40]
+const ACHIEVEMENT_DIAMONDS := 2
+## Diamonds for a week finished in the top 10 of a tier's group of 100, by
+## tier: Bronze to Amethyst the same for every top-10 place; Diamond and
+## Legend by place (1st, 2nd...), nothing past the list.
+const TIER_DIAMONDS: Array[Array] = [[3], [5], [8], [10], [30, 20, 10], [50, 30, 25, 10, 10, 10, 10, 10, 10, 10]]
 ## A free Sovereign Crown for a Daily streak this long.
 const CROWN_STREAK := 100
 
@@ -39,10 +59,29 @@ const THEME_CORAL := "theme_coral_reef"
 const THEME_BLACK := "theme_black"
 const CHAIN_BUTTERFLY := "chain_butterfly_court"
 const CHAIN_PHOENIX := "chain_phoenix_flight"
+## Paid with coins only.
+const HINT_COIN := "hint_coins"
+const FREEZE_COIN := "freeze_coins"
+const COINS_500 := "coins_500"
+const COINS_1080 := "coins_1080"
+const COINS_3000 := "coins_3000"
+const COINS_6150 := "coins_6150"
+const COINS_13000 := "coins_13000"
+const GEMS_10 := "diamonds_10"
+const GEMS_55 := "diamonds_55"
+const GEMS_120 := "diamonds_120"
+const GEMS_260 := "diamonds_260"
+
+## How a product is paid for.
+const MONEY := "money"
+const COINS := "coins"
+const DIAMONDS := "diamonds"
 
 ## Every product. "price" is the US placeholder shown until the store gives
-## local prices. "once": bought one time (owned for good). "hints" /
-## "freezes": what a purchase adds. "items": what it unlocks.
+## local prices (no "price": not sold for money). "coin_cost" /
+## "diamond_cost": its price in coins or diamonds. "once": bought one time
+## (owned for good). "hints" / "freezes" / "coins" / "diamonds": what a
+## purchase adds. "items": what it unlocks.
 const PRODUCTS: Dictionary[String, Dictionary] = {
 	HINTS_5: {"name": "5 Hints", "price": "$0.99", "hints": 5},
 	HINTS_20: {"name": "20 Hints", "price": "$2.99", "hints": 20},
@@ -51,15 +90,31 @@ const PRODUCTS: Dictionary[String, Dictionary] = {
 	FREEZE_3: {"name": "3 Streak Freezes", "price": "$1.99", "freezes": 3},
 	REMOVE_ADS: {"name": "Remove Ads", "price": "$3.99", "once": true, "items": [REMOVE_ADS]},
 	STARTER: {"name": "Welcome pack", "price": "$4.99", "worth": "$7.97", "once": true, "hints": 20, "freezes": 1, "items": [REMOVE_ADS]},
-	ROYAL_SET: {"name": "The Royal Set", "price": "$21.99", "worth": "$23.98", "once": true, "items": [SOVEREIGN_CROWN, ROYAL_PLATE]},
-	SOVEREIGN_CROWN: {"name": "Sovereign Crown", "price": "$19.99", "once": true, "items": [SOVEREIGN_CROWN]},
-	THEME_EMBER: {"name": "Ember Forge", "price": "$1.99", "once": true, "items": [THEME_EMBER]},
-	THEME_MOONLIT: {"name": "Moonlit", "price": "$1.99", "once": true, "items": [THEME_MOONLIT]},
-	THEME_CORAL: {"name": "Coral Reef", "price": "$1.99", "once": true, "items": [THEME_CORAL]},
-	THEME_BLACK: {"name": "Astralite Cosmic", "price": "$1.99", "once": true, "items": [THEME_BLACK]},
-	CHAIN_BUTTERFLY: {"name": "Butterfly Court", "price": "$2.99", "once": true, "items": [CHAIN_BUTTERFLY]},
-	CHAIN_PHOENIX: {"name": "Phoenix Flight", "price": "$2.99", "once": true, "items": [CHAIN_PHOENIX]},
+	ROYAL_SET: {"name": "The Royal Set", "price": "$32.99", "worth": "$34.98", "once": true, "items": [SOVEREIGN_CROWN, ROYAL_PLATE]},
+	SOVEREIGN_CROWN: {"name": "Sovereign Crown", "price": "$29.99", "once": true, "items": [SOVEREIGN_CROWN]},
+	ROYAL_PLATE: {"name": "Royal Name Plate", "price": "$4.99", "once": true, "items": [ROYAL_PLATE]},
+	THEME_EMBER: {"name": "Ember Forge", "price": "$9.99", "diamond_cost": 300, "once": true, "items": [THEME_EMBER]},
+	THEME_MOONLIT: {"name": "Moonlit", "price": "$6.99", "coin_cost": 5000, "once": true, "items": [THEME_MOONLIT]},
+	THEME_CORAL: {"name": "Coral Reef", "price": "$6.99", "coin_cost": 5000, "once": true, "items": [THEME_CORAL]},
+	THEME_BLACK: {"name": "Astralite Cosmic", "price": "$9.99", "diamond_cost": 300, "once": true, "items": [THEME_BLACK]},
+	CHAIN_BUTTERFLY: {"name": "Butterfly Court", "price": "$6.99", "diamond_cost": 100, "once": true, "items": [CHAIN_BUTTERFLY]},
+	CHAIN_PHOENIX: {"name": "Phoenix Flight", "price": "$6.99", "diamond_cost": 100, "once": true, "items": [CHAIN_PHOENIX]},
+	HINT_COIN: {"name": "1 Hint", "coin_cost": 100, "hints": 1},
+	FREEZE_COIN: {"name": "1 Streak Freeze", "coin_cost": 400, "freezes": 1},
+	COINS_500: {"name": "500 Coins", "price": "$0.99", "coins": 500},
+	COINS_1080: {"name": "1,080 Coins", "price": "$1.99", "coins": 1080},
+	COINS_3000: {"name": "3,000 Coins", "price": "$4.99", "coins": 3000},
+	COINS_6150: {"name": "6,150 Coins", "price": "$9.99", "coins": 6150},
+	COINS_13000: {"name": "13,000 Coins", "price": "$19.99", "coins": 13000},
+	GEMS_10: {"name": "10 Diamonds", "price": "$0.99", "diamonds": 10},
+	GEMS_55: {"name": "55 Diamonds", "price": "$4.99", "diamonds": 55},
+	GEMS_120: {"name": "120 Diamonds", "price": "$9.99", "diamonds": 120},
+	GEMS_260: {"name": "260 Diamonds", "price": "$19.99", "diamonds": 260},
 }
+
+## The diamond packs, smallest first (for "get more").
+const GEM_PACKS: Array[String] = [GEMS_10, GEMS_55, GEMS_120, GEMS_260]
+const COIN_PACKS: Array[String] = [COINS_500, COINS_1080, COINS_3000, COINS_6150, COINS_13000]
 
 ## For testing only: purchases complete at once, free. Set false (and
 ## connect store billing) for anything players get.
@@ -76,8 +131,12 @@ var daily: DailyStore
 var path: String
 var _owned: Dictionary[String, bool] = {}
 var _bought: Dictionary[String, bool] = {}
-var _gift_day: String = ""
 var _starter_start: int = 0
+var _coins := 0
+var _diamonds := WELCOME_DIAMONDS
+## Check-in days claimed in the current run (0-7) and the last day claimed.
+var _check_count := 0
+var _check_day: String = ""
 
 
 func _init(p_path: String = DEFAULT_PATH) -> void:
@@ -87,8 +146,11 @@ func _init(p_path: String = DEFAULT_PATH) -> void:
 func load_shop() -> void:
 	_owned.clear()
 	_bought.clear()
-	_gift_day = ""
 	_starter_start = 0
+	_coins = 0
+	_diamonds = WELCOME_DIAMONDS
+	_check_count = 0
+	_check_day = ""
 	if not FileAccess.file_exists(path):
 		return
 	var file := ConfigFile.new()
@@ -101,8 +163,11 @@ func load_shop() -> void:
 			for id: Variant in list:
 				if id is String:
 					(_owned if key == "owned" else _bought)[id] = true
-	var gift: Variant = file.get_value(SECTION, "gift_day", "")
-	_gift_day = gift if gift is String else ""
+	_coins = _count(file.get_value(SECTION, "coins", 0))
+	_diamonds = _count(file.get_value(SECTION, "diamonds", WELCOME_DIAMONDS))
+	_check_count = clampi(_count(file.get_value(SECTION, "check_count", 0)), 0, 7)
+	var day: Variant = file.get_value(SECTION, "check_day", "")
+	_check_day = day if day is String else ""
 	var start: Variant = file.get_value(SECTION, "starter_start", 0)
 	_starter_start = maxi(start, 0) if start is int else 0
 
@@ -112,12 +177,106 @@ func save_shop() -> bool:
 	file.set_value(SECTION, "version", FORMAT_VERSION)
 	file.set_value(SECTION, "owned", _owned.keys())
 	file.set_value(SECTION, "bought", _bought.keys())
-	file.set_value(SECTION, "gift_day", _gift_day)
+	file.set_value(SECTION, "coins", _coins)
+	file.set_value(SECTION, "diamonds", _diamonds)
+	file.set_value(SECTION, "check_count", _check_count)
+	file.set_value(SECTION, "check_day", _check_day)
 	file.set_value(SECTION, "starter_start", _starter_start)
 	var result := file.save(path)
 	if result != OK:
 		push_warning("ShopStore: could not save %s (%s)." % [path, error_string(result)])
 	return result == OK
+
+
+static func _count(value: Variant) -> int:
+	return maxi(value, 0) if value is int else 0
+
+
+func coins() -> int:
+	return _coins
+
+
+func diamonds() -> int:
+	return _diamonds
+
+
+## Adds earned coins (levels, the Daily, chests...).
+## Coins for a level cleared for the first time with [param stars].
+static func level_coins(stars: int) -> int:
+	return LEVEL_COINS[clampi(stars, 1, LEVEL_COINS.size()) - 1]
+
+
+## Coins for the day's first Daily solve that brings the streak to
+## [param streak] (the milestone bonus on 7, 30 and 100 days).
+static func daily_coins(streak: int) -> int:
+	return DAILY_COINS + int(STREAK_COINS.get(streak, 0))
+
+
+## Coins for an achievement of [param medal] (1 bronze, 2 silver, 3 gold).
+static func achievement_coins(medal: int) -> int:
+	return ACHIEVEMENT_COINS[clampi(medal, 1, ACHIEVEMENT_COINS.size()) - 1]
+
+
+## Diamonds for finishing a week at [param rank] of the group in [param tier].
+static func tier_diamonds(tier: int, rank: int) -> int:
+	if rank < 1 or rank > 10:
+		return 0
+	var prizes: Array = TIER_DIAMONDS[Tiers.valid(tier)]
+	if prizes.size() == 1:
+		return int(prizes[0])
+	return int(prizes[rank - 1]) if rank <= prizes.size() else 0
+
+
+## Spends [param amount] coins (e.g. one more move); false if too few.
+func spend_coins(amount: int) -> bool:
+	if amount <= 0 or _coins < amount:
+		return false
+	_coins -= amount
+	save_shop()
+	changed.emit()
+	return true
+
+
+func add_coins(amount: int) -> void:
+	if amount <= 0:
+		return
+	_coins += amount
+	save_shop()
+	changed.emit()
+
+
+func add_diamonds(amount: int) -> void:
+	if amount <= 0:
+		return
+	_diamonds += amount
+	save_shop()
+	changed.emit()
+
+
+## What [param product] costs in [param currency] (COINS or DIAMONDS); 0
+## when it is not sold that way.
+static func cost_of(product: String, currency: String) -> int:
+	var info: Dictionary = PRODUCTS.get(product, {})
+	match currency:
+		COINS:
+			return int(info.get("coin_cost", 0))
+		DIAMONDS:
+			return int(info.get("diamond_cost", 0))
+	return 0
+
+
+## How many more coins or diamonds [param product] needs (0: enough).
+func short_of(product: String, currency: String) -> int:
+	var have := _coins if currency == COINS else _diamonds
+	return maxi(cost_of(product, currency) - have, 0)
+
+
+## The smallest diamond pack that covers [param missing] diamonds.
+static func pack_for(missing: int) -> String:
+	for pack: String in GEM_PACKS:
+		if int(PRODUCTS[pack]["diamonds"]) >= missing:
+			return pack
+	return GEM_PACKS[-1]
 
 
 ## True when [param item] (a product id or an item a bundle unlocks) is owned.
@@ -150,7 +309,7 @@ func only_plate_left() -> bool:
 
 
 ## The Royal Set's price for a player who already owns the Sovereign Crown.
-const ROYAL_UPGRADE_PRICE := "$3.99"
+const ROYAL_UPGRADE_PRICE := "$4.99"
 
 
 ## The price shown for [param product] (the Royal Set drops once the
@@ -158,6 +317,8 @@ const ROYAL_UPGRADE_PRICE := "$3.99"
 func price_of(product: String) -> String:
 	if product == ROYAL_SET and holds(SOVEREIGN_CROWN):
 		return ROYAL_UPGRADE_PRICE
+	if product == ROYAL_SET and owns(ROYAL_PLATE):
+		return PRODUCTS[SOVEREIGN_CROWN]["price"]
 	return PRODUCTS.get(product, {}).get("price", "")
 
 
@@ -184,28 +345,47 @@ func owns_crown(best_streak: int) -> bool:
 
 ## True when [param product] can be bought now: a one-time product not yet
 ## bought, and Streak Freezes only when they fit under the most held.
-func can_buy(product: String, freezes_held: int = 0) -> bool:
+## Paid in coins or diamonds ([param currency]), the balance is not checked
+## here: see [method short_of].
+func can_buy(product: String, freezes_held: int = 0, currency: String = MONEY) -> bool:
 	if not PRODUCTS.has(product):
 		return false
 	var info: Dictionary = PRODUCTS[product]
+	if currency == MONEY and not info.has("price"):
+		return false
+	if currency != MONEY and cost_of(product, currency) <= 0:
+		return false
 	if info.get("once", false) and bought(product):
 		return false
 	# Nothing left to unlock (e.g. Remove Ads that came in the Welcome pack).
 	if product != STARTER and owns_all(product):
 		return false
-	if product.begins_with("freeze_"):
+	if int(info.get("freezes", 0)) > 0 and product != STARTER:
 		return freezes_held + int(info["freezes"]) <= DailyStore.MAX_FREEZES
 	return true
 
 
-## Buys [param product] and hands out what it holds. Returns the grant
-## ({product, hints, freezes, items}), or {} when it cannot be bought.
-func buy(product: String, hints: HintStore, daily: DailyStore) -> Dictionary:
+## Buys [param product] (with money, or with coins or diamonds:
+## [param currency]) and hands out what it holds. Returns the grant
+## ({product, hints, freezes, coins, diamonds, items}), or {} when it cannot
+## be bought.
+func buy(product: String, hints: HintStore, daily: DailyStore, currency: String = MONEY) -> Dictionary:
 	var held := daily.freezes() if daily != null else 0
-	if not can_buy(product, held) or not test_purchases:
+	if not can_buy(product, held, currency):
 		return {}
+	if currency == MONEY and not test_purchases:
+		return {}
+	if currency != MONEY and short_of(product, currency) > 0:
+		return {}
+	match currency:
+		COINS:
+			_coins -= cost_of(product, COINS)
+		DIAMONDS:
+			_diamonds -= cost_of(product, DIAMONDS)
 	var info: Dictionary = PRODUCTS[product]
-	var grant := {"product": product, "hints": int(info.get("hints", 0)), "freezes": 0, "items": []}
+	var grant := {"product": product, "hints": int(info.get("hints", 0)), "freezes": 0, "coins": int(info.get("coins", 0)), "diamonds": int(info.get("diamonds", 0)), "items": []}
+	_coins += grant["coins"]
+	_diamonds += grant["diamonds"]
 	if grant["hints"] > 0 and hints != null:
 		hints.add_hints(grant["hints"])
 	for _i: int in int(info.get("freezes", 0)):
@@ -221,22 +401,43 @@ func buy(product: String, hints: HintStore, daily: DailyStore) -> Dictionary:
 	return grant
 
 
-# --- Free Daily Gift ---------------------------------------------------------
+# --- 7-day check-in ----------------------------------------------------------
 
+## The check-in day (1-7) shown on [param today]: today's, claimed or not.
+func checkin_day(today: String) -> int:
+	if _check_day == today:
+		return maxi(_check_count, 1)
+	if _check_count < 7 and DailyDate.is_valid(_check_day) and DailyDate.add_days(_check_day, 1) == today:
+		return _check_count + 1
+	return 1
+
+
+## True while today's check-in waits to be collected.
 func gift_ready(today: String) -> bool:
-	return _gift_day != today
+	return _check_day != today
 
 
-## Claims today's gift into [param hints]; false if it was already claimed.
-func claim_gift(today: String, hints: HintStore) -> bool:
+## What day [param day]'s check-in gives: {coins, diamonds}.
+static func checkin_reward(day: int) -> Dictionary:
+	var index := clampi(day, 1, 7) - 1
+	return {"coins": CHECKIN_COINS[index], "diamonds": CHECKIN_DIAMONDS[index]}
+
+
+## Collects today's check-in. Returns {day, coins, diamonds}, or {} when it
+## was already collected.
+func claim_checkin(today: String) -> Dictionary:
 	if not gift_ready(today):
-		return false
-	_gift_day = today
-	if hints != null:
-		hints.add_hints(GIFT_HINTS)
+		return {}
+	var day := checkin_day(today)
+	var reward := checkin_reward(day)
+	_check_count = day
+	_check_day = today
+	_coins += int(reward["coins"])
+	_diamonds += int(reward["diamonds"])
 	save_shop()
 	changed.emit()
-	return true
+	reward["day"] = day
+	return reward
 
 
 # --- Starter Bundle ----------------------------------------------------------
@@ -265,6 +466,9 @@ func restore() -> int:
 func reset() -> void:
 	_owned.clear()
 	_bought.clear()
-	_gift_day = ""
 	_starter_start = 0
+	_coins = 0
+	_diamonds = WELCOME_DIAMONDS
+	_check_count = 0
+	_check_day = ""
 	save_shop()

@@ -241,6 +241,8 @@ func _show_tab(tab: Tab) -> void:
 		for id: String in NamePlate.PLATES:
 			_grid.add_child(_make_plate_tile(id))
 	elif tab == Tab.AVATAR:
+		if ProfilePhoto.can_pick() or ProfilePhoto.exists():
+			_grid.add_child(_make_photo_tile())
 		_grid.add_child(_make_tile(AvatarCatalog.BADGE, true))
 		for avatar: Dictionary in AvatarCatalog.AVATARS:
 			_grid.add_child(_make_tile(avatar["id"], true))
@@ -305,6 +307,85 @@ func _make_tile(id: String, is_avatar: bool) -> Button:
 
 ## A name plate card: the plate with the player's name on it, its name and
 ## rarity below ("No plate" first).
+## The player's own photo: "+ Your photo" until one is picked (a tap opens the
+## phone's pictures), then the photo itself, chosen by a tap, with a small
+## "Change" button to pick another.
+func _make_photo_tile() -> Button:
+	var id := AvatarCatalog.PHOTO
+	var has := ProfilePhoto.exists()
+	var tile := _make_tile(id, true) if has else Button.new()
+	if not has:
+		tile.name = "Avatar_photo"
+		tile.custom_minimum_size = Vector2(0, 200)
+		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tile.mouse_filter = Control.MOUSE_FILTER_PASS
+		tile.button_down.connect(func() -> void: _scroll_at_press = _scroll.scroll_vertical)
+		tile.pressed.connect(func() -> void:
+			if absi(_scroll.scroll_vertical - _scroll_at_press) <= 8:
+				_pick_photo())
+		var plus := Label.new()
+		plus.text = "+"
+		plus.add_theme_font_override("font", GameTheme.font(800))
+		plus.add_theme_font_size_override("font_size", 64)
+		plus.add_theme_color_override("font_color", Palette.GOLD)
+		plus.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		plus.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		plus.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		plus.offset_bottom = -40
+		plus.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		tile.add_child(plus)
+		var words := Label.new()
+		words.text = "Your photo"
+		words.add_theme_font_override("font", GameTheme.font(700))
+		words.add_theme_font_size_override("font_size", 22)
+		words.add_theme_color_override("font_color", Palette.TEXT)
+		words.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		words.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		words.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+		words.offset_top = -56
+		words.offset_bottom = -18
+		tile.add_child(words)
+		# Always open, never "chosen": no lock, no tick, not in the arrows' list.
+		var box := PopupStyle.secondary_box()
+		box.set_corner_radius_all(30)
+		box.anti_aliasing = true
+		for state: String in ["normal", "hover", "pressed", "focus"]:
+			tile.add_theme_stylebox_override(state, box)
+		return tile
+	var change := Button.new()
+	change.name = "ChangePhoto"
+	change.text = "Change"
+	change.focus_mode = Control.FOCUS_NONE
+	change.add_theme_font_override("font", GameTheme.font(800))
+	change.add_theme_font_size_override("font_size", 18)
+	change.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	change.offset_left = 40
+	change.offset_right = -40
+	change.offset_top = -46
+	change.offset_bottom = -10
+	change.pressed.connect(_pick_photo)
+	tile.add_child(change)
+	return tile
+
+
+func _pick_photo() -> void:
+	ProfilePhoto.pick(func(result: Dictionary) -> void:
+		if not result.get("ok", false):
+			return
+		AvatarCatalog.apply_to(_preview_picture, AvatarCatalog.PHOTO)
+		_on_tile_pressed(AvatarCatalog.PHOTO, true)
+		_show_tab(Tab.AVATAR))
+
+
+## TEST: what a picked picture does (the phone's picker skipped).
+func use_photo_bytes(bytes: PackedByteArray) -> Dictionary:
+	var result := ProfilePhoto.save_from_bytes(bytes)
+	if result["ok"]:
+		_on_tile_pressed(AvatarCatalog.PHOTO, true)
+		_show_tab(Tab.AVATAR)
+	return result
+
+
 func _make_plate_tile(id: String) -> Button:
 	var tile := Button.new()
 	tile.name = "Plate_" + (id if not id.is_empty() else "none")

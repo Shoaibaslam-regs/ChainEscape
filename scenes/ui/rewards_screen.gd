@@ -712,7 +712,7 @@ func _order_rows() -> void:
 
 
 ## The rays start just inside the pedestal's top (so it hides their point)
-## and reach up past the reward.
+## and reach up just past the reward.
 func _place_rays() -> void:
 	var texture := _floor.texture
 	if texture == null or _floor.size.y <= 0.0:
@@ -726,7 +726,8 @@ func _place_rays() -> void:
 	var top := to_local * _stage.global_position
 	for rays: RewardRays in [_rays, _rays_front]:
 		rays.origin = start
-		rays.reach = maxf(start.y - top.y, 100.0) * 1.05
+		# Shorter than the stage is tall: the light ends just above the reward.
+		rays.reach = maxf(start.y - top.y, 100.0) * 0.62
 		rays.mouth = drawn.x * 0.31
 
 

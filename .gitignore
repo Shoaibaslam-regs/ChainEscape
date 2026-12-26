@@ -13,4 +13,10 @@ Godot_v4.7.2-stable_linux.x86_64
 .godot/
 
 # Design source, too big for GitHub (over 100 MB)
-assets/Sovereign_Crown_Mythic.zip
+
+# Firebase client settings, made by tools/firebase_config.py
+/config/firebase.cfg
+
+# Python caches
+__pycache__/
+*.pyc

@@ -4,9 +4,11 @@ extends RefCounted
 ## then generated levels that grow harder up to the generator's limits.
 ##
 ## Among the generated levels (everything seeded, the same for every player):
-## - Vault challenges arrive every 20–30 levels. The first four each debut one
-##   twist (double locks → walls → long chains → hidden links); from the fifth
-##   on they merge two to five twists (more the further you go).
+## - A new twist debuts on fixed levels: 25, then every 50 levels (75, 125 …
+##   725), in TWIST_ORDER.
+## - Vault challenges (a treasure chest each) on CHALLENGE_LEVELS, further
+##   apart as the game goes on (the 21st on level 1000, then every 100). They
+##   use the newest twist met; later ones mix two to five known twists.
 ## - After a debut, the next PRACTICE_LEVELS levels use that twist alone.
 ## - The level after the second twist's practice is the first merge (both).
 ## - From then on ordinary levels randomly get one known twist
@@ -17,12 +19,20 @@ extends RefCounted
 
 ## Generated levels it takes to reach the generator's hardest settings.
 const DIFFICULTY_RAMP_LEVELS := 30
-const FIRST_CHALLENGE_LEVEL := 20
-const CHALLENGE_GAP_MIN := 16
-const CHALLENGE_GAP_MAX := 24
+## The Vaults (a treasure chest each): 21,
+## one for each Vault prize, close together at first and further apart
+## as the game goes on, the last at level 1000; then one every
+## LATE_CHALLENGE_GAP levels.
+const CHALLENGE_LEVELS: Array[int] = [15, 30, 50, 70, 95, 120, 150, 180, 215, 250, 290, 335, 385, 440, 500, 565, 635, 710, 795, 890, 1000]
+const FIRST_CHALLENGE_LEVEL := 15
+const LATE_CHALLENGE_GAP := 100
+## A new twist (TWIST_ORDER) on fixed levels: the first on TWIST_FIRST_LEVEL,
+## then one every TWIST_GAP levels (between the master levels on the 50s).
+const TWIST_FIRST_LEVEL := 25
+const TWIST_GAP := 50
 const CHALLENGE_SEED_SALT := "chain-escape-vaults-v1"
 const CHALLENGE_DIFFICULTY_BONUS := 0.2
-## Challenges after every twist has debuted merge two twists, one more every
+## Vaults from this one on mix twists already met, one more every
 ## CHALLENGE_MERGE_STEP challenges, up to MAX_MERGE.
 const COMBINE_FROM_CHALLENGE := 15
 const CHALLENGE_MERGE_STEP := 3
@@ -128,7 +138,7 @@ const CACHE_SIZE := 4
 ## per GENERATION_VERSION: raise it whenever level output changes (the
 ## fingerprint test in test_level_generator.gd fails until you do), and old
 ## folders are removed.
-const GENERATION_VERSION := 10
+const GENERATION_VERSION := 11
 var _disk_dir: String = ""
 
 
@@ -261,7 +271,9 @@ func _generate(level_number: int) -> LevelData:
 		return null
 	if challenge >= 0:
 		level.is_challenge = true
-		level.new_twist = TWIST_ORDER[challenge] if challenge < TWIST_ORDER.size() else ""
+	var debut := debut_index(level_number)
+	if debut >= 0:
+		level.new_twist = TWIST_ORDER[debut]
 	level.is_extreme = is_extreme(level_number)
 	level.is_first_merge = level_number == first_merge_level()
 	level.is_first_master = level_number == first_master_level()
@@ -303,7 +315,17 @@ func base_twists_for_level(level_number: int) -> PackedStringArray:
 
 ## Level where twist [param twist_index] (in TWIST_ORDER) debuts.
 func debut_level(twist_index: int) -> int:
-	return challenge_level(twist_index)
+	return TWIST_FIRST_LEVEL + twist_index * TWIST_GAP
+
+
+## The twist (index in TWIST_ORDER) that debuts on [param level_number], or -1.
+func debut_index(level_number: int) -> int:
+	if not is_generated(level_number) or level_number < TWIST_FIRST_LEVEL:
+		return -1
+	var since := level_number - TWIST_FIRST_LEVEL
+	if since % TWIST_GAP != 0 or since / TWIST_GAP >= TWIST_ORDER.size():
+		return -1
+	return since / TWIST_GAP
 
 
 ## Level number of the Vault challenge with [param index].
@@ -330,6 +352,9 @@ func first_master_level() -> int:
 func _scheduled_twists(level_number: int) -> Variant:
 	if not is_generated(level_number):
 		return PackedStringArray()
+	var debut := debut_index(level_number)
+	if debut >= 0:
+		return PackedStringArray([TWIST_ORDER[debut]])
 	var challenge := challenge_index(level_number)
 	if challenge >= 0:
 		return twists_for_challenge(challenge)
@@ -462,7 +487,7 @@ func moves_for(level_number: int) -> int:
 func is_extreme(level_number: int) -> bool:
 	if not is_generated(level_number) or level_number < EXTREME_START:
 		return false
-	if is_master_level(level_number) or challenge_index(level_number) >= 0:
+	if is_master_level(level_number) or challenge_index(level_number) >= 0 or debut_index(level_number) >= 0:
 		return false
 	return EXTREME_OFFSETS.has((level_number - EXTREME_START) % EXTREME_CYCLE)
 
@@ -559,14 +584,26 @@ func is_master_level(level_number: int) -> bool:
 
 ## Levels between challenge [param index] and the next one.
 static func challenge_gap(index: int) -> int:
-	var spread := CHALLENGE_GAP_MAX - CHALLENGE_GAP_MIN + 1
-	return CHALLENGE_GAP_MIN + absi(("%s:%d" % [CHALLENGE_SEED_SALT, index]).hash()) % spread
+	if index + 1 < CHALLENGE_LEVELS.size():
+		return CHALLENGE_LEVELS[index + 1] - CHALLENGE_LEVELS[index]
+	return LATE_CHALLENGE_GAP
 
 
-static func twists_for_challenge(index: int) -> PackedStringArray:
-	if index < TWIST_ORDER.size():
-		return PackedStringArray([TWIST_ORDER[index]])
+## Vault [param index]'s twists, from those already met: the newest one
+## alone at first; from COMBINE_FROM_CHALLENGE on, several mixed, one more
+## every CHALLENGE_MERGE_STEP Vaults (up to MAX_MERGE). None before the
+## first twist.
+func twists_for_challenge(index: int) -> PackedStringArray:
+	var level := challenge_level(index)
+	var known: Array[String] = []
+	for twist: int in TWIST_ORDER.size():
+		if debut_level(twist) < level:
+			known.append(TWIST_ORDER[twist])
+	if known.is_empty():
+		return PackedStringArray()
+	if index < COMBINE_FROM_CHALLENGE or known.size() < 2:
+		return PackedStringArray([known[known.size() - 1]])
 	var rng := RandomNumberGenerator.new()
 	rng.seed = ("%s:twists:%d" % [CHALLENGE_SEED_SALT, index]).hash()
-	var count := mini(2 + (index - TWIST_ORDER.size()) / CHALLENGE_MERGE_STEP, MAX_MERGE)
-	return pick_distinct(TWIST_ORDER, count, rng)
+	var count := mini(mini(2 + (index - COMBINE_FROM_CHALLENGE) / CHALLENGE_MERGE_STEP, MAX_MERGE), known.size())
+	return pick_distinct(known, count, rng)

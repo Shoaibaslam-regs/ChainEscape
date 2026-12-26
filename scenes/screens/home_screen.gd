@@ -500,7 +500,7 @@ func _layout_chip() -> void:
 
 
 ## The gold leaderboard button: a small banner on its bar, and the player's
-## place this week under it.
+## place in their tier this week under it.
 func _build_ranking_button() -> void:
 	_ranking_button.custom_minimum_size = Vector2.ONE * _px(46)
 	_ranking_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -524,7 +524,7 @@ func _build_ranking_button() -> void:
 	set_leaderboard_rank(0)
 
 
-## This week's place in the world (0 hides it).
+## This week's place in the player's tier group (0 hides it).
 func set_leaderboard_rank(rank: int) -> void:
 	_ranking_pill.visible = rank > 0
 	_ranking_label.text = LeaderboardSource.short_rank(rank)

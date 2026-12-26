@@ -7,9 +7,8 @@ extends RefCounted
 ## overriding fonts and colours per node.
 
 const FONT_PATH := "res://assets/fonts/Cairo-Variable.ttf"
-## The Home design's fonts (Figma): Outfit for display, Inter for text.
+## The Home design's display font (Figma): Outfit.
 const OUTFIT_PATH := "res://assets/fonts/Outfit-Variable.ttf"
-const INTER_PATH := "res://assets/fonts/Inter-Variable.ttf"
 
 const SIZE_DISPLAY := 84
 const SIZE_TITLE := 48
@@ -68,11 +67,6 @@ static func font(weight: int, letter_spacing: int = 0) -> Font:
 ## Outfit at [param weight] (the Home design's display face).
 static func outfit(weight: int, letter_spacing: int = 0) -> Font:
 	return _family(OUTFIT_PATH, weight, letter_spacing)
-
-
-## Inter at [param weight] (the Home design's text face).
-static func inter(weight: int, letter_spacing: int = 0) -> Font:
-	return _family(INTER_PATH, weight, letter_spacing)
 
 
 static var _family_fonts: Dictionary = {}

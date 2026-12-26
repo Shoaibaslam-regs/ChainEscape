@@ -13,12 +13,20 @@ var sound_enabled: bool = true
 ## Quiet background music (separate from sound effects).
 var music_enabled: bool = true
 var vibration_enabled: bool = true
+## The soft click on button taps (other sounds follow sound_enabled).
+var button_sounds_enabled: bool = true
 ## Replaces the splash and level-start animations with simple fades/snaps.
 var reduced_motion: bool = false
 ## Chosen arrow theme id (see ArrowTheme); used only while unlocked.
 var arrow_theme: String = ArrowTheme.DEFAULT_ID
 ## Light mode (the default): a warm off-white (#FFFEFA) look; off = dark.
 var light_mode: bool = true
+## Settings shows a "Dark mode" switch: off (the default) = light.
+var dark_mode: bool:
+	get:
+		return not light_mode
+	set(value):
+		light_mode = not value
 
 
 func _init(p_path: String = DEFAULT_PATH) -> void:
@@ -36,6 +44,7 @@ func load_settings() -> void:
 	sound_enabled = _read_bool(file, "sound_enabled", sound_enabled)
 	music_enabled = _read_bool(file, "music_enabled", music_enabled)
 	vibration_enabled = _read_bool(file, "vibration_enabled", vibration_enabled)
+	button_sounds_enabled = _read_bool(file, "button_sounds_enabled", button_sounds_enabled)
 	reduced_motion = _read_bool(file, "reduced_motion", reduced_motion)
 	light_mode = _read_bool(file, "light_mode", light_mode)
 	var theme: Variant = file.get_value(SECTION, "arrow_theme", arrow_theme)
@@ -48,6 +57,7 @@ func save_settings() -> bool:
 	file.set_value(SECTION, "sound_enabled", sound_enabled)
 	file.set_value(SECTION, "music_enabled", music_enabled)
 	file.set_value(SECTION, "vibration_enabled", vibration_enabled)
+	file.set_value(SECTION, "button_sounds_enabled", button_sounds_enabled)
 	file.set_value(SECTION, "reduced_motion", reduced_motion)
 	file.set_value(SECTION, "light_mode", light_mode)
 	file.set_value(SECTION, "arrow_theme", arrow_theme)

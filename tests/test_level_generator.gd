@@ -148,7 +148,9 @@ func test_generation_is_fast_enough() -> void:
 	# budget is "ready long before the player finishes", not "instant".
 	# Includes EXTREME levels (every 3-4 levels), the slowest to build.
 	# Boards are up to 9 x 15 with many chains to check.
-	check(average_ms < 360.0, "hard levels generate in under 360 ms on desktop (%.1f ms)" % average_ms)
+	# 450 since the fixed twist levels (2026-12-25): levels 35-54 now mix
+	# INSANE rock traps with double locks, slower to build (about 415 ms).
+	check(average_ms < 450.0, "hard levels generate in under 450 ms on desktop (%.1f ms)" % average_ms)
 	var fresh := LevelSequence.new(load("res://levels/level_catalog.tres"))
 	var big_started := Time.get_ticks_usec()
 	fresh.get_level(400)
@@ -167,28 +169,47 @@ func _average_arrows(sequence: LevelSequence, first_level: int, count: int) -> f
 func test_challenge_pacing() -> void:
 	var sequence := _get_sequence()
 	var challenges: Array[int] = []
-	for level_number: int in range(1, 1000):
+	for level_number: int in range(1, 1401):
 		if sequence.is_challenge(level_number):
 			challenges.append(level_number)
-	check_eq(challenges[0], LevelSequence.FIRST_CHALLENGE_LEVEL, "first challenge")
 	check(challenges.all(func(n: int) -> bool: return sequence.is_generated(n)), "never a hand-made level")
-	for index: int in range(1, challenges.size()):
-		var gap := challenges[index] - challenges[index - 1]
-		check(gap >= LevelSequence.CHALLENGE_GAP_MIN and gap <= LevelSequence.CHALLENGE_GAP_MAX, "gap %d between %d and %d" % [gap, challenges[index - 1], challenges[index]])
-	check(challenges.size() >= 30, "challenges keep coming (%d by level 1000)" % challenges.size())
+	check_eq(challenges.slice(0, 21), Array(LevelSequence.CHALLENGE_LEVELS), "the 21 Vaults, closer at first")
+	check_eq(challenges[20], 1000, "the 21st on level 1000")
+	check_eq(challenges.slice(21), [1100, 1200, 1300, 1400], "then one every 100 levels")
+	for index: int in range(2, 21):
+		check(challenges[index] - challenges[index - 1] >= challenges[index - 1] - challenges[index - 2], "the gaps never shrink (%d to %d)" % [challenges[index - 1], challenges[index]])
+	check_eq(VaultTrack.vaults_up_to(1000), VaultTrack.PRIZES.size(), "a Vault for every prize by level 1000")
 
 
 func test_twists_are_introduced_then_mixed() -> void:
+	var sequence := _get_sequence()
 	for index: int in LevelSequence.TWIST_ORDER.size():
-		check_eq(LevelSequence.twists_for_challenge(index), PackedStringArray([LevelSequence.TWIST_ORDER[index]]), "challenge %d debuts one twist" % index)
-	for index: int in range(LevelSequence.COMBINE_FROM_CHALLENGE, 40):
-		var twists := LevelSequence.twists_for_challenge(index)
-		var expected := mini(2 + (index - LevelSequence.TWIST_ORDER.size()) / LevelSequence.CHALLENGE_MERGE_STEP, LevelSequence.MAX_MERGE)
-		check_eq(twists.size(), expected, "challenge %d merges %d twists" % [index, expected])
+		var debut := sequence.debut_level(index)
+		check_eq(debut, LevelSequence.TWIST_FIRST_LEVEL + index * LevelSequence.TWIST_GAP, "twist %d debuts on its fixed level" % index)
+		check_eq(sequence.debut_index(debut), index, "level %d debuts twist %d" % [debut, index])
+		check(not sequence.is_master_level(debut) and not sequence.is_challenge(debut), "level %d: a debut, nothing else special" % debut)
+	check_eq(sequence.debut_level(LevelSequence.TWIST_ORDER.size() - 1), 725, "the last twist on level 725")
+	for index: int in 40:
+		var at := sequence.challenge_level(index)
+		var known: Array[String] = []
+		for twist: int in LevelSequence.TWIST_ORDER.size():
+			if sequence.debut_level(twist) < at:
+				known.append(LevelSequence.TWIST_ORDER[twist])
+		var twists := sequence.twists_for_challenge(index)
+		if known.is_empty():
+			check(twists.is_empty(), "Vault %d (level %d) before any twist: none" % [index, at])
+			continue
+		for twist: String in twists:
+			check(known.has(twist), "Vault %d only uses twists already met (%s)" % [index, twist])
+		if index < LevelSequence.COMBINE_FROM_CHALLENGE:
+			check_eq(twists, PackedStringArray([known[known.size() - 1]]), "Vault %d: the newest twist" % index)
+		else:
+			var expected := mini(mini(2 + (index - LevelSequence.COMBINE_FROM_CHALLENGE) / LevelSequence.CHALLENGE_MERGE_STEP, LevelSequence.MAX_MERGE), known.size())
+			check_eq(twists.size(), expected, "Vault %d mixes %d twists" % [index, expected])
 		var unique: Dictionary = {}
 		for twist: String in twists:
 			unique[twist] = true
-		check_eq(unique.size(), twists.size(), "challenge %d merges different twists" % index)
+		check_eq(unique.size(), twists.size(), "Vault %d: different twists" % index)
 
 
 func test_ordinary_levels_merge_two_to_five_known_twists() -> void:
@@ -201,14 +222,14 @@ func test_ordinary_levels_merge_two_to_five_known_twists() -> void:
 		check(twists.size() <= LevelSequence.MAX_MERGE, "at most %d twists at %d" % [LevelSequence.MAX_MERGE, level_number])
 		sizes[twists.size()] = true
 		for twist: String in twists:
-			check(sequence.debut_level(LevelSequence.TWIST_ORDER.find(twist)) < level_number, "%s at %d only after its debut" % [twist, level_number])
+			check(sequence.debut_level(LevelSequence.TWIST_ORDER.find(twist)) <= level_number, "%s at %d only from its debut on" % [twist, level_number])
 	for count: int in [2, 3, 4, 5]:
 		check(sizes.has(count), "some level merges %d twists" % count)
 
 
 func test_twist_schedule() -> void:
 	var sequence := _get_sequence()
-	for level_number: int in range(1, LevelSequence.FIRST_CHALLENGE_LEVEL):
+	for level_number: int in range(1, LevelSequence.TWIST_FIRST_LEVEL):
 		check(sequence.base_twists_for_level(level_number).is_empty(), "no twists before the first debut (level %d)" % level_number)
 	for index: int in LevelSequence.TWIST_ORDER.size():
 		var debut := sequence.debut_level(index)
@@ -259,13 +280,13 @@ func test_random_twists_follow_the_rules() -> void:
 
 func test_challenge_levels_show_their_twists() -> void:
 	var sequence := _get_sequence()
-	var level_number := LevelSequence.FIRST_CHALLENGE_LEVEL
 	for index: int in 12:
+		var level_number := sequence.challenge_level(index)
 		var level := sequence.get_level(level_number)
 		var label := "challenge level %d" % level_number
 		check(level.is_challenge, "%s flagged" % label)
-		check(not level.twists.is_empty(), "%s has twists" % label)
-		check_eq(level.new_twist, LevelSequence.TWIST_ORDER[index] if index < LevelSequence.TWIST_ORDER.size() else "", "%s new twist" % label)
+		check_eq(level.twists, sequence.twists_for_challenge(index), "%s has its twists" % label)
+		check_eq(level.new_twist, "", "%s brings no new twist (they debut on their own levels)" % label)
 		var board := level.build_board()
 		check(board != null and BoardSolver.is_solvable(level.build_board()), "%s solvable" % label)
 		var uses := LevelGenerator.count_tile_uses(level)
@@ -280,7 +301,6 @@ func test_challenge_levels_show_their_twists() -> void:
 			check(LevelGenerator.count_double_locks(level) >= LevelGenerator.MIN_DOUBLE_LOCKS, "%s has double locks" % label)
 		if level.has_twist(LevelData.TWIST_LONG_CHAINS):
 			check(LevelGenerator.longest_chain(level) >= LevelGenerator.MIN_LONG_CHAIN, "%s has a long chain (%d)" % [label, LevelGenerator.longest_chain(level)])
-		level_number += LevelSequence.challenge_gap(index)
 
 
 func test_master_arrow_every_fiftieth_level() -> void:
@@ -539,7 +559,7 @@ func test_board_shapes_fill_the_board_from_edge_to_edge() -> void:
 ## so this fingerprint of a few generated levels must change together with
 ## that version: when this test fails, raise GENERATION_VERSION and put the
 ## new fingerprint (printed below) here.
-const LEVEL_FINGERPRINT := {"version": 10, "sha256": "c1e48f0601cd07535256ec98a311e413695990c02bca143411694dde45671616"}
+const LEVEL_FINGERPRINT := {"version": 11, "sha256": "50141b1eadd7834d5af1b3397f59c2c17a577c81b560062b7f8d6ca79f6edb15"}
 
 
 func test_saved_levels_match_the_generator() -> void:

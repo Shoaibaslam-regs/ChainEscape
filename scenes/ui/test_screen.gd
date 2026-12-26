@@ -21,6 +21,9 @@ const POPUPS: Array[Array] = [
 	["bomb", "BOOM! (bomb)"],
 	["burned", "BURNED! (fire)"],
 	["achievement", "Achievement unlocked"],
+	["achievement_one", "Achievement: one bronze"],
+	["achievement_silver", "Achievement: silver"],
+	["achievement_gold", "Achievement: gold + frame"],
 	["hint_offer", "Hint offer"],
 	["tip", "How to play tip"],
 	["master_popup", "Master arrow pop-up"],
@@ -39,6 +42,20 @@ const SCREENS: Array[Array] = [
 	["ranking_join", "Leaderboard: join"],
 	["ranking_results", "Leaderboard: week results"],
 	["ranking_offline", "Leaderboard: no internet"],
+	["ranking_tier_0", "My tier: Bronze"],
+	["ranking_tier_1", "My tier: Silver"],
+	["ranking_tier_2", "My tier: Gold"],
+	["ranking_tier_3", "My tier: Amethyst"],
+	["ranking_tier_4", "My tier: Diamond"],
+	["ranking_tier_5", "My tier: Legend"],
+	["ranking_up_1", "Moved up to Silver"],
+	["ranking_up_2", "Moved up to Gold"],
+	["ranking_up_3", "Moved up to Amethyst"],
+	["ranking_up_4", "Moved up to DIAMOND"],
+	["ranking_up_5", "Moved up to LEGEND"],
+	["ranking_stay_2", "Stayed in Gold"],
+	["ranking_down_1", "Moved down to Silver"],
+	["ranking_idle_1", "No points: down to Silver"],
 ]
 ## Taps that move the list more than this are drags, not presses.
 const DRAG_SLOP := 10
@@ -182,7 +199,7 @@ func _screen_buttons() -> Array[Button]:
 func _chest_buttons() -> Array[Button]:
 	var buttons: Array[Button] = []
 	var prizes: Array[Dictionary] = VaultTrack.collection()
-	prizes.append(VaultTrack.HINTS_PRIZE)
+	prizes.append(VaultTrack.WALLET_PRIZE)
 	for entry: Dictionary in prizes:
 		var label := "%s (%s)" % [entry["name"], VaultTrack.KIND_LABELS.get(entry["kind"], entry["kind"])] if VaultTrack.KIND_LABELS.has(entry["kind"]) else String(entry["name"])
 		buttons.append(_button(label, func() -> void: _main._show_test_chest(String(entry["id"]))))
@@ -227,8 +244,7 @@ func _popup(kind: String) -> void:
 			game.get_complete_panel().open(56, 6, 0, false, false, 3, "", 5, 1240, 48.0)
 			game.get_complete_panel().set_vault_progress(56)
 		"complete_vault":
-			game.get_complete_panel().open(60, 9, 0, true, false, 3, "", 5, 1240, 61.0)
-			game.get_complete_panel().set_vault_progress(60, 3)
+			game.get_vault_cleared().open(60, 3, 3, 61.0, 9, 5)
 		"complete_master":
 			game.get_complete_panel().open(50, 14, 1, false, true, 2, "", 5, 1240, 95.0)
 			game.get_complete_panel().set_vault_progress(50)
@@ -238,10 +254,12 @@ func _popup(kind: String) -> void:
 			game.get_out_of_moves_panel().open_exploded(progress)
 		"burned":
 			game.get_out_of_moves_panel().open_burned(progress)
-		"achievement":
+		"achievement", "achievement_one", "achievement_silver", "achievement_gold":
+			var ids: Dictionary = {"achievement": ["first_key", "locksmith"], "achievement_one": ["first_key"], "achievement_silver": ["master_locksmith"], "achievement_gold": ["ruby_keeper"]}
 			var earned: Array[Dictionary] = []
-			for definition: Dictionary in AchievementTracker.DEFINITIONS.slice(0, 2):
-				earned.append(definition)
+			for definition: Dictionary in AchievementTracker.DEFINITIONS:
+				if definition["id"] in ids[kind]:
+					earned.append(definition)
 			game.get_achievement_panel().open(earned, _main.get_achievements(), "Level 2")
 		"hint_offer":
 			game.get_hint_offer().open(3, true)

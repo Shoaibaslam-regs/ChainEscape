@@ -8,6 +8,21 @@ cd "$(dirname "$0")/.."
 GODOT="${GODOT:-godot}"
 ERROR_PATTERN="SCRIPT ERROR|Parse Error|Failed to load|ERROR:"
 
+# Godot's headless texture storage is not safe for threads: two pictures made
+# at the same moment can fail there, and only there (the real renderer is
+# safe). That one error, and the texture it leaks, are not the game's.
+without_headless_race() {
+	awk '
+		/^ERROR: Parameter "t" is null\.$/ { held = $0; next }
+		held != "" {
+			if ($0 ~ /texture_2d_initialize \(.*rendering\/dummy\//) { raced = 1; held = ""; next }
+			print held; held = ""
+		}
+		raced && /RID allocations of type .*DummyTexture.* were leaked at exit/ { next }
+		{ print }
+		END { if (held != "") print held }'
+}
+
 run_step() {
 	local title="$1"
 	shift
@@ -16,7 +31,7 @@ run_step() {
 	output="$("$GODOT" --headless --path . "$@" 2>&1)"
 	status=$?
 	grep -vE '^\[|^$' <<<"$output"
-	if [[ $status -ne 0 ]] || grep -qE "$ERROR_PATTERN" <<<"$output"; then
+	if [[ $status -ne 0 ]] || without_headless_race <<<"$output" | grep -E "$ERROR_PATTERN" >/dev/null; then
 		echo ">> $title FAILED (exit $status)" >&2
 		exit 1
 	fi

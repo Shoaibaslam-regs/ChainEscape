@@ -828,6 +828,10 @@ func _fire_run() -> Vector2i:
 
 func _process(delta: float) -> void:
 	_time += delta
+	# Slow, soft movements: 30 steps a second look the same, and each step
+	# paints the whole screen again.
+	if floori(_time * 30.0) == floori((_time - delta) * 30.0):
+		return
 	_flame.scale = Vector2(1.0, 1.0 + 0.035 * sin(_time * TAU / 1.6))
 	_flame.rotation = deg_to_rad(1.5) * sin(_time * TAU / 1.6 + 1.1)
 	_halo.modulate.a = 0.75 + 0.25 * sin(_time * TAU / 3.0)
@@ -842,9 +846,8 @@ func _process(delta: float) -> void:
 				flame.scale = Vector2(1.0, 1.0 + 0.04 * sin(_time * TAU / 1.6 + index * 1.3))
 			DailyStore.DAY_TODAY:
 				flame.modulate.a = 0.8 + 0.2 * sin(_time * TAU / 1.4)
-	if floori(_time * 30.0) != floori((_time - delta) * 30.0):
-		_bar.queue_redraw()
-		_crown_track.queue_redraw()
+	_bar.queue_redraw()
+	_crown_track.queue_redraw()
 	if _crown_glow.visible:
 		_crown_glow.modulate.a = 0.6 + 0.4 * sin(_time * TAU / 1.6)
 
@@ -1060,15 +1063,6 @@ static func _rounded_points(rect: Rect2, corner: float) -> PackedVector2Array:
 			var angle: float = corner_data[1] + PI * 0.5 * step / 5.0
 			points.append(corner_data[0] + Vector2(cos(angle), sin(angle)) * r)
 	return points
-
-
-## A rounded bar filled top to bottom from [param top] to [param bottom].
-static func _vertical_rect(canvas: CanvasItem, rect: Rect2, top: Color, bottom: Color, corner: float) -> void:
-	var points := _rounded_points(rect, corner)
-	var colors := PackedColorArray()
-	for point: Vector2 in points:
-		colors.append(top.lerp(bottom, clampf((point.y - rect.position.y) / rect.size.y, 0.0, 1.0)))
-	canvas.draw_polygon(points, colors)
 
 
 ## A rounded bar filled left to right from [param left] to [param right].

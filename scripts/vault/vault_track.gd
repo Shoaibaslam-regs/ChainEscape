@@ -17,6 +17,8 @@ const KIND_SKIN := "skin"
 const KIND_BACKGROUND := "background"
 const KIND_POINTS := "points"
 const KIND_HINTS := "hints"
+## Once every prize is found, a chest holds coins and diamonds.
+const KIND_WALLET := "wallet"
 const KIND_FRAME := "frame"
 const KIND_PLATE := "plate"
 const KIND_BREAK := "lock_break"
@@ -78,6 +80,11 @@ const CREST_PRIZES: Array[Dictionary] = [
 ]
 ## A chest once every prize is collected: free hints.
 const HINTS_PRIZE := {"kind": KIND_HINTS, "id": "hints", "name": "+2 Hints", "hints": HINTS_PER_CHEST, "points": 0, "rarity": COMMON}
+## A chest once every prize is collected: coins and diamonds (chests of
+## hints, above, are what older saves opened).
+const WALLET_COINS := 200
+const WALLET_DIAMONDS := 20
+const WALLET_PRIZE := {"kind": KIND_WALLET, "id": "wallet", "name": "Coins & Diamonds", "coins": WALLET_COINS, "diamonds": WALLET_DIAMONDS, "points": 0, "rarity": COMMON}
 ## What such a chest held before (older saves count these as +20 points).
 const POINTS_PRIZE := {"kind": KIND_POINTS, "id": "points", "name": "+20 points", "points": BONUS_POINTS, "rarity": COMMON}
 const KIND_LABELS: Dictionary[String, String] = {
@@ -90,6 +97,7 @@ const KIND_LABELS: Dictionary[String, String] = {
 	KIND_FRAME: "Badge frame",
 	KIND_PLATE: "Name plate",
 	KIND_BREAK: "Lock break effect",
+	KIND_WALLET: "Coins and diamonds",
 }
 
 
@@ -97,6 +105,8 @@ const KIND_LABELS: Dictionary[String, String] = {
 static func prize(id: String) -> Dictionary:
 	if id == HINTS_PRIZE["id"]:
 		return HINTS_PRIZE
+	if id == WALLET_PRIZE["id"]:
+		return WALLET_PRIZE
 	if id == POINTS_PRIZE["id"]:
 		return POINTS_PRIZE
 	for entry: Dictionary in PRIZES + CREST_PRIZES:
@@ -156,7 +166,7 @@ static func pick(owned: PackedStringArray, roll: float) -> Dictionary:
 		roll = (roll - CREST_CHANCE) / (1.0 - CREST_CHANCE)
 	var left := remaining(owned)
 	if left.is_empty():
-		return HINTS_PRIZE
+		return WALLET_PRIZE
 	var total := 0
 	for entry: Dictionary in left:
 		total += RARITY_WEIGHTS[entry["rarity"]]

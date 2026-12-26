@@ -244,3 +244,104 @@ func test_premium_chains_remember_their_own_lock_choice() -> void:
 	reloaded.premium_worn = true
 	check_eq(reloaded.lock_choice(), "smoke_puff", "premium chains remember theirs")
 	remove_file(path)
+
+
+func test_country_is_kept_on_the_leaderboard_until_the_results() -> void:
+	var path := temp_save_path("profile_country_lock")
+	var store := ProfileStore.new(path)
+	store.load_profile()
+	var now := [LeaderboardWeek.FIRST_MONDAY + 100 * LeaderboardWeek.SECONDS + 3600]
+	var joined := [false]
+	store.clock = func() -> int: return now[0]
+	store.on_leaderboard = func() -> bool: return joined[0]
+	store.set_country("pk")
+	store.set_country("ae")
+	check_eq(store.country, "ae", "off the leaderboard the country changes freely")
+	joined[0] = true
+	store.lock_country()
+	check(store.country_locked(), "joining keeps the country for the week")
+	store.set_country("pk")
+	check_eq(store.country, "ae", "it cannot change before the week's results")
+	var again := ProfileStore.new(path)
+	again.load_profile()
+	again.clock = store.clock
+	again.on_leaderboard = store.on_leaderboard
+	check(again.country_locked(), "the lock is saved")
+	now[0] += LeaderboardWeek.SECONDS
+	check(not store.country_locked(), "a new week (the results are in) frees it")
+	store.set_country("pk")
+	check_eq(store.country, "pk", "one change after the results")
+	check(store.country_locked(), "the new country is kept for that week")
+	store.set_country("ae")
+	check_eq(store.country, "pk", "and not changed again that week")
+	remove_file(path)
+
+
+## A picked photo: cut square, 256 px, compressed to at most 10% of the file,
+## chosen as the avatar, sent online with its version.
+func test_own_photo_as_avatar() -> void:
+	ProfilePhoto.path = temp_save_path("photo").get_basename() + ".webp"
+	ProfilePhoto.remove()
+	check(not AvatarCatalog.exists(AvatarCatalog.PHOTO), "no photo yet")
+	# A phone-sized photo: 1600 x 1200 with detail, as a JPEG.
+	var image := Image.create(1600, 1200, false, Image.FORMAT_RGB8)
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 4
+	for y in range(0, 1200, 8):
+		for x in range(0, 1600, 8):
+			image.fill_rect(Rect2i(x, y, 8, 8), Color(dice.randf(), dice.randf(), dice.randf()))
+	var jpeg := image.save_jpg_to_buffer(0.92)
+	var result := ProfilePhoto.save_from_bytes(jpeg)
+	check(result["ok"], "the photo is saved")
+	check(int(result["saved"]) <= int(result["original"]) / 10, "at most 10%% of the picked file (%d of %d bytes)" % [result["saved"], result["original"]])
+	var texture := ProfilePhoto.texture()
+	check(texture != null and texture.get_width() == texture.get_height() and texture.get_width() <= ProfilePhoto.SIZE, "a square, at most 256 px")
+	check(AvatarCatalog.exists(AvatarCatalog.PHOTO) and AvatarCatalog.is_unlocked(AvatarCatalog.PHOTO, 1), "an avatar open at once")
+	var path := temp_save_path("photo_profile")
+	var store := ProfileStore.new(path)
+	store.load_profile()
+	store.set_avatar(AvatarCatalog.PHOTO)
+	check_eq(store.avatar_id, AvatarCatalog.PHOTO, "chosen as the avatar")
+	var online := FirebaseLeaderboard.profile_of({"avatar": AvatarCatalog.PHOTO, "photo": ProfilePhoto.version()})
+	check(online["avatar"] == AvatarCatalog.PHOTO and int(online["photo"]) == ProfilePhoto.version() and ProfilePhoto.version() > 0, "online: the photo and its version")
+	check_eq(int(FirebaseLeaderboard.profile_of({"avatar": "boy_1", "photo": 5})["photo"]), 0, "no version without the photo")
+	check(int(result["saved"]) <= ProfilePhoto.MAX_BYTES, "small enough for Firestore")
+	check(ProfilePhoto.save_from_bytes(PackedByteArray([1, 2, 3])).get("ok") == false, "not a picture: nothing saved")
+	ProfilePhoto.remove()
+	check(not AvatarCatalog.exists(AvatarCatalog.PHOTO), "removed")
+	ProfilePhoto.path = ProfilePhoto.PATH
+	remove_file(path)
+
+
+## Other players' photos: kept on the phone by version, hidden once reported.
+func test_shared_photos_cache_and_reports() -> void:
+	var base := temp_save_path("photos").get_basename()
+	PhotoCache.folder = base + "_dir/"
+	PhotoCache.hidden_path = base + "_hidden.cfg"
+	PhotoCache.client = null
+	PhotoCache.forget()
+	var image := Image.create(64, 64, false, Image.FORMAT_RGB8)
+	image.fill(Color.ORANGE)
+	DirAccess.make_dir_recursive_absolute(PhotoCache.folder)
+	var file := FileAccess.open(PhotoCache.folder + PhotoCache.key("abc", 7) + ".webp", FileAccess.WRITE)
+	file.store_buffer(image.save_webp_to_buffer(true, 0.8))
+	file.close()
+	var got: Array = []
+	PhotoCache.fetch("abc", 7, func(texture: Texture2D) -> void: got.append(texture))
+	check(got.size() == 1 and got[0] != null, "a kept photo shows without going online")
+	PhotoCache.fetch("abc", 8, func(texture: Texture2D) -> void: got.append(texture))
+	check(got.size() == 2 and got[1] == null, "a newer version offline: the badge")
+	PhotoCache.report("abc")
+	check(PhotoCache.is_hidden("abc"), "reported: hidden here at once")
+	PhotoCache.fetch("abc", 7, func(texture: Texture2D) -> void: got.append(texture))
+	check(got.size() == 3 and got[2] == null, "and not shown any more")
+	var look := PlayerLook.new()
+	look.dress(AvatarCatalog.PHOTO, FrameCatalog.NONE, {"id": "zzz", "photo": 3})
+	check(look.is_ready_to_show(), "an unknown photo: the badge, at once")
+	look.free()
+	PhotoCache.forget()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(PhotoCache.folder + PhotoCache.key("abc", 7) + ".webp"))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(PhotoCache.folder))
+	remove_file(PhotoCache.hidden_path)
+	PhotoCache.folder = PhotoCache.FOLDER
+	PhotoCache.hidden_path = PhotoCache.HIDDEN_PATH

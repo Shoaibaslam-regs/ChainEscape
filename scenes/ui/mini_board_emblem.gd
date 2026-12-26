@@ -53,6 +53,14 @@ const ESCAPE_AT := 1.45
 const PEAK_SECONDS := 0.14
 const SETTLE_SECONDS := 0.34
 const STORY_SECONDS := ESCAPE_AT + PEAK_SECONDS + SETTLE_SECONDS
+const BURST_SECONDS := 0.95
+## The burst's sparks: angle off the arrow's path, how far, length, size.
+const SPARKS: Array[Vector4] = [
+	Vector4(0.0, 250.0, 46.0, 6.0), Vector4(-0.35, 215.0, 38.0, 5.0), Vector4(0.35, 215.0, 38.0, 5.0),
+	Vector4(-0.75, 180.0, 30.0, 4.5), Vector4(0.75, 180.0, 30.0, 4.5), Vector4(-1.2, 140.0, 24.0, 4.0),
+	Vector4(1.2, 140.0, 24.0, 4.0), Vector4(-1.75, 110.0, 18.0, 3.5), Vector4(1.75, 110.0, 18.0, 3.5),
+	Vector4(-0.18, 290.0, 22.0, 3.0), Vector4(0.55, 260.0, 20.0, 3.0), Vector4(-0.55, 260.0, 20.0, 3.0),
+]
 
 ## False draws only the pieces (the adaptive icon's foreground layer).
 @export var show_panel: bool = true:
@@ -88,6 +96,13 @@ var _trail: float = 1.0:
 var _flash: float = 0.0:
 	set(value):
 		_flash = value
+		_back.queue_redraw()
+		_front.queue_redraw()
+## The escape's burst (0..1 once): sparks streak away along the arrow's
+## path. No rays, no rings.
+var _burst: float = 0.0:
+	set(value):
+		_burst = value
 		_back.queue_redraw()
 		_front.queue_redraw()
 var _twinkle: float = 1.0:
@@ -167,6 +182,7 @@ func play_story(feedback: Feedback = null) -> void:
 	_charge = 0.0
 	_trail = 0.0
 	_flash = 0.0
+	_burst = 0.0
 	_twinkle = 0.0
 	_chain.reveal = 0.0
 	_key.badge_alpha = 0.0
@@ -210,6 +226,7 @@ func play_story(feedback: Feedback = null) -> void:
 	_tween.tween_property(self, "_trail", 1.0, PEAK_SECONDS).set_delay(ESCAPE_AT)
 	_tween.tween_property(self, "_charge", 0.0, 0.2).set_delay(ESCAPE_AT)
 	_tween.tween_property(self, "_flash", 1.0, 0.08).set_delay(ESCAPE_AT + PEAK_SECONDS * 0.6)
+	_tween.tween_property(self, "_burst", 1.0, BURST_SECONDS).from(0.0).set_delay(ESCAPE_AT + PEAK_SECONDS * 0.6)
 	_tween.tween_property(self, "_flash", 0.0, 0.7).set_delay(ESCAPE_AT + PEAK_SECONDS + 0.1).set_trans(Tween.TRANS_SINE)
 	_tween.tween_property(_gold, "position", GOLD_REST, SETTLE_SECONDS).set_delay(ESCAPE_AT + PEAK_SECONDS).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_tween.tween_callback(_gold.play_shimmer).set_delay(STORY_SECONDS)
@@ -231,6 +248,7 @@ func show_final() -> void:
 	_charge = 0.0
 	_trail = 1.0
 	_flash = 0.0
+	_burst = 0.0
 	_twinkle = 1.0
 	_chain.reveal = 1.0
 	for view: ArrowView in [_top, _key, _lock]:
@@ -246,7 +264,7 @@ func show_final() -> void:
 	_gold.modulate.a = 1.0
 
 
-## The escape's far point in this control's coordinates (confetti, rays).
+## The escape's far point in this control's coordinates (confetti).
 func escape_point() -> Vector2:
 	return GOLD_PEAK * (size.x / DESIGN)
 
@@ -285,7 +303,7 @@ func _draw() -> void:
 	SplashLead.draw_board(self, Vector2.ZERO, size.x / DESIGN, _board, show_panel)
 
 
-## Under the gold arrow: its trail, the charge glow, the escape rays and the
+## Under the gold arrow: its trail, the charge glow, the escape burst and the
 ## padlock's click.
 func _draw_back() -> void:
 	if _impact > 0.0 and _impact < 1.0:
@@ -295,11 +313,9 @@ func _draw_back() -> void:
 			var direction := Vector2.from_angle(index * TAU / 6.0 + 0.5)
 			var reach := 30.0 + 18.0 * _impact
 			_back.draw_line(at + direction * reach, at + direction * (reach + 14.0), Color(Palette.GOLD, fade), 5.0, true)
+	if _burst > 0.0 and _burst < 1.0:
+		_draw_burst()
 	if _flash > 0.0:
-		for index: int in 14:
-			var angle := index * TAU / 14.0
-			var ray := PackedVector2Array([GOLD_PEAK, GOLD_PEAK + Vector2.from_angle(angle - 0.07) * 420.0, GOLD_PEAK + Vector2.from_angle(angle + 0.07) * 420.0])
-			_back.draw_colored_polygon(ray, Color(Color("FFD866"), 0.32 * _flash))
 		_back.draw_texture_rect(_glow_texture(), Rect2(GOLD_PEAK - Vector2.ONE * 170.0, Vector2.ONE * 340.0), false, Color(1, 1, 1, _flash))
 	if _charge > 0.0:
 		var glow := 130.0 * (0.9 + 0.1 * _charge)
@@ -312,6 +328,20 @@ func _draw_back() -> void:
 		_back.draw_polyline_colors(points, PackedColorArray([Color(Palette.GOLD, 0.0), Color(Palette.GOLD, 0.45), Color(Palette.GOLD, 0.8)]), 9.0, true)
 		if _flash > 0.0:
 			_back.draw_line(from.lerp(tail, 0.3), tail, Color(Color("FFE48A"), 0.35 * _flash), 40.0, true)
+
+
+## Gold sparks streak away from the escape point along the arrow's path
+## and fade.
+func _draw_burst() -> void:
+	var go := 1.0 - pow(1.0 - _burst, 2.6)
+	var fade := clampf((1.0 - _burst) * 1.4, 0.0, 1.0)
+	for spark: Vector4 in SPARKS:
+		var direction := Vector2.from_angle(GOLD_ANGLE + spark.x)
+		var head := GOLD_PEAK + direction * (30.0 + spark.y * 1.5 * go)
+		var tail := head - direction * spark.z * 1.6 * (1.0 - 0.6 * _burst)
+		var width := spark.w * 1.5 * (1.0 - 0.5 * _burst)
+		_back.draw_line(tail, head, Color(Color("E8A030"), 0.8 * fade), width * 2.4, true)
+		_back.draw_line(tail.lerp(head, 0.35), head, Color(Color("FFF1C2"), fade), width, true)
 
 
 ## Over everything: the escape's big sparkle, and the small twinkle at rest.

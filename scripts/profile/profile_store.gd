@@ -40,6 +40,13 @@ var premium_lock_id: String = ""
 var premium_worn: bool = false
 ## The player's country (CountryCatalog code; "" = no flag).
 var country: String = CountryCatalog.NONE
+## On the leaderboard the country is kept for the whole week: the week it was
+## settled for (-1: free). It frees again when that week's results come.
+var country_week := -1
+## Whether the player is on the leaderboard (Main tells it).
+var on_leaderboard: Callable = func() -> bool: return false
+## The time now (unix seconds); tests set their own.
+var clock: Callable = func() -> int: return LeaderboardWeek.now()
 ## "" until a social login is connected (e.g. "facebook").
 var linked_provider: String = ""
 
@@ -72,6 +79,7 @@ func load_profile() -> void:
 	frame_id = FrameCatalog.NONE
 	avatar_id = AvatarCatalog.BADGE
 	country = CountryCatalog.NONE
+	country_week = -1
 	trail_id = ""
 	chain_skin_id = ""
 	plate_id = ""
@@ -113,6 +121,9 @@ func load_profile() -> void:
 	var saved_country: Variant = file.get_value(SECTION, "country", CountryCatalog.NONE)
 	if saved_country is String and CountryCatalog.exists(saved_country):
 		country = saved_country
+	var saved_week: Variant = file.get_value(SECTION, "country_week", -1)
+	if saved_week is int:
+		country_week = saved_week
 
 
 func save_profile() -> bool:
@@ -123,6 +134,7 @@ func save_profile() -> bool:
 	file.set_value(SECTION, "frame", frame_id)
 	file.set_value(SECTION, "avatar", avatar_id)
 	file.set_value(SECTION, "country", country)
+	file.set_value(SECTION, "country_week", country_week)
 	file.set_value(SECTION, "trail", trail_id)
 	file.set_value(SECTION, "chain_skin", chain_skin_id)
 	file.set_value(SECTION, "plate", plate_id)
@@ -211,10 +223,31 @@ func set_plate(id: String) -> void:
 	changed.emit()
 
 
-## Chooses the country ("" = no flag; unknown codes are ignored).
+## Chooses the country ("" = no flag; unknown codes are ignored). On the
+## leaderboard it is kept until the week's results (see [method country_locked]).
 func set_country(code: String) -> void:
-	if not CountryCatalog.exists(code) or code == country:
+	if not CountryCatalog.exists(code) or code == country or country_locked():
 		return
 	country = code
+	if on_leaderboard.call() and not country.is_empty():
+		country_week = LeaderboardWeek.index_of(clock.call())
 	save_profile()
 	changed.emit()
+
+
+## On the leaderboard with a country: it stays until this week's results.
+func country_locked() -> bool:
+	return on_leaderboard.call() and not country.is_empty() and country_week >= LeaderboardWeek.index_of(clock.call())
+
+
+## Joining the leaderboard keeps the country for this week.
+func lock_country() -> void:
+	if country.is_empty():
+		return
+	country_week = LeaderboardWeek.index_of(clock.call())
+	save_profile()
+
+
+## How long until the country can change: "3d 14h left".
+func country_unlock_text() -> String:
+	return LeaderboardWeek.left_text(clock.call())

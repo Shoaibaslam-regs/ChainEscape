@@ -31,21 +31,24 @@ func _init() -> void:
 	LeaderboardKit.press_feel(self, _card)
 
 
-func show_player(p_player: Dictionary) -> void:
+## [param badge]: with the small badge of the player's tier.
+func show_player(p_player: Dictionary, badge: bool = true) -> void:
 	player = p_player
 	var mine: bool = player.get("me", false)
 	_card.add_theme_stylebox_override("panel", DesignKit.box(LeaderboardKit.CHIP if mine else LeaderboardKit.CARD, Color("E8B04C") if mine else LeaderboardKit.LINE, 17, 1.5 if mine else 1.0))
-	_look.dress(String(player["avatar"]), String(player["frame"]))
+	_look.dress(String(player["avatar"]), String(player["frame"]), player)
 	for old: Node in _words.get_children():
 		_words.remove_child(old)
 		old.queue_free()
 	LeaderboardKit.fitted(str(int(player["rank"])), 800, 15, 10, LeaderboardKit.GOLD_TEXT, 12, 10, 30, 32, _words)
-	LeaderboardKit.country(String(player["country"]), 12, LeaderboardKit.SOFT, 111, 5, 150, _words, false)
+	LeaderboardKit.country(String(player["country"]), 12, LeaderboardKit.SOFT, 111, 5, 132 if badge else 150, _words, false)
 	if NamePlate.exists(String(player["plate"])):
 		LeaderboardKit.name_plate(player, 109, 24, 108, 23, _words, LeaderboardKit.INK)
 	else:
-		LeaderboardKit.name_plate(player, 111, 24, 150, 23, _words, LeaderboardKit.INK, false)
+		LeaderboardKit.name_plate(player, 111, 24, 132, 23, _words, LeaderboardKit.INK, false)
 	var move := int(player.get("move", 0))
-	LeaderboardKit.text(LeaderboardKit.points_text(int(player["points"])), 800, 15, LeaderboardKit.INK, 250, 6, 101, 24, _words, HORIZONTAL_ALIGNMENT_RIGHT)
+	if badge:
+		DesignKit.place(Tiers.shine(DesignKit.picture(Tiers.small_badge(int(player.get("tier", 0)))), int(player.get("tier", 0))), 245.5, 12.5, 27, 27, _words).name = "TierBadge"
+	LeaderboardKit.fitted(LeaderboardKit.points_text(int(player["points"])), 800, 15, 10, LeaderboardKit.INK, 274, 6, 77, 24, _words, HORIZONTAL_ALIGNMENT_RIGHT)
 	var climbed := "–" if move == 0 else "▲ %d" % move if move > 0 else "▼ %d" % -move
 	LeaderboardKit.text(climbed, 700, 11, LeaderboardKit.FAINT if move == 0 else LeaderboardKit.UP if move > 0 else LeaderboardKit.DOWN, 280, 30, 71, 16, _words, HORIZONTAL_ALIGNMENT_RIGHT)

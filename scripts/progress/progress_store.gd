@@ -175,7 +175,8 @@ func open_vault_chest(roll: float = -1.0) -> Dictionary:
 	if get_chests_to_open() <= 0:
 		return {}
 	var entry := VaultTrack.pick(_vault_prizes, randf() if roll < 0.0 else roll)
-	if entry["kind"] == VaultTrack.KIND_HINTS:
+	# Hints (older saves) and coins-and-diamonds chests: counted, not kept.
+	if entry["kind"] == VaultTrack.KIND_HINTS or entry["kind"] == VaultTrack.KIND_WALLET:
 		_vault_hint_chests += 1
 	elif entry["kind"] == VaultTrack.KIND_POINTS:
 		_vault_point_chests += 1

@@ -5,6 +5,8 @@ extends RefCounted
 ## 5 level frames) open once the player has cleared level 20.
 
 const BADGE := ""
+## The player's own picture (ProfilePhoto), open to everyone once uploaded.
+const PHOTO := "photo"
 const UNLOCK_LEVEL := 20
 const BADGE_TEXTURE := preload("res://assets/icons/avatar_default.svg")
 const CIRCLE := preload("res://assets/shaders/avatar_circle.gdshader")
@@ -30,6 +32,8 @@ static var unlock_all := BuildKind.is_unlocked()
 
 
 static func exists(id: String) -> bool:
+	if id == PHOTO:
+		return ProfilePhoto.exists()
 	return id == BADGE or AVATARS.any(func(avatar: Dictionary) -> bool: return avatar["id"] == id)
 
 
@@ -37,7 +41,7 @@ static func exists(id: String) -> bool:
 static func is_unlocked(id: String, highest_level: int) -> bool:
 	if not exists(id):
 		return false
-	return id == BADGE or unlock_all or highest_level >= UNLOCK_LEVEL
+	return id == BADGE or id == PHOTO or unlock_all or highest_level >= UNLOCK_LEVEL
 
 
 static func resolve(id: String, highest_level: int) -> String:
@@ -47,6 +51,12 @@ static func resolve(id: String, highest_level: int) -> String:
 ## Shows [param id] in [param rect]: the avatar in its circle, or the default portrait.
 ## [param soon]: loaded in the background and faded in (a list of them).
 static func apply_to(rect: TextureRect, id: String, soon: bool = false) -> void:
+	if id == PHOTO and ProfilePhoto.texture() != null:
+		rect.texture = ProfilePhoto.texture()
+		var disc := ShaderMaterial.new()
+		disc.shader = CIRCLE
+		rect.material = disc
+		return
 	for avatar: Dictionary in AVATARS:
 		if avatar["id"] == id:
 			if soon:

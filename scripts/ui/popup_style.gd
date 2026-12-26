@@ -134,16 +134,6 @@ static func soften_buttons(content: Node) -> void:
 		button.add_theme_stylebox_override("pressed", pressed)
 
 
-## Slow gold rays behind the card (added under [param above_of]).
-static func add_rays(root: Control, above_of: Control) -> CelebrationFx:
-	var rays := CelebrationFx.new()
-	rays.name = "PopupRays"
-	rays.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root.add_child(rays)
-	root.move_child(rays, above_of.get_index() + 1)
-	return rays
-
-
 ## A band of light sweeping across [param button] now and then.
 static func add_shine(button: Button) -> ShineSweep:
 	var shine := ShineSweep.new()

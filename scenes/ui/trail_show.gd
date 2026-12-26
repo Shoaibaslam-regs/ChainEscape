@@ -67,8 +67,18 @@ func _burns() -> bool:
 
 
 func _process(delta: float) -> void:
-	if moving and is_visible_in_tree():
+	if moving and _shown():
 		time += delta
+
+
+## On screen: inside a BoardStage's window, that is the stage itself being
+## shown (a closed preview's trail asked for a new picture every frame, and
+## the whole screen was painted again for it).
+func _shown() -> bool:
+	var window := get_viewport()
+	if window is SubViewport and window.get_parent() is CanvasItem:
+		return (window.get_parent() as CanvasItem).is_visible_in_tree()
+	return is_visible_in_tree()
 
 
 func _draw() -> void:

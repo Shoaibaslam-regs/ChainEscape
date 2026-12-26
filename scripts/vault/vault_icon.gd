@@ -106,6 +106,8 @@ func _draw_prize() -> void:
 			_draw_background(String(entry.get("id", "")))
 		VaultTrack.KIND_HINTS:
 			_draw_hints()
+		VaultTrack.KIND_WALLET:
+			_draw_wallet()
 		KIND_STREAK_TREASURE:
 			_draw_streak_treasure()
 		VaultTrack.KIND_FRAME:
@@ -270,6 +272,8 @@ func _draw_background(id: String) -> void:
 
 
 const HINT_BULB := preload("res://assets/icons/hint_bulb.svg")
+const COIN_ART := preload("res://assets/coins/coin.png")
+const DIAMOND_ART := preload("res://assets/coins/diamond.png")
 
 
 ## A crest frame: its painting alone.
@@ -285,6 +289,14 @@ func _draw_frame() -> void:
 		return
 	var box := Rect2(4, 4, 92, 92)
 	draw_texture_rect(_frame_texture, box, false)
+
+
+## Coins and diamonds: a gold coin with the diamond in front, over a glow.
+func _draw_wallet() -> void:
+	draw_circle(Vector2(50, 50), 44, Color(1.0, 0.85, 0.4, 0.16))
+	draw_circle(Vector2(50, 50), 34, Color(1.0, 0.88, 0.5, 0.22))
+	draw_texture_rect(COIN_ART, Rect2(8, 10, 62, 62), false)
+	draw_texture_rect(DIAMOND_ART, Rect2(42, 40, 52, 52), false)
 
 
 ## Free hints: the game's glowing hint bulb with a "+2" badge.

@@ -369,7 +369,7 @@ func reveal(entry: Dictionary, reduced_motion: bool = false, land: bool = false)
 	_reduced_motion = reduced_motion
 	_backdrop.animated = not reduced_motion
 	var rarity := String(entry.get("rarity", VaultTrack.COMMON))
-	_overline.text = "%s PRIZE" % VaultTrack.RARITY_NAMES[rarity].to_upper() if not entry["kind"] in [VaultTrack.KIND_POINTS, VaultTrack.KIND_HINTS] else "BONUS"
+	_overline.text = "%s PRIZE" % VaultTrack.RARITY_NAMES[rarity].to_upper() if not entry["kind"] in [VaultTrack.KIND_POINTS, VaultTrack.KIND_HINTS, VaultTrack.KIND_WALLET] else "BONUS"
 	if entry.has("overline"):
 		_overline.text = String(entry["overline"])
 	var rarity_color := VaultTrack.RARITY_COLORS[rarity]
@@ -807,6 +807,8 @@ static func _caption_for(entry: Dictionary) -> String:
 			return "A new background for your boards"
 		VaultTrack.KIND_HINTS:
 			return "Free hints for the toughest boards"
+		VaultTrack.KIND_WALLET:
+			return "+%d coins and +%d diamonds for the Shop" % [int(entry.get("coins", 0)), int(entry.get("diamonds", 0))]
 		VaultTrack.KIND_FRAME:
 			return "A rare crest frame for your badge"
 		VaultTrack.KIND_PLATE:

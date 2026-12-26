@@ -61,6 +61,10 @@ var _stats: Dictionary[String, int] = {}
 var _unlocked: Dictionary[String, bool] = {}
 
 
+## Told of every achievement as it unlocks (its definition): the rewards.
+var on_unlock: Callable
+
+
 func _init(p_path: String = DEFAULT_PATH) -> void:
 	path = p_path
 
@@ -124,7 +128,14 @@ func record_level_cleared(chains_broken: int, wrong_taps: int, was_challenge: bo
 			_unlocked[definition["id"]] = true
 			newly_unlocked.append(definition)
 	save_achievements()
+	_reward(newly_unlocked)
 	return newly_unlocked
+
+
+func _reward(definitions: Array[Dictionary]) -> void:
+	if on_unlock.is_valid():
+		for definition: Dictionary in definitions:
+			on_unlock.call(definition)
 
 
 ## Catches up on points earned before this stat existed (call at start):
@@ -148,6 +159,7 @@ func _sync(stat: String, value: int) -> Array[Dictionary]:
 			_unlocked[definition["id"]] = true
 			newly_unlocked.append(definition)
 	save_achievements()
+	_reward(newly_unlocked)
 	return newly_unlocked
 
 

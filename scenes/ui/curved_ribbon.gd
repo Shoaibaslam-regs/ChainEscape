@@ -20,6 +20,18 @@ const LETTER_GAP := 1.9
 const WORD_WIDTH := 258.0
 const INK := Color("FFF8E6")
 const PIPING: Array[Color] = [Color("B47A22"), Color("FFE7A6")]
+const BRONZE := {
+	"ends": Color("7A3A18"), "shoulder": Color("A6582A"), "crown": Color("CF8148"), "shade": Color("2E1206"),
+	"tail": [Color("9E5428"), Color("793C1A"), Color("4A220C")], "fold": Color("2A1005"), "under": Color("4A220C"),
+}
+const SILVER := {
+	"ends": Color("4E5A70"), "shoulder": Color("727F96"), "crown": Color("A2AEC2"), "shade": Color("1A2030"),
+	"tail": [Color("6E7B92"), Color("525E74"), Color("323B4D")], "fold": Color("1C2230"), "under": Color("2E3546"),
+}
+const GOLD := {
+	"ends": Color("94560A"), "shoulder": Color("C9841A"), "crown": Color("F2B23A"), "shade": Color("4A2604"),
+	"tail": [Color("BE7A16"), Color("925A0E"), Color("5E3606")], "fold": Color("3A1F03"), "under": Color("643A08"),
+}
 ## Purple satin. ends / shoulder / crown: the band from its ends to its
 ## middle; tail: from tip to fold; under: the band's lower edge.
 const SATIN := {
@@ -27,6 +39,9 @@ const SATIN := {
 	"tail": [Color("6A43C4"), Color("4A2C9A"), Color("2C1763")], "fold": Color("1B0D3D"), "under": Color("2A1560"),
 }
 
+## Medals use their own metal's satin (BRONZE, SILVER, GOLD).
+var satin: Dictionary = SATIN
+var ink := INK
 var text: String = "":
 	set(value):
 		text = value
@@ -54,7 +69,7 @@ func _draw() -> void:
 		draw_set_transform(origin + Vector2(0.0 if side > 0.0 else MIDDLE * 2.0 * CardLook.K, 0.0), 0.0, Vector2(side, 1.0) * CardLook.K)
 		_draw_tail()
 	draw_set_transform(origin, 0.0, Vector2.ONE * CardLook.K)
-	_strip(BAND_HEIGHT - 2.0, BAND_HEIGHT + 4.0, 1, func(_along: float, _down: float) -> Color: return SATIN["under"])
+	_strip(BAND_HEIGHT - 2.0, BAND_HEIGHT + 4.0, 1, func(_along: float, _down: float) -> Color: return satin["under"])
 	_strip(0.0, BAND_HEIGHT, ROWS, _satin)
 	for down: float in [4.5, BAND_HEIGHT - 4.5]:
 		var line := PackedVector2Array()
@@ -90,13 +105,13 @@ func _strip(from: float, to: float, rows: int, shade: Callable) -> void:
 
 ## The band's satin: brighter to the middle, a sheen along its crown, darker
 ## toward its lower edge.
-static func _satin(along: float, down: float) -> Color:
+func _satin(along: float, down: float) -> Color:
 	var out := absf(along) * 2.0
-	var color: Color = (SATIN["crown"] as Color).lerp(SATIN["shoulder"], out / 0.68) if out < 0.68 else (SATIN["shoulder"] as Color).lerp(SATIN["ends"], (out - 0.68) / 0.32)
+	var color: Color = (satin["crown"] as Color).lerp(satin["shoulder"], out / 0.68) if out < 0.68 else (satin["shoulder"] as Color).lerp(satin["ends"], (out - 0.68) / 0.32)
 	var sheen := 0.27 * pow(clampf(1.0 - absf(down - 18.0) / 17.0, 0.0, 1.0), 1.3) * lerpf(1.0, 0.15, out)
 	color = color.lerp(Color.WHITE, sheen)
 	var dark := 0.1 * clampf(1.0 - down / 5.0, 0.0, 1.0) + 0.32 * pow(clampf((down - 33.0) / 27.0, 0.0, 1.0), 1.5)
-	return color.lerp(SATIN["shade"], dark)
+	return color.lerp(satin["shade"], dark)
 
 
 ## The left tail: from the fold behind the band out to its notched end.
@@ -115,7 +130,7 @@ func _draw_tail() -> void:
 	var colors := PackedColorArray()
 	for point: Vector2 in shape:
 		var t := (point.x - 6.0) / 80.0
-		var tail: Array = SATIN["tail"]
+		var tail: Array = satin["tail"]
 		colors.append((tail[0] as Color).lerp(tail[1], t / 0.55) if t < 0.55 else (tail[1] as Color).lerp(tail[2], (t - 0.55) / 0.45))
 	draw_polygon(shape, colors)
 	shape.append(shape[0])
@@ -129,7 +144,7 @@ func _draw_tail() -> void:
 	for line: PackedVector2Array in lines:
 		draw_polyline(line, Color("E3B04C"), 1.8, true)
 	# The fold where it tucks behind the band.
-	draw_colored_polygon(PackedVector2Array([Vector2(44, 95.9), Vector2(86, 86.5), Vector2(86, 100.9)]), SATIN["fold"])
+	draw_colored_polygon(PackedVector2Array([Vector2(44, 95.9), Vector2(86, 86.5), Vector2(86, 100.9)]), satin["fold"])
 
 
 ## Each letter stands square on the curve. Long words shrink to fit.
@@ -150,7 +165,7 @@ func _draw_word(origin: Vector2) -> void:
 		var along := (x + width * 0.5) / CardLook.px(BAND_WIDTH)
 		var at := origin + _point(along, BAND_HEIGHT * 0.5) * CardLook.K
 		draw_set_transform(at, atan(SAG * 8.0 * along / BAND_WIDTH), Vector2.ONE)
-		draw_char(font, Vector2(-width * 0.5, capital * 0.5), text[index], pixels, INK)
+		draw_char(font, Vector2(-width * 0.5, capital * 0.5), text[index], pixels, ink)
 		x += width + gap
 	draw_set_transform(Vector2.ZERO)
 

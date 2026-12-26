@@ -152,10 +152,19 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
+## The idle glow and glints are drawn this often (the whole screen is
+## painted again each time): smooth enough, half the work at 60 or 90 Hz.
+const IDLE_REDRAWS_PER_SECOND := 30.0
+var _since_redraw := 0.0
+
+
 func _process(delta: float) -> void:
 	if (rays > 0.01 or glints > 0.01) and is_visible_in_tree():
 		_time += delta
-		queue_redraw()
+		_since_redraw += delta
+		if _since_redraw >= 1.0 / IDLE_REDRAWS_PER_SECOND - 0.002:
+			_since_redraw = 0.0
+			queue_redraw()
 
 
 ## Where frame point [param frame_point] lands in this control.

@@ -69,6 +69,7 @@ func _init() -> void:
 		_aim()
 		refresh())
 	visibility_changed.connect(refresh)
+	tree_entered.connect(refresh, CONNECT_DEFERRED)
 
 
 func _round() -> void:
@@ -86,8 +87,12 @@ func _round() -> void:
 
 
 ## Draws the stage again (once, or every frame while [member live]).
+## Not at all while hidden (a closed preview's live trail kept drawing).
 func refresh() -> void:
-	_window.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE if live else SubViewport.UPDATE_ONCE
+	if not is_visible_in_tree():
+		_window.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	else:
+		_window.render_target_update_mode = SubViewport.UPDATE_ALWAYS if live else SubViewport.UPDATE_ONCE
 
 
 ## [centre, edge, grid dot] of [param theme]'s dark board, or [] for the open

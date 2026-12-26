@@ -46,6 +46,7 @@ const TIME_ICON := preload("res://assets/icons/clock.svg")
 const CHAINS_ICON := preload("res://assets/icons/chain_link.svg")
 ## Points wear the trophy, as on the Profile.
 const POINTS_ICON := preload("res://assets/icons/trophy_cup.svg")
+const COIN_ICON := preload("res://assets/coins/coin.png")
 const HOME_ICON := preload("res://assets/icons/home_solid.svg")
 const RETRY_ICON := preload("res://assets/icons/restart.svg")
 ## Each star: its place over the card's top edge (x from the card's centre,
@@ -93,6 +94,8 @@ var _bar: GradientCard
 var _bar_share := Vector2.ZERO
 var _theme_shown: bool = false
 var _points: int = 0
+## Coins this clear earned (set before opening; 0 hides them).
+var coins: int = 0
 var _level_number: int = 0
 var _next_button: Button
 var _retry_button: Button
@@ -265,6 +268,8 @@ func _add_results(seconds: float, chains_broken: int) -> void:
 		items.append(["chains", CHAINS_ICON, SkinUnlockPanel._thousands(chains_broken)])
 	if _points > 0:
 		items.append(["points", POINTS_ICON, "+%d" % _points])
+	if coins > 0:
+		items.append(["coins", COIN_ICON, "+%d" % coins])
 	if items.is_empty():
 		return
 	var results := CardLook.box([_look["tray"]], _look["tray_edge"], 16.0, Vector4(8, 11, 8, 11))
@@ -421,6 +426,10 @@ func _play_entrance() -> void:
 		var points := _cells["points"]
 		points.text = "+0"
 		tween.tween_method(func(value: int) -> void: points.text = "+%d" % value, 0, _points, FILL_SECONDS).set_delay(FILL_AT)
+	if coins > 0:
+		var coin_cell := _cells["coins"]
+		coin_cell.text = "+0"
+		tween.tween_method(func(value: int) -> void: coin_cell.text = "+%d" % value, 0, coins, FILL_SECONDS).set_delay(FILL_AT)
 	if _bar != null:
 		CardLook.set_bar(_bar, _bar_share.x)
 		tween.tween_method(_fill_bar, _bar_share.x, _bar_share.y, FILL_SECONDS).set_delay(FILL_AT)
@@ -492,6 +501,10 @@ func get_time_text() -> String:
 
 
 ## "+5", or "" when the clear earned none.
+func get_coins_text() -> String:
+	return _cell_text("coins")
+
+
 func get_points_text() -> String:
 	return _cell_text("points")
 

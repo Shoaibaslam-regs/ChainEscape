@@ -1,0 +1,97 @@
+rules_version = '2';
+// Chain Escape leaderboard (free plan). Paste into Firebase console →
+// Firestore Database → Rules → Publish. Every player is an anonymous
+// account; each may write only their own documents, with sane values.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    // Is [week] the leaderboard week now (Monday 00:00 UTC, as the game
+    // counts it)? Whole numbers only: the week's start <= now < its end.
+    function isThisWeek(week) {
+      let start = int(week) * 604800000 + 345600000;
+      return week.matches('[0-9]+') && start <= request.time.toMillis()
+        && request.time.toMillis() < start + 604800000;
+    }
+    function text(value, most) { return value is string && value.size() <= most; }
+    function whole(value, low, high) { return value is int && value >= low && value <= high; }
+    // Who a player is: what every score and player document carries.
+    function profileOk(d) {
+      return text(d.name, 24) && text(d.country, 4) && text(d.avatar, 24)
+        && text(d.frame, 24) && text(d.plate, 24)
+        && whole(d.tier, 0, 5) && whole(d.level, 0, 1000000)
+        && whole(d.streak, 0, 100000) && whole(d.prizes, 0, 1000)
+        && whole(d.prizes_total, 0, 1000) && whole(d.all_points, 0, 50000000)
+        && d.updated is int
+        && (!('photo' in d) || whole(d.photo, 0, 99999999999));
+    }
+    function profileKeys() {
+      return ['name', 'country', 'avatar', 'frame', 'plate', 'tier', 'level',
+              'streak', 'prizes', 'prizes_total', 'all_points', 'updated', 'photo'];
+    }
+
+    match /players/{uid} {
+      allow read: if signedIn();
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(profileKeys())
+        && profileOk(request.resource.data);
+      allow delete: if signedIn() && request.auth.uid == uid;
+    }
+
+    // A player's own photo: a small WebP as text. The owner writes only the
+    // picture; any other player may add exactly one report (one report
+    // document each, made in the same write). The game hides a photo with
+    // 3 reports.
+    match /photos/{uid} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['data', 'updated'])
+        && text(request.resource.data.data, 60000)
+        && whole(request.resource.data.updated, 1, 99999999999);
+      allow update: if signedIn() && (
+        (request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['data', 'updated'])
+          && text(request.resource.data.data, 60000)
+          && whole(request.resource.data.updated, 1, 99999999999))
+        || (request.auth.uid != uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reports'])
+          && request.resource.data.reports == resource.data.get('reports', 0) + 1
+          && !exists(/databases/$(database)/documents/photos/$(uid)/reports/$(request.auth.uid))
+          && existsAfter(/databases/$(database)/documents/photos/$(uid)/reports/$(request.auth.uid))));
+      allow delete: if signedIn() && request.auth.uid == uid;
+      match /reports/{reporter} {
+        allow create: if signedIn() && request.auth.uid == reporter && reporter != uid
+          && request.resource.data.keys().hasOnly(['at'])
+          && request.resource.data.at is int;
+        // Clean-up only (the count on the photo stays).
+        allow delete: if signedIn() && (request.auth.uid == uid || request.auth.uid == reporter);
+      }
+    }
+
+    match /weeks/{week} {
+      match /scores/{uid} {
+        allow read: if signedIn();
+        // Only this week's score, and points never go down in a week.
+        allow create, update: if signedIn() && request.auth.uid == uid
+          && isThisWeek(week)
+          && request.resource.data.keys().hasOnly(profileKeys().concat(['points', 'group']))
+          && profileOk(request.resource.data)
+          && whole(request.resource.data.points, 0, 100000)
+          && (resource == null || request.resource.data.points >= resource.data.points)
+          && text(request.resource.data.group, 12)
+          && request.resource.data.group.matches('[0-5]-[0-9]+');
+        allow delete: if signedIn() && request.auth.uid == uid;
+      }
+      // How many joined each tier this week: only ever +1.
+      match /groups/{tier} {
+        allow read: if signedIn();
+        allow create: if signedIn() && isThisWeek(week)
+          && request.resource.data.keys().hasOnly(['count'])
+          && request.resource.data.count == 1;
+        allow update: if signedIn() && isThisWeek(week)
+          && request.resource.data.keys().hasOnly(['count'])
+          && request.resource.data.count == resource.data.count + 1;
+      }
+    }
+  }
+}

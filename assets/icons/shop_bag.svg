@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="21 22 20 20">
+  <!-- The Home screen's Shop glyph (assets/home/shop.svg), in white for tinting. -->
+  <path d="M24 28.5H38L36.8 40H25.2L24 28.5Z" fill="#FFFFFF" fill-opacity="0.15" stroke="#FFFFFF" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M28 28.5V27C28 26.2044 28.3161 25.4413 28.8787 24.8787C29.4413 24.3161 30.2044 24 31 24C31.7956 24 32.5587 24.3161 33.1213 24.8787C33.6839 25.4413 34 26.2044 34 27V28.5" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/>
+  <path d="M31 31.5L32 33.4L34 33.7L32.5 35.1L32.9 37.1L31 36.1L29.1 37.1L29.5 35.1L28 33.7L30 33.4L31 31.5Z" fill="#FFFFFF"/>
+</svg>

@@ -18,10 +18,10 @@ signal test_screen_requested
 
 ## Credits for what the game uses from others (all free for any use; see
 ## docs/audio_previews/MUSIC_SOURCES.md). Everything else is made for the game.
-const CREDITS := "Music: \"November Snow\" by cynicmusic · Whoosh: Swishes Sound Pack · both CC0, OpenGameArt · Font: Cairo (OFL) · Flags: flag-icons (MIT)"
+const INFO := preload("res://assets/icons/setting_info.svg")
 
-const SWITCH_ON := preload("res://assets/icons/settings/toggle_on.svg")
-const SWITCH_OFF := [preload("res://assets/icons/settings/toggle_off.svg"), preload("res://assets/icons/settings/toggle_off_dark.svg")]
+## The switch's room (the design's 52 x 30 switch at the icons' scale).
+const SWITCH_SIZE := Vector2i(96, 55)
 const CHEVRON := preload("res://assets/icons/chevron_right.svg")
 const ARROW := preload("res://assets/icons/stat_arrow.svg")
 const RESTART := preload("res://assets/icons/restart.svg")
@@ -31,11 +31,12 @@ const DANGER_FILL := [Color("FBE3DE"), Color("3A211F")]
 const SWITCHES: Array[Array] = [
 	["SOUND AND TOUCH", [
 		["sound_enabled", "Sound effects", "", preload("res://assets/icons/setting_sound.svg")],
+		["button_sounds_enabled", "Click", "", preload("res://assets/icons/setting_click.svg")],
 		["music_enabled", "Music", "", preload("res://assets/icons/setting_music.svg")],
 		["vibration_enabled", "Vibration", "", preload("res://assets/icons/setting_vibration.svg")],
 	]],
 	["DISPLAY", [
-		["light_mode", "Light mode", "", preload("res://assets/icons/setting_light.svg")],
+		["dark_mode", "Dark mode", "", preload("res://assets/icons/setting_dark.svg")],
 		["reduced_motion", "Reduce motion", "Stills the moving backgrounds", preload("res://assets/icons/setting_motion.svg")],
 	]],
 ]
@@ -60,6 +61,8 @@ var _style_row: Button
 var _style_gift: GiftBadge
 var _reset_card: Control
 var _reset_row: Button
+var _credits_row: Button
+var _credits: CreditsPage
 var _confirm: Control
 var _confirm_what: Label
 var _confirm_cancel: Button
@@ -124,6 +127,7 @@ func _show_values() -> void:
 		return
 	for setting: String in _toggles:
 		_toggles[setting].set_pressed_no_signal(bool(_settings.get(setting)))
+		(_toggles[setting].get_node("Switch") as SmoothSwitch).snap()
 	_count_gifts()
 	_page.open(_settings, _points, _profile, _owned)
 
@@ -142,9 +146,15 @@ func _on_toggle(pressed: bool, setting: String) -> void:
 	_settings.set(setting, pressed)
 	_settings.save_settings()
 	settings_changed.emit()
-	if setting == "light_mode":
-		# Every colour here is its mode's own: built again in the new one.
+	if setting == "dark_mode":
+		# Every colour here is its mode's own: built again in the new one,
+		# once the switch has slid across.
+		if not _settings.reduced_motion:
+			await get_tree().create_timer(SmoothSwitch.SECONDS).timeout
 		_rebuild.call_deferred()
+	elif setting == "reduced_motion":
+		for row: CheckButton in _toggles.values():
+			(row.get_node("Switch") as SmoothSwitch).calm = pressed
 
 
 # --- Arrow style --------------------------------------------------------------
@@ -166,6 +176,33 @@ func open_arrow_style() -> void:
 func close_arrow_style() -> void:
 	_page.visible = false
 	_count_gifts()
+
+
+func open_credits() -> void:
+	_credits.visible = true
+	if _settings != null and _settings.reduced_motion:
+		return
+	_credits.modulate.a = 0.0
+	_credits.position.x = DesignKit.px(40)
+	var tween := create_tween().set_parallel()
+	tween.tween_property(_credits, "modulate:a", 1.0, 0.16)
+	tween.tween_property(_credits, "position:x", 0.0, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
+func close_credits() -> void:
+	_credits.visible = false
+
+
+func is_credits_open() -> bool:
+	return _credits.visible
+
+
+func get_credits_page() -> CreditsPage:
+	return _credits
+
+
+func get_credits_row() -> Button:
+	return _credits_row
 
 
 func is_arrow_style_open() -> bool:
@@ -243,6 +280,9 @@ func handle_back() -> bool:
 	if _preview.visible:
 		_preview.close()
 		return true
+	if _credits.visible:
+		close_credits()
+		return true
 	if _page.visible:
 		close_arrow_style()
 		return true
@@ -258,8 +298,8 @@ func get_toggle(setting: String) -> CheckButton:
 	return _toggles.get(setting)
 
 
-func get_light_mode_toggle() -> CheckButton:
-	return _toggles["light_mode"]
+func get_dark_mode_toggle() -> CheckButton:
+	return _toggles["dark_mode"]
 
 
 func get_back_button() -> Button:
@@ -353,12 +393,11 @@ func _fit() -> void:
 		if block == _reset_card and _asking:
 			inside = 128.0
 		card.size.y = DesignKit.px(inside + 4.0)
-		y += heading + inside + 4.0 + lerpf(9.0, 20.0, roomy)
+		y += heading + inside + 4.0 + lerpf(7.0, 20.0, roomy)
 	# Wrapped lines: their heights were measured before they had a width.
-	_version.size = Vector2(DesignKit.px(330), DesignKit.px(56))
 	_confirm_what.size = Vector2(DesignKit.px(326), DesignKit.px(40))
 	_footer.position.y = DesignKit.px(y - lerpf(3.0, 2.0, roomy))
-	y += lerpf(76.0, 84.0, roomy)
+	y += lerpf(30.0, 36.0, roomy)
 	if _tests != null:
 		_tests.position.y = DesignKit.px(y + 6.0)
 		y += 56.0
@@ -371,7 +410,7 @@ func _fit() -> void:
 func _rebuild() -> void:
 	var styling := _page.visible
 	var at := _scroll.scroll_vertical
-	for node: Node in [_guard, _scroll, _page]:
+	for node: Node in [_guard, _scroll, _page, _credits]:
 		remove_child(node)
 		node.queue_free()
 	_build()
@@ -426,6 +465,9 @@ func _build() -> void:
 	_guard.tap(_reset_row, _show_confirm.bind(true))
 	_reset_card = _block("YOUR GAME", [_reset_row])
 	_build_confirm(_reset_card.get_node("Card") as Control)
+	_credits_row = _link_row("CreditsRow", "Credits & licences", "Music, sounds, fonts and flags", INFO, DesignKit.CREAM, DesignKit.INK)
+	_guard.tap(_credits_row, open_credits)
+	_block("ABOUT", [_credits_row])
 	_build_footer()
 	_tests = null
 	if BuildKind.has_test_tools():
@@ -437,6 +479,11 @@ func _build() -> void:
 	_page.style_changed.connect(settings_changed.emit)
 	_page.preview_requested.connect(_open_preview)
 	add_child(_page)
+	_credits = CreditsPage.new()
+	_credits.name = "Credits"
+	_credits.visible = false
+	_credits.back_requested.connect(close_credits)
+	add_child(_credits)
 	_fit()
 
 
@@ -481,6 +528,16 @@ func _fill_row(row: Control, words: String, note: String, icon: Texture2D, fill:
 	row.set_meta("parts", parts)
 
 
+static var _switch_room: ImageTexture
+
+
+static func _clear_switch() -> ImageTexture:
+	if _switch_room == null:
+		var image := Image.create_empty(SWITCH_SIZE.x, SWITCH_SIZE.y, false, Image.FORMAT_RGBA8)
+		_switch_room = ImageTexture.create_from_image(image)
+	return _switch_room
+
+
 ## The whole row switches it.
 func _switch_row(setting: String, words: String, note: String, icon: Texture2D) -> Control:
 	var row := CheckButton.new()
@@ -491,11 +548,15 @@ func _switch_row(setting: String, words: String, note: String, icon: Texture2D) 
 	bare.content_margin_right = DesignKit.px(13)
 	DesignKit.dress(row, bare)
 	row.add_theme_constant_override("icon_max_width", 0)
-	for state: String in ["checked", "checked_disabled", "checked_mirrored"]:
-		row.add_theme_icon_override(state, SWITCH_ON)
-	for state: String in ["unchecked", "unchecked_disabled", "unchecked_mirrored"]:
-		row.add_theme_icon_override(state, SWITCH_OFF[0 if Palette.is_light else 1])
+	# A clear picture keeps the switch's room; SmoothSwitch draws it and
+	# slides between on and off.
+	var room := _clear_switch()
+	for state: String in ["checked", "checked_disabled", "checked_mirrored", "unchecked", "unchecked_disabled", "unchecked_mirrored"]:
+		row.add_theme_icon_override(state, room)
 	_fill_row(row, words, note, icon, DesignKit.CREAM, DesignKit.INK)
+	var switch := SmoothSwitch.new()
+	switch.calm = _settings != null and _settings.reduced_motion
+	switch.attach(row, Vector2(room.get_size()), bare.content_margin_right)
 	row.toggled.connect(_on_toggle.bind(setting))
 	_toggles[setting] = row
 	return row
@@ -535,14 +596,11 @@ func _build_footer() -> void:
 	_footer = Control.new()
 	_footer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	DesignKit.place(_footer, 0, 0, DesignKit.WIDTH, 80, _canvas)
-	DesignKit.line(DesignKit.text("Saved only on this device. Nothing is sent anywhere.", 700, 12, DesignKit.MUTED), 16, 0, INNER, 16, _footer, HORIZONTAL_ALIGNMENT_CENTER)
+	# Only the version: credits and licences have their own page (ABOUT).
 	var version: String = ProjectSettings.get_setting("application/config/version", "")
-	_version = DesignKit.text("Version %s\n%s" % [version, CREDITS], 600, 11, DesignKit.MUTED)
+	_version = DesignKit.text("Version %s" % version, 600, 11, DesignKit.MUTED)
 	_version.name = "VersionLabel"
-	_version.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_version.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_version.add_theme_constant_override("line_spacing", -14)
-	DesignKit.place(_version, 30, 20, 330, 56, _footer)
+	DesignKit.line(_version, 30, 0, 330, 18, _footer, HORIZONTAL_ALIGNMENT_CENTER)
 
 
 # --- TEST, debug builds only (never in a release build) -------------------------
@@ -568,7 +626,7 @@ func _build_tests() -> void:
 		["TestChestButton", "Test chest", func() -> void:
 			# Each tap: a chest with the next prize, every one, then the bonus.
 			var prizes: Array[Dictionary] = VaultTrack.collection()
-			prizes.append(VaultTrack.HINTS_PRIZE)
+			prizes.append(VaultTrack.WALLET_PRIZE)
 			var entry: Dictionary = prizes[_test_chest_index % prizes.size()]
 			_test_chest_index += 1
 			test_chest_requested.emit(String(entry["id"]))],

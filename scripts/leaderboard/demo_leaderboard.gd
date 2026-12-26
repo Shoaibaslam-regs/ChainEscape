@@ -29,6 +29,13 @@ const CURVES: Dictionary[String, Array] = {
 	"global/all_time": [[1, 26480], [2, 25110], [3, 23950], [8, 21000], [100, 9000], [1000, 3200], [5000, 900], [20000, 150], [48200, 5]],
 	"country/week": [[1, 960], [2, 915], [3, 870], [8, 760], [24, 365], [86, 240], [300, 60], [640, 5]],
 	"country/all_time": [[1, 20615], [2, 19940], [3, 18385], [8, 15320], [100, 4800], [2036, 605], [3412, 5]],
+	# The 99 others of a tier's group: every tier asks for more.
+	"tier/0": [[1, 520], [3, 430], [10, 280], [35, 130], [70, 60], [99, 5]],
+	"tier/1": [[1, 860], [3, 720], [10, 500], [50, 210], [70, 130], [99, 15]],
+	"tier/2": [[1, 1240], [3, 1100], [8, 920], [35, 390], [50, 320], [99, 40]],
+	"tier/3": [[1, 1680], [3, 1520], [10, 1130], [20, 820], [35, 590], [99, 90]],
+	"tier/4": [[1, 2380], [3, 2150], [10, 1560], [20, 1180], [50, 700], [99, 150]],
+	"tier/5": [[1, 3460], [3, 3120], [15, 2040], [50, 1150], [99, 260]],
 }
 
 
@@ -62,6 +69,11 @@ static func rank_for(curve_key: String, points: int) -> int:
 	return low
 
 
+## The place of [param points] in the group of 100 of [param tier].
+static func group_rank(tier: int, points: int) -> int:
+	return rank_for("%s/%d" % [TIER, tier], points)
+
+
 ## TEST: answers as if the phone had no internet.
 var offline := false
 
@@ -75,7 +87,8 @@ func request(scope: String, period: String, me: Dictionary) -> void:
 
 ## The whole board at once (Home's rank badge needs no waiting).
 func build(scope: String, period: String, me: Dictionary) -> Dictionary:
-	var curve := key(scope, WEEK if period == LAST_WEEK else period)
+	var tier := Tiers.valid(int(me.get("tier", Tiers.BRONZE)))
+	var curve := "%s/%d" % [TIER, tier] if scope == TIER else key(scope, WEEK if period == LAST_WEEK else period)
 	var country := String(me.get("country", ""))
 	var mine := int(me.get("points", 0))
 	var total := players_on(curve) + 1
@@ -90,12 +103,12 @@ func build(scope: String, period: String, me: Dictionary) -> Dictionary:
 			player["me"] = true
 			player["move"] = 0
 		else:
-			player = _player(scope, period, country, other, points_at(curve, other))
+			player = _player(scope, period, country, other, points_at(curve, other), tier)
 			other += 1
 		player["rank"] = place
 		players.append(player)
 		place += 1
-	var board := {"scope": scope, "period": period, "country": country, "total": total, "players": players, "rank": rank, "percent": clampi(ceili(rank * 100.0 / total), 1, 100), "next_rank": 0, "next_points": 0, "demo": IS_DEMO}
+	var board := {"tier": tier, "scope": scope, "period": period, "country": country, "total": total, "players": players, "rank": rank, "percent": clampi(ceili(rank * 100.0 / total), 1, 100), "next_rank": 0, "next_points": 0, "demo": IS_DEMO}
 	if rank != 1:
 		# A goal within reach: the next place near the top, about 1% of the
 		# places further down.
@@ -106,19 +119,34 @@ func build(scope: String, period: String, me: Dictionary) -> Dictionary:
 	return board
 
 
-func _player(scope: String, period: String, country: String, rank: int, points: int) -> Dictionary:
+func last_top(news: Dictionary, me: Dictionary) -> Array:
+	var tier := Tiers.valid(int(news.get("from", Tiers.BRONZE)))
+	var curve := "%s/%d" % [TIER, tier]
+	var three: Array = []
+	for rank: int in range(1, 4):
+		three.append(_player(TIER, LAST_WEEK, "", rank, points_at(curve, rank), tier))
+	var own := me.duplicate()
+	own["tier"] = tier
+	return with_me_at(three, own, int(news.get("rank", 0)))
+
+
+func _player(scope: String, period: String, country: String, rank: int, points: int, tier: int) -> Dictionary:
+	var grouped := scope == TIER
 	var dice := RandomNumberGenerator.new()
-	dice.seed = hash("%s/%s/%s/%d" % [scope, "" if period == WEEK else period, country if scope == COUNTRY else "", rank])
+	dice.seed = hash("%s/%s/%s/%d" % [scope, "" if period == WEEK else period, country if scope == COUNTRY else str(tier) if grouped else "", rank])
 	var level := points / ProgressStore.POINTS_PER_LEVEL + (0 if period == ALL_TIME else dice.randi_range(20, 900))
-	var round_number := (rank - 4) / NAMES.size()
+	# Each group has its own people.
+	var person := rank + 6 + tier * 11 + (5 if period == LAST_WEEK else 0) if grouped else rank - 4
+	var round_number := (rank - 1 if grouped else rank - 4) / NAMES.size()
 	var player := {
 		"id": "demo-%s-%d" % [scope, rank],
-		"name": NAMES[posmod(rank - 4, NAMES.size())] + ("" if round_number <= 0 else str(round_number * 10 + dice.randi_range(1, 9))),
-		"country": country if scope == COUNTRY else COUNTRIES[(rank - 4) % COUNTRIES.size()] if rank - 4 < 5 else COUNTRIES[dice.randi_range(0, COUNTRIES.size() - 1)],
+		"name": NAMES[posmod(person, NAMES.size())] + ("" if round_number <= 0 else str(round_number * 10 + dice.randi_range(1, 9))),
+		"country": country if scope == COUNTRY else COUNTRIES[(rank - 4) % COUNTRIES.size()] if rank - 4 < 5 and not grouped else COUNTRIES[dice.randi_range(0, COUNTRIES.size() - 1)],
 		"avatar": String(AvatarCatalog.AVATARS[dice.randi_range(0, AvatarCatalog.AVATARS.size() - 1)]["id"]),
 		"frame": FRAMES[dice.randi_range(0, FRAMES.size() - 1)],
 		"plate": PLATES[dice.randi_range(0, PLATES.size() - 1)],
 		"points": points,
+		"tier": tier if grouped else _tier_of(rank, dice),
 		"move": clampi(dice.randi_range(-4, 9), -4, 9),
 		"all_points": level * ProgressStore.POINTS_PER_LEVEL,
 		"level": level,
@@ -126,8 +154,15 @@ func _player(scope: String, period: String, country: String, rank: int, points: 
 		"prizes": dice.randi_range(3, 20),
 		"prizes_total": VaultTrack.collection().size(),
 	}
-	if rank <= 3:
+	if rank <= 3 and not grouped:
 		player.merge(FIRST[scope][rank - 1], true)
 		player["streak"] = [214, 96, 61][rank - 1]
 		player["prizes"] = int(player["prizes_total"]) - rank
 	return player
+
+
+## The better the place, the higher the tier.
+static func _tier_of(rank: int, dice: RandomNumberGenerator) -> int:
+	if rank <= 3:
+		return Tiers.LEGEND if rank == 1 else Tiers.DIAMOND
+	return dice.randi_range(Tiers.AMETHYST, Tiers.DIAMOND) if rank <= 12 else dice.randi_range(Tiers.SILVER, Tiers.AMETHYST)

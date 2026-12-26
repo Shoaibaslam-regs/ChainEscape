@@ -6,6 +6,8 @@ extends Control
 ## conflict.
 
 signal home_requested
+## Out of moves → Shop (Main opens it over this screen; the level waits).
+signal shop_requested
 signal settings_requested
 ## The player chose USE IT on a newly earned arrow skin.
 signal arrow_theme_chosen(theme_id: String)
@@ -47,6 +49,7 @@ const COMPLETE_VIBRATION_MS := 45
 @onready var _hint_button: Button = %HintButton
 @onready var _hint_count: Label = %HintCount
 var _hints: HintStore
+var _shop: ShopStore
 var _hint_glow := HintGlow.new()
 ## The arrow of the hint being shown, until it is released (-1: none). One
 ## hint at a time: the button rests meanwhile, so no hint is wasted.
@@ -134,6 +137,8 @@ var test_mode: bool = false
 ## The Vault chest to open after Level finish (its number), or 0.
 var _pending_chest: int = 0
 var _vault_chest := VaultChestPanel.new()
+## A Vault's first clear: its own finish card, in place of Level Finish.
+var _vault_cleared := VaultClearedPanel.new()
 ## What to do once all pending achievements have been shown.
 var _after_achievements: Callable
 
@@ -202,7 +207,9 @@ func _ready() -> void:
 	_twist_popup.dismissed.connect(_on_twist_popup_dismissed)
 	_out_of_moves_panel.restart_requested.connect(restart)
 	_out_of_moves_panel.home_requested.connect(home_requested.emit)
+	_out_of_moves_panel.shop_requested.connect(shop_requested.emit)
 	_out_of_moves_panel.extra_move_requested.connect(_on_extra_move_requested)
+	_out_of_moves_panel.coin_move_requested.connect(_on_coin_move_requested)
 	_board_view.intro_finished.connect(_on_board_intro_finished)
 	_board_view.add_child(_hand)
 	_board_view.resized.connect(func() -> void:
@@ -225,14 +232,17 @@ func _ready() -> void:
 	_skin_panel.later_requested.connect(func() -> void:
 		_play_sound(Feedback.Sound.BUTTON)
 		_show_next_achievement_or_continue())
+	add_child(_vault_cleared)
+	_vault_cleared.open_chest_requested.connect(_on_complete_next)
+	_vault_cleared.home_requested.connect(_leave_complete.bind(home_requested.emit))
 	add_child(_vault_chest)
 	_vault_chest.collected.connect(_show_next_achievement_or_continue)
 	_vault_chest.open_requested.connect(_open_found_chest)
 	# The result cards name the level; on short screens their stars and
 	# trophy stand where the header's title is.
-	for panel: Control in [_complete_panel, _achievement_panel]:
+	for panel: Control in [_complete_panel, _achievement_panel, _vault_cleared]:
 		panel.visibility_changed.connect(func() -> void:
-			var shown := 0.0 if _complete_panel.visible or _achievement_panel.visible else 1.0
+			var shown := 0.0 if _complete_panel.visible or _achievement_panel.visible or _vault_cleared.visible else 1.0
 			_level_title.modulate.a = shown
 			_overline.modulate.a = shown)
 
@@ -250,6 +260,7 @@ func setup(levels: LevelSequence, progress: ProgressStore, achievements: Achieve
 	_vault_chest.set_feedback(feedback)
 	_reduced_motion = reduced_motion
 	_complete_panel.reduced_motion = reduced_motion
+	_vault_cleared.reduced_motion = reduced_motion
 	_achievement_panel.reduced_motion = reduced_motion
 	_board_view.idle_animations = not reduced_motion
 	_theme_scene.set_calm(reduced_motion)
@@ -512,6 +523,7 @@ func set_arrow_theme(theme: Dictionary) -> void:
 	_board_view.apply_theme(theme)
 	_twist_popup.set_arrow_theme(theme)
 	_complete_panel.arrow_theme = theme
+	_vault_cleared.arrow_theme = theme
 	_achievement_panel.arrow_theme = theme
 	_dress_screen(theme)
 
@@ -640,6 +652,11 @@ func get_status_text() -> String:
 
 ## Quick releases build a streak: each one plays the release note a step
 ## higher, and milestones show a praise word with a sparkle.
+## The player's coins (one more move when out of moves).
+func set_shop_store(store: ShopStore) -> void:
+	_shop = store
+
+
 ## The player's hints (numbered levels only; the Daily stays pure).
 func set_hint_store(store: HintStore) -> void:
 	if _hints != null and _hints.changed.is_connected(_on_hints_changed):
@@ -918,7 +935,7 @@ func _out_of_moves() -> void:
 
 func _open_out_of_moves_panel() -> void:
 	if _state == State.OUT_OF_MOVES:
-		_out_of_moves_panel.open(_ads != null and _ads.is_available(), _arrow_progress())
+		_out_of_moves_panel.open(_ads != null and _ads.is_available(), _arrow_progress(), _shop.coins() if _shop != null else -1)
 
 
 ## (Arrows freed, arrows in the level).
@@ -962,6 +979,18 @@ func _on_ad_finished(rewarded: bool) -> void:
 	if not rewarded:
 		_out_of_moves_panel.show_ad_unavailable()
 		return
+	_continue_with_one_more_move()
+
+
+## Coins for one more move (the button already asked the player).
+func _on_coin_move_requested() -> void:
+	if _state != State.OUT_OF_MOVES or _shop == null or not _shop.spend_coins(ShopStore.MOVE_COINS):
+		return
+	_play_sound(Feedback.Sound.BUTTON)
+	_continue_with_one_more_move()
+
+
+func _continue_with_one_more_move() -> void:
 	_move_budget.grant_extra(1)
 	_out_of_moves_panel.close()
 	_end_out_of_moves_moment()
@@ -1098,6 +1127,12 @@ func _drop_key(slot: TextureRect) -> void:
 
 func get_move_budget() -> WrongMoveBudget:
 	return _move_budget
+
+
+## Back from the Shop: the Out of moves card shows the new coins.
+func refresh_coins() -> void:
+	if _shop != null and _out_of_moves_panel.visible:
+		_out_of_moves_panel.update_coins(_shop.coins())
 
 
 func get_out_of_moves_panel() -> OutOfMovesPanel:
@@ -1282,12 +1317,19 @@ func get_play_seconds() -> float:
 func _on_board_cleared() -> void:
 	_state = State.COMPLETE
 	var seconds := _play_seconds
+	_coins_earned = 0
 	if test_mode:
 		_pending_chest = 0
 		_points_earned = 0
 		_pending_skins = []
 	elif is_daily():
+		var daily := _challenge as DailyMode
+		var first_today := daily != null and daily.store != null and not daily.store.is_solved(daily.date_key)
 		_challenge.record_solve(_wrong_taps)
+		# Coins: the day's first solve, plus a streak milestone's bonus.
+		if first_today and _shop != null:
+			_coins_earned = ShopStore.daily_coins(daily.store.current_streak(daily.date_key))
+			_shop.add_coins(_coins_earned)
 	elif _progress != null:
 		var first_clear := _level_number > _progress.get_highest_completed_level()
 		var points_before := _progress.get_points()
@@ -1297,6 +1339,10 @@ func _on_board_cleared() -> void:
 		_points_earned = ProgressStore.POINTS_PER_LEVEL if first_clear else 0
 		_pending_skins = ArrowTheme.newly_earned(points_before, _progress.get_points())
 		_progress.record_stars(_level_number, ProgressStore.stars_for(_wrong_taps))
+		# Coins for a first clear: 5 / 10 / 15 by stars.
+		if first_clear and _shop != null:
+			_coins_earned = ShopStore.level_coins(ProgressStore.stars_for(_wrong_taps))
+			_shop.add_coins(_coins_earned)
 		if _hints != null:
 			_hints.on_level_cleared(_level_number)
 	var was_challenge := _current_level != null and _current_level.is_challenge and not is_daily()
@@ -1315,9 +1361,14 @@ func _on_board_cleared() -> void:
 	_play_sound(Feedback.Sound.LEVEL_COMPLETE)
 	if _feedback != null:
 		_feedback.vibrate(COMPLETE_VIBRATION_MS)
+	_complete_panel.coins = _coins_earned
+	_vault_cleared.coins = _coins_earned
 	if is_daily():
 		_complete_panel.open_challenge(_challenge, _chains_broken, _wrong_taps, seconds)
 	else:
+		if _pending_chest > 0:
+			_vault_cleared.open(_level_number, _pending_chest, ProgressStore.stars_for(_wrong_taps), seconds, _chains_broken, _points_earned)
+			return
 		var upcoming := _levels.next_special_label(_level_number) if _levels != null else ""
 		_complete_panel.open(_level_number, _chains_broken, _wrong_taps, was_challenge, _master_released, ProgressStore.stars_for(_wrong_taps), upcoming, _points_earned, _progress.get_points() if _progress != null else -1, seconds)
 		if _progress != null and not test_mode:
@@ -1326,6 +1377,8 @@ func _on_board_cleared() -> void:
 
 ## Points the last clear earned (first clears only).
 var _points_earned: int = 0
+## Coins the last clear earned (first clears, the day's first Daily solve).
+var _coins_earned: int = 0
 ## Star chimes climb: do, re, mi.
 const STAR_PITCHES: Array[float] = [1.0, 1.122, 1.26]
 
@@ -1343,6 +1396,7 @@ func _on_complete_next() -> void:
 func _leave_complete(action: Callable) -> void:
 	_play_sound(Feedback.Sound.BUTTON)
 	_complete_panel.close()
+	_vault_cleared.close()
 	_after_achievements = action
 	_show_next_achievement_or_continue()
 
@@ -1418,6 +1472,7 @@ func _close_overlays() -> void:
 	_board_view.visible = true
 	_pause_panel.close()
 	_complete_panel.close()
+	_vault_cleared.close()
 	_achievement_panel.close()
 	_skin_panel.close()
 	_vault_chest.close()
@@ -1460,11 +1515,18 @@ func _open_found_chest() -> void:
 	var prize := _progress.open_vault_chest() if _progress != null else {}
 	if prize.get("kind", "") == VaultTrack.KIND_HINTS and _hints != null:
 		_hints.add_hints(int(prize["hints"]))
+	elif prize.get("kind", "") == VaultTrack.KIND_WALLET and _shop != null:
+		_shop.add_coins(int(prize["coins"]))
+		_shop.add_diamonds(int(prize["diamonds"]))
 	if prize.is_empty():
 		_vault_chest.close()
 		vault_requested.emit()
 		return
 	_vault_chest.reveal(prize, _reduced_motion)
+
+
+func get_vault_cleared() -> VaultClearedPanel:
+	return _vault_cleared
 
 
 func get_vault_chest() -> VaultChestPanel:

@@ -29,12 +29,13 @@ const STYLE_SHAPES: Dictionary[String, Array] = {
 	# Black: the black diamond rocket (painted), a wide nose and swept fins.
 	"rocket": [Vector2(0.678, 0), Vector2(0.327, 0.232), Vector2(0.225, 0.121), Vector2(-0.045, 0.135), Vector2(-0.565, 0.263), Vector2(-0.645, 0.24), Vector2(-0.507, 0.105), Vector2(-0.645, 0.116), Vector2(-0.645, -0.116), Vector2(-0.507, -0.105), Vector2(-0.645, -0.24), Vector2(-0.565, -0.263), Vector2(-0.045, -0.135), Vector2(0.225, -0.121), Vector2(0.327, -0.232)],
 	# The painted arrows' outlines (Ruby, Snowflake).
-	# Ruby: the Royal Ruby Lance (art_sources/ruby/make_ruby.py): a gold-capped
-	# pear-cut ruby, swept gold claws, a crescent cup, a slim shaft, a pommel.
+	# Ruby: the Royal Scepter (art_sources/ruby/make_premium.py): a pear-cut
+	# ruby in a beaded gold bezel, swept claws, a jewelled cup, a wide gold
+	# shaft set with a ruby baguette, and a fan of three gold feathers.
 	"emerald_art": [Vector2(0.68, 0.0), Vector2(0.22, -0.27), Vector2(0.06, -0.44), Vector2(-0.04, -0.15), Vector2(-0.5, -0.1), Vector2(-0.64, -0.17), Vector2(-0.58, 0.0), Vector2(-0.64, 0.17), Vector2(-0.5, 0.1), Vector2(-0.04, 0.15), Vector2(0.06, 0.44), Vector2(0.22, 0.27)],
 	# Sapphire: the classic arrow cut as a sapphire (art_sources/sapphire/make_sapphire_classic.py).
 	"sapphire_art": [Vector2(0.651, 0.000), Vector2(0.093, 0.383), Vector2(0.093, 0.153), Vector2(-0.585, 0.153), Vector2(-0.651, 0.093), Vector2(-0.651, -0.093), Vector2(-0.585, -0.153), Vector2(0.093, -0.153), Vector2(0.093, -0.383)],
-	"ruby_art": [Vector2(0.684, 0.0), Vector2(0.377, -0.175), Vector2(0.29, -0.22), Vector2(0.153, -0.29), Vector2(0.049, -0.279), Vector2(-0.005, -0.197), Vector2(-0.12, -0.11), Vector2(-0.148, -0.033), Vector2(-0.5, -0.033), Vector2(-0.53, -0.066), Vector2(-0.6, -0.066), Vector2(-0.689, 0.0), Vector2(-0.6, 0.066), Vector2(-0.53, 0.066), Vector2(-0.5, 0.033), Vector2(-0.148, 0.033), Vector2(-0.12, 0.11), Vector2(-0.005, 0.197), Vector2(0.049, 0.279), Vector2(0.153, 0.29), Vector2(0.29, 0.22), Vector2(0.377, 0.175)],
+	"ruby_art": [Vector2(0.684, 0.0), Vector2(0.377, -0.175), Vector2(0.29, -0.22), Vector2(0.153, -0.29), Vector2(0.049, -0.279), Vector2(-0.005, -0.197), Vector2(-0.12, -0.11), Vector2(-0.148, -0.09), Vector2(-0.16, -0.077), Vector2(-0.44, -0.077), Vector2(-0.44, -0.11), Vector2(-0.49, -0.11), Vector2(-0.49, -0.05), Vector2(-0.6, -0.17), Vector2(-0.675, -0.143), Vector2(-0.59, -0.04), Vector2(-0.63, -0.039), Vector2(-0.69, 0.0), Vector2(-0.63, 0.039), Vector2(-0.59, 0.04), Vector2(-0.675, 0.143), Vector2(-0.6, 0.17), Vector2(-0.49, 0.05), Vector2(-0.49, 0.11), Vector2(-0.44, 0.11), Vector2(-0.44, 0.077), Vector2(-0.16, 0.077), Vector2(-0.148, 0.09), Vector2(-0.12, 0.11), Vector2(-0.005, 0.197), Vector2(0.049, 0.279), Vector2(0.153, 0.29), Vector2(0.29, 0.22), Vector2(0.377, 0.175)],
 	# Glacier: the original arrow with its stem drawn out (art_sources/snowflake/
 	# make_glacier_longer.py): the head moved forward, the tail back.
 	# The Shop themes' arrows, cut from their Figma art
@@ -48,7 +49,7 @@ const STYLE_SHAPES: Dictionary[String, Array] = {
 ## their outline (for rock, shadows and animations) is the shape
 ## of the same name above.
 const SKIN_ART: Dictionary[String, Texture2D] = {
-	"ruby_art": preload("res://assets/arrow_skins/ruby_lance.svg"),
+	"ruby_art": preload("res://assets/arrow_skins/ruby_scepter.svg"),
 	"sapphire_art": preload("res://assets/arrow_skins/sapphire_arrow.svg"),
 	"emerald_art": preload("res://assets/arrow_skins/emerald_spear.svg"),
 	"glacier_art": preload("res://assets/arrow_skins/glacier_arrow.png"),
@@ -64,7 +65,7 @@ const LOCKED_ART: Dictionary[String, Texture2D] = {
 	"emerald_art": preload("res://assets/arrow_skins/emerald_spear_locked.svg"),
 	"sapphire_art": preload("res://assets/arrow_skins/sapphire_arrow_locked.svg"),
 	"ember_art": preload("res://assets/arrow_skins/ember_arrow_locked.svg"),
-	"ruby_art": preload("res://assets/arrow_skins/ruby_lance_locked.svg"),
+	"ruby_art": preload("res://assets/arrow_skins/ruby_scepter_locked.svg"),
 	"moonlit_art": preload("res://assets/arrow_skins/moonlit_arrow_locked.svg"),
 	"coral_art": preload("res://assets/arrow_skins/coral_arrow_locked.svg"),
 }
@@ -147,8 +148,12 @@ var idle_effect: String = "shine"
 ## 0..1 while the living animation plays (-1 = none).
 var _idle: float = -1.0:
 	set(value):
+		# Drawn in 30 steps a second: a soft shine looks the same, and each
+		# step paints the whole screen again.
+		var step := value < 0.0 or _idle < 0.0 or floori(value * IDLE_SECONDS * 30.0) != floori(_idle * IDLE_SECONDS * 30.0)
 		_idle = value
-		queue_redraw()
+		if step:
+			queue_redraw()
 var _idle_tween: Tween
 const IDLE_SECONDS := 0.9
 ## Locked arrows' metal (the theme's): light / mid / dark.
