@@ -44,9 +44,19 @@ func request(scope: String, period: String, me: Dictionary) -> void:
 	_fetch(_serial, scope, period, me)
 
 
-## Forgets the boards kept (the player's points changed).
+## Marks the boards kept as old (the player's points changed): they still
+## show at once, then the fresh ones replace them.
 func forget() -> void:
-	_cache.clear()
+	for key: String in _cache:
+		_cache[key]["at"] = 0
+
+
+func _cache_key(scope: String, period: String, me: Dictionary) -> String:
+	return "%s/%s/%s" % [scope, period, me.get("country", "")]
+
+
+static func _is_fresh(kept: Dictionary) -> bool:
+	return LeaderboardWeek.now() - int(kept["at"]) < CACHE_SECONDS
 
 
 # --- The player's own documents -----------------------------------------------------
@@ -171,25 +181,38 @@ func settle_pending() -> bool:
 # --- Boards -------------------------------------------------------------------------
 
 func _fetch(serial: int, scope: String, period: String, me: Dictionary) -> void:
+	# A board seen before shows at once, even when it is old; the fresh one
+	# follows only if it differs.
+	var kept: Variant = _cache.get(_cache_key(scope, period, me))
+	var shown := ""
+	if kept is Dictionary and not _is_fresh(kept):
+		var old := _with_me(kept["board"], me)
+		shown = JSON.stringify(old)
+		loaded.emit(old)
 	var board: Variant = await build_online(scope, period, me)
 	if serial != _serial:
 		return
 	if board == null:
-		failed.emit()
-	else:
+		if shown.is_empty():
+			failed.emit()
+	elif JSON.stringify(board) != shown:
 		loaded.emit(board)
 
 
 ## The board from Firestore, or null when it could not be read.
 func build_online(scope: String, period: String, me: Dictionary) -> Variant:
 	var week := LeaderboardWeek.index_of(LeaderboardWeek.now())
-	if period == WEEK and scope != TIER and store != null and store.joined:
-		await upload(me)
-	if scope == TIER and store != null and store.joined:
-		await upload(me)
-	var cache_key := "%s/%s/%s" % [scope, period, me.get("country", "")]
+	if (period == WEEK or scope == TIER) and store != null and store.joined:
+		if scope == TIER and store.group_of(week).is_empty():
+			# The group board needs the group, which the first upload gives.
+			await upload(me)
+		else:
+			# The player's own row is drawn from their fresh data, so the
+			# board need not wait for the upload.
+			upload(me)
+	var cache_key := _cache_key(scope, period, me)
 	var kept: Variant = _cache.get(cache_key)
-	if kept is Dictionary and LeaderboardWeek.now() - int(kept["at"]) < CACHE_SECONDS:
+	if kept is Dictionary and _is_fresh(kept):
 		return _with_me(kept["board"], me)
 	if not await client.ensure_signed_in():
 		return null
@@ -205,14 +228,20 @@ func build_online(scope: String, period: String, me: Dictionary) -> Variant:
 		if group.is_empty():
 			return _alone(scope, period, me)
 		equal["group"] = group
-	var found: Variant = await client.run_query(parent, FirebaseClient.query(collection, order, SHOWN, equal))
+	var mine := int(me.get("all_points" if all_time else "points", 0))
+	# The rows, the total and the player's place are asked for together.
+	var asked := {"found": client.run_query.bind(parent, FirebaseClient.query(collection, order, SHOWN, equal)),
+		"total": client.count.bind(parent, FirebaseClient.query(collection, order, 0, equal))}
+	if mine > 0:
+		asked["above"] = client.count.bind(parent, FirebaseClient.query(collection, order, 0, equal, mine))
+	var answers := await _all(asked)
+	var found: Variant = answers["found"]
 	if found == null:
 		return null
-	var total := await client.count(parent, FirebaseClient.query(collection, order, 0, equal))
-	var mine := int(me.get("all_points" if all_time else "points", 0))
+	var total := int(answers["total"])
 	var rank := 0
 	if mine > 0:
-		var above := await client.count(parent, FirebaseClient.query(collection, order, 0, equal, mine))
+		var above := int(answers["above"])
 		if above < 0:
 			return null
 		rank = above + 1
@@ -221,6 +250,21 @@ func build_online(scope: String, period: String, me: Dictionary) -> Variant:
 		group_rank = rank
 	_cache[cache_key] = {"at": LeaderboardWeek.now(), "board": board}
 	return board
+
+
+## Runs every call in [param asked] (name: awaitable Callable) at the same
+## time and gives their answers by name.
+func _all(asked: Dictionary) -> Dictionary:
+	var answers := {}
+	var left := [asked.size()]
+	for key: String in asked:
+		var run := func() -> void:
+			answers[key] = await (asked[key] as Callable).call()
+			left[0] -= 1
+		run.call()
+	while left[0] > 0:
+		await client.get_tree().process_frame
+	return answers
 
 
 ## The board from what Firestore found: the player's own row is always

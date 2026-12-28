@@ -41,11 +41,12 @@ const KEY_VAULT_POINT_CHESTS := "vault_point_chests"
 const KEY_VAULT_HINT_CHESTS := "vault_hint_chests"
 ## Vault prizes won but not yet seen where they are used (the gift badges).
 const KEY_VAULT_NEW := "vault_new"
+const KEY_SHOP_NEW := "shop_new"
 ## Prizes a gift badge leads to: on the Profile path (Customize, or the
 ## title on Profile itself) and in Settings (the TRAIL, CHAINS, LOCKS tabs).
 ## Board backgrounds, hints and points have nowhere to be seen.
 const NEW_ON_PROFILE: Array[String] = [VaultTrack.KIND_TITLE, VaultTrack.KIND_FRAME, VaultTrack.KIND_PLATE]
-const NEW_IN_SETTINGS: Array[String] = [VaultTrack.KIND_TRAIL, VaultTrack.KIND_SKIN, VaultTrack.KIND_BREAK]
+const NEW_IN_SETTINGS: Array[String] = [VaultTrack.KIND_TRAIL, VaultTrack.KIND_SKIN, VaultTrack.KIND_BREAK, VaultTrack.KIND_THEME]
 
 var path: String
 
@@ -58,6 +59,8 @@ var _vault_point_chests: int = 0
 ## Chests of free hints opened (the hints themselves go to the HintStore).
 var _vault_hint_chests: int = 0
 var _vault_new := PackedStringArray()
+## Bought in the Shop and not yet seen: item id -> its kind (VaultTrack KIND_*).
+var _shop_new: Dictionary = {}
 
 
 func _init(p_path: String = DEFAULT_PATH) -> void:
@@ -103,6 +106,7 @@ func save_progress() -> bool:
 	file.set_value(SECTION, KEY_VAULT_POINT_CHESTS, _vault_point_chests)
 	file.set_value(SECTION, KEY_VAULT_HINT_CHESTS, _vault_hint_chests)
 	file.set_value(SECTION, KEY_VAULT_NEW, _vault_new)
+	file.set_value(SECTION, KEY_SHOP_NEW, _shop_new)
 	var result := file.save(path)
 	if result != OK:
 		push_warning("ProgressStore: could not save %s (%s)." % [path, error_string(result)])
@@ -188,9 +192,19 @@ func open_vault_chest(roll: float = -1.0) -> Dictionary:
 	return entry
 
 
-## Whether prize [param id] was won and not yet seen (a gift badge on it).
+## Whether prize [param id] was won (or bought) and not yet seen (a gift
+## badge on it).
 func is_new_prize(id: String) -> bool:
-	return _vault_new.has(id)
+	return _vault_new.has(id) or _shop_new.has(id)
+
+
+## Item [param id] of [param kind] was just bought in the Shop: new, its
+## gift badges show the way to it (saved at once).
+func mark_bought_new(id: String, kind: String) -> void:
+	if id.is_empty() or _shop_new.get(id, "") == kind:
+		return
+	_shop_new[id] = kind
+	save_progress()
 
 
 ## How many new prizes there are of [param kinds] (VaultTrack KIND_*).
@@ -198,6 +212,9 @@ func new_prize_count(kinds: Array) -> int:
 	var count := 0
 	for id: String in _vault_new:
 		if String(VaultTrack.prize(id).get("kind", "")) in kinds:
+			count += 1
+	for id: String in _shop_new:
+		if String(_shop_new[id]) in kinds:
 			count += 1
 	return count
 
@@ -207,6 +224,9 @@ func mark_prize_seen(id: String) -> void:
 	if _vault_new.has(id):
 		_vault_new.remove_at(_vault_new.find(id))
 		save_progress()
+	if _shop_new.has(id):
+		_shop_new.erase(id)
+		save_progress()
 
 
 ## Every new prize of [param kind] has been seen (titles: Profile shows them).
@@ -215,8 +235,13 @@ func mark_kind_seen(kind: String) -> void:
 	for id: String in _vault_new:
 		if String(VaultTrack.prize(id).get("kind", "")) != kind:
 			kept.append(id)
-	if kept.size() != _vault_new.size():
+	var shop_kept := {}
+	for id: String in _shop_new:
+		if String(_shop_new[id]) != kind:
+			shop_kept[id] = _shop_new[id]
+	if kept.size() != _vault_new.size() or shop_kept.size() != _shop_new.size():
 		_vault_new = kept
+		_shop_new = shop_kept
 		save_progress()
 
 
@@ -283,6 +308,7 @@ func reset() -> void:
 	_vault_point_chests = 0
 	_vault_hint_chests = 0
 	_vault_new = PackedStringArray()
+	_shop_new = {}
 	save_progress()
 
 
@@ -303,6 +329,11 @@ func _read_vault(file: ConfigFile) -> void:
 		for id: Variant in unseen:
 			if id is String and _vault_prizes.has(id) and not _vault_new.has(id):
 				_vault_new.append(id)
+	var bought: Variant = file.get_value(SECTION, KEY_SHOP_NEW, {})
+	if bought is Dictionary:
+		for id: Variant in bought:
+			if id is String and bought[id] is String:
+				_shop_new[id] = bought[id]
 
 
 func _read_stars(file: ConfigFile) -> void:

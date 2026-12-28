@@ -3,7 +3,7 @@ extends Control
 ## The lobby, built to the Figma "Home · v2" design (a 390-wide frame,
 ## scaled ×720/390): the profile chip (framed avatar, name and flag, rank
 ## and stars, a pencil to Customize) and Settings; the Daily card (the
-## streak's flame and count, this week's flames, Play today and the time
+## streak's flame and count, this week's flames, Play and the time
 ## left); CHAIN ESCAPE and its tagline; the level dial (the level number
 ## in a gold ring that fills toward the next Vault, the Vault chest at its
 ## side, how far the Vault is); the gold PLAY; and the Treasures card
@@ -21,6 +21,8 @@ signal customize_requested
 signal vault_requested
 ## The Shop bag was tapped.
 signal shop_requested
+## The diamonds capsule: the Shop at its diamond packs.
+signal diamond_packs_requested
 ## The leaderboard button in the top bar.
 signal leaderboard_requested
 
@@ -41,9 +43,10 @@ const FACE := [Color("FFF1D6"), Color("1A2138")]
 const FACE_CORE := [Color("FFFFFF"), Color("242C48")]
 const TICK_OFF := [Color("D9C69C"), Color("4A5272")]
 const VIOLET := [Color("6A3FB8"), Color("C7A8FF")]
-const DAILY_FROM := [Color("FFF3E2"), Color("2A1E1A")]
-const DAILY_TO := [Color("FFDDB5"), Color("3A2416")]
-const DAILY_EDGE := [Color("F5A860"), Color("7A4A22")]
+# A little deeper than the first design (2026-12-27).
+const DAILY_FROM := [Color("FFE9CF"), Color("241914")]
+const DAILY_TO := [Color("FFCB94"), Color("331F12")]
+const DAILY_EDGE := [Color("EE9446"), Color("8A5428")]
 const EMBER := [Color("C2541A"), Color("FFB074")]
 const EMBER_INK := [Color("8A3E12"), Color("FFD7B0")]
 const CARD_FROM := [Color("FFFEFA"), Color("1A2138")]
@@ -78,8 +81,19 @@ const DIAL_MIN := 150.0
 ## The design frame's height, and its gaps from the top down: above the
 ## top bar, then under it, the Daily card, the title, the dial, PLAY, the
 ## Treasures card (to the frame's bottom).
-const DESIGN_HEIGHT := 844.0
-const GAPS: Array[float] = [46.0, 31.0, 33.0, 13.0, 47.0, 20.0, 45.0]
+const DESIGN_HEIGHT := 904.0
+const GAPS: Array[float] = [46.0, 24.0, 33.0, 13.0, 47.0, 20.0, 36.0, 12.0]
+## Below this many design px of height, CHAIN ESCAPE and its tagline give
+## their room to the dial.
+const BRAND_MIN_HEIGHT := 820.0
+## The wallet row's height, and the Treasures tiles'.
+const WALLET_HEIGHT := 38.0
+const TREASURE_HEIGHT := 84.0
+const COIN_ART := preload("res://assets/coins/coin.png")
+const DIAMOND_ART := preload("res://assets/coins/diamond.png")
+## A light runs along the gold of the ring and the Treasures bars this often.
+const SHIMMER_EVERY := 3.6
+const SHIMMER_SECONDS := 1.3
 ## The ring's dots (the design's ten).
 const TICKS := 10
 
@@ -109,6 +123,8 @@ var _profile_gift: GiftBadge
 ## The free daily gift waits in the Shop.
 var _shop_gift: GiftBadge
 var _shop_gift_ready: Callable
+## The same gift on the coins capsule.
+var _coins_gift: GiftBadge
 var _settings_gift: GiftBadge
 var _daily_button := Button.new()
 var _daily_card := GradientCard.new()
@@ -143,6 +159,17 @@ var _streak_bar := Control.new()
 var _streak_button := Button.new()
 var _streak_days := 0
 var _chest_icon := VaultIcon.new()
+var _streak_card := GradientCard.new()
+var _treasures := HBoxContainer.new()
+var _wallet := HBoxContainer.new()
+var _coins_label := Label.new()
+var _diamonds_label := Label.new()
+var _wallet_faces: Array[GradientCard] = []
+var _shop_store: ShopStore
+## Where the shimmer is along the gold (0..1), or < 0 when resting.
+var _shimmer := -1.0
+var _shimmer_timer := Timer.new()
+var _dial_shimmer := Control.new()
 
 var _gaps: Array[Control] = []
 var _wobble := 0.0
@@ -188,6 +215,8 @@ func _ready() -> void:
 	_gap(0)
 	_build_header()
 	_gap(1)
+	_build_wallet()
+	_gap(7)
 	_build_daily()
 	_gap(2)
 	_build_brand()
@@ -199,6 +228,9 @@ func _ready() -> void:
 	_build_treasures()
 	_gap(6)
 	resized.connect(_fit_rhythm)
+	_shimmer_timer.wait_time = SHIMMER_EVERY
+	_shimmer_timer.timeout.connect(_run_shimmer)
+	add_child(_shimmer_timer)
 	_tick_clock()
 	set_reduced_motion(false)
 
@@ -234,8 +266,15 @@ func _fit_rhythm() -> void:
 		gap_total += g
 	var short := maxf(DESIGN_HEIGHT - size.y / K, 0.0)
 	var squeeze := clampf(short / gap_total, 0.0, 0.5)
-	for index: int in _gaps.size():
-		_gaps[index].custom_minimum_size.y = roundi(GAPS[index] * (1.0 - squeeze) * K)
+	for gap: Control in _gaps:
+		var index := int(String(gap.name).trim_prefix("Gap"))
+		gap.custom_minimum_size.y = roundi(GAPS[index] * (1.0 - squeeze) * K)
+	# Short phones: the title gives its room to the dial.
+	var roomy := size.y / K >= BRAND_MIN_HEIGHT
+	_brand.visible = roomy
+	for gap: Control in _gaps:
+		if gap.name == "Gap3":
+			gap.visible = roomy
 
 
 static func _px(design: float) -> int:
@@ -581,9 +620,9 @@ func _build_daily() -> void:
 	_daily_heat.setup(Color(Color("FF9A2E"), 0.0), Color(Color("FF8A1F"), 0.14), Color.TRANSPARENT, _px(22), 0.0)
 	_daily_heat.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_daily_button.add_child(_daily_heat)
-	var title := _text(Label.new(), 800, 10, EMBER, HORIZONTAL_ALIGNMENT_LEFT, 14.0)
+	var title := _text(Label.new(), 800, 12, EMBER, HORIZONTAL_ALIGNMENT_LEFT, 14.0)
 	title.text = "DAILY"
-	_at(title, 14.5, 10.5, _daily_button)
+	_at(title, 14.5, 8.5, _daily_button)
 	_new_pill.name = "NewPill"
 	_new_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_new_pill.add_theme_stylebox_override("panel", _box(Color(Color("1E9E8A"), 0.12), Color.TRANSPARENT, 8, 0, 0))
@@ -624,7 +663,7 @@ func _build_daily() -> void:
 	_week_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_week_row.position = Vector2(_px(14.5), _px(84.5))
 	_daily_button.add_child(_week_row)
-	# Play today and the time left, at y 72.5 by the right edge.
+	# Play by the right edge; the time to the next challenge under it.
 	_daily_pill.name = "PlayTodayPill"
 	_daily_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	# The pill's gradient face sits behind it (a panel would inset it).
@@ -636,8 +675,12 @@ func _build_daily() -> void:
 	pill_row.add_theme_constant_override("separation", _px(6))
 	pill_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_daily_pill.add_child(pill_row)
-	pill_row.add_child(_text(_daily_pill_text, 900, 11, Color.WHITE))
-	pill_row.add_child(_text(_daily_pill_time, 600, 10, Color("FFE7C8")))
+	pill_row.add_child(_text(_daily_pill_text, 900, 12, Color.WHITE))
+	# "Next challenge in 08:14:22" under the pill, on the week flames' line.
+	_daily_pill_time.name = "NextChallenge"
+	_text(_daily_pill_time, 700, 11.5, EMBER_INK, HORIZONTAL_ALIGNMENT_RIGHT)
+	_daily_button.add_child(_daily_pill_time)
+
 	_style_daily()
 	set_daily_week([], false)
 
@@ -660,7 +703,13 @@ func _place_daily() -> void:
 	_new_pill.reset_size()
 	_new_pill.position = Vector2(w - _px(14.5) - _new_pill.size.x, _px(10.5))
 	_daily_pill.reset_size()
-	_daily_pill.position = Vector2(w - _px(14.5) - _daily_pill.size.x, _px(72.5))
+	_daily_pill.position = Vector2(w - _px(14.5) - _daily_pill.size.x, _px(48.5))
+	_daily_pill_time.reset_size()
+	# Solved: just the time, centred under the pill; else "Ends in" to the right.
+	var time_x := w - _px(14.5) - _daily_pill_time.size.x
+	if _daily_solved:
+		time_x = _daily_pill.position.x + (_daily_pill.size.x - _daily_pill_time.size.x) * 0.5
+	_daily_pill_time.position = Vector2(time_x, _px(94.5) - _daily_pill_time.size.y * 0.5)
 	_pill_face.position = _daily_pill.position
 	_pill_face.size = _daily_pill.size
 	_streak_count.reset_size()
@@ -669,11 +718,11 @@ func _place_daily() -> void:
 
 func _style_daily() -> void:
 	_daily_card.setup(_c(DAILY_FROM), _c(DAILY_TO), _c(DAILY_EDGE), _px(22), 2.0)
-	# Play today: an ember gradient pill (FF9A2E → E8601C); solved: green.
-	var pill := _box(Color("2FA36B") if _daily_solved else Color.TRANSPARENT, Color.TRANSPARENT, 11, 10, 2)
+	# Play: an ember gradient pill (FF9A2E → E8601C); solved: green.
+	var pill := _box(Color("2FA36B") if _daily_solved else Color.TRANSPARENT, Color.TRANSPARENT, 13, 18, 4)
 	_daily_pill.add_theme_stylebox_override("panel", pill)
 	_pill_face.visible = not _daily_solved
-	_pill_face.setup(Color("FF9A2E"), Color("E8601C"), Color.TRANSPARENT, _px(11), 0.0)
+	_pill_face.setup(Color("FF9A2E"), Color("E8601C"), Color.TRANSPARENT, _px(13), 0.0)
 
 
 ## This week's flames: [param week] as DailyStore.week (seven days ending
@@ -682,13 +731,20 @@ func set_daily_week(week: Array[Dictionary], solved_today: bool) -> void:
 	_daily_solved = solved_today
 	for child: Node in _week_row.get_children():
 		child.queue_free()
+	# The flames fill from the left: the days solved before today, then
+	# today (lit once solved, waiting until then), then the unlit rest.
+	var lit := 0
+	for index: int in mini(week.size(), 7):
+		var day: Dictionary = week[index]
+		if bool(day.get("solved", false)) and not bool(day.get("is_today", false)):
+			lit += 1
+	lit = mini(lit, 6)
 	for index: int in 7:
-		var day: Dictionary = week[index] if index < week.size() else {}
 		var texture := FLAME_OFF
-		if bool(day.get("solved", false)):
+		if index < lit:
 			texture = FLAME_LIT
-		elif bool(day.get("is_today", false)):
-			texture = FLAME_TODAY
+		elif index == lit:
+			texture = FLAME_LIT if solved_today else FLAME_TODAY
 		_week_row.add_child(_icon(texture, Vector2(16, 20)))
 	_new_pill.visible = not solved_today
 	_week_row.reset_size()
@@ -719,8 +775,11 @@ func set_daily_status(status: String) -> void:
 ## Once a second: the time left to play today, or until the next puzzle.
 func _tick_clock() -> void:
 	var seconds := DailyDate.seconds_until_tomorrow()
+	# The pill says what to do; the time sits under it: how long today's
+	# puzzle is left to play, or (solved) when the next one comes.
+	var clock := "%02d:%02d:%02d" % [seconds / 3600, (seconds % 3600) / 60, seconds % 60]
 	_daily_pill_text.text = "Solved ✓" if _daily_solved else "Play today"
-	_daily_pill_time.text = "%02d:%02d:%02d" % [seconds / 3600, (seconds % 3600) / 60, seconds % 60]
+	_daily_pill_time.text = clock if _daily_solved else "Ends in: %s" % clock
 	if is_inside_tree():
 		_place_daily.call_deferred()
 
@@ -785,6 +844,11 @@ func _build_dial() -> void:
 	_dial_glow.show_behind_parent = true
 	_dial_glow.draw.connect(_draw_dial_glow)
 	_dial.add_child(_dial_glow)
+	_dial_shimmer.name = "RingShimmer"
+	_dial_shimmer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dial_shimmer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_dial_shimmer.draw.connect(_draw_ring_shimmer)
+	_dial.add_child(_dial_shimmer)
 	_dial.resized.connect(_place_dial)
 	_dial.item_rect_changed.connect(queue_redraw)
 	_layout.add_child(_dial)
@@ -1037,78 +1101,90 @@ func get_level_text() -> String:
 
 # --- Treasures --------------------------------------------------------------
 
+## Two tiles side by side (redesigned 2026-12-27): the Level Vault (opens
+## the Vault) and the Streak Treasure (opens the Daily). Each: its chest on
+## a soft disc in its colour, the name and how far, and a full-width bar the
+## shimmer runs along.
 func _build_treasures() -> void:
-	_vault_pill.name = "VaultPill"
-	_vault_pill.custom_minimum_size.y = _px(74)
-	_style_button(_vault_pill, StyleBoxEmpty.new())
+	_treasures.name = "Treasures"
+	_treasures.add_theme_constant_override("separation", _px(10))
+	_treasures.custom_minimum_size.y = _px(TREASURE_HEIGHT)
+	_treasures.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_layout.add_child(_treasures)
 	_vault_pill.pressed.connect(vault_requested.emit)
-	_layout.add_child(_vault_pill)
+	_treasure_tile(_vault_pill, _vault_card, "VaultPill", Color("8A5CE0"))
 	_unique(_vault_pill, "VaultPill")
-	_vault_card.vertical = true
-	_fill(_vault_card, _vault_pill)
-	_vault_pill.button_down.connect(func() -> void: _vault_card.modulate = Color(0.93, 0.92, 0.9))
-	_vault_pill.button_up.connect(func() -> void: _vault_card.modulate = Color.WHITE)
-	# Left: the Level Vault. The chest (40 wide) at (9, 17.7), its name, a
-	# violet bar (100 x 6) and the levels done.
 	var vault_icon := VaultIcon.new()
 	vault_icon.show = VaultIcon.Show.CHEST
 	vault_icon.chest_state = VaultIcon.ChestState.CLOSED
 	vault_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vault_icon.size = Vector2.ONE * _px(40)
-	vault_icon.position = Vector2(_px(9), _px(16))
+	vault_icon.size = Vector2.ONE * _px(36)
+	vault_icon.position = Vector2(_px(14), _px(13))
 	_vault_pill.add_child(vault_icon)
-	var vault_title := _text(Label.new(), 900, 12, INK)
+	var vault_title := _text(Label.new(), 900, 12.5, INK)
 	vault_title.text = "Level Vault"
-	_at(vault_title, 57, 12, _vault_pill)
-	_bar(_vault_bar, 57, func() -> float: return float(_vault_done) / maxf(_vault_total, 1), Color("B48CF0"), Color("6A3FB8"))
-	_at(_text(_vault_steps, 600, 10, MUTED), 57, 46, _vault_pill)
-	var rule := ColorRect.new()
-	rule.name = "Divider"
-	rule.position = Vector2(_px(178), _px(13))
-	rule.size = Vector2(maxf(_px(1), 2.0), _px(46))
-	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_vault_pill.add_child(rule)
-	# Right: the Streak Treasure. The flame (36 x 37) at (190, 16) with a
-	# tiny chest (13 wide) at its lower right, its name, an orange bar, the day.
+	_at(vault_title, 60, 13, _vault_pill)
+	_at(_text(_vault_steps, 700, 10.5, VIOLET), 60, 31, _vault_pill)
+	_bar(_vault_bar, _vault_pill, func() -> float: return float(_vault_done) / maxf(_vault_total, 1), Color("B48CF0"), Color("6A3FB8"))
+	# The Streak Treasure: the flame with a tiny chest at its lower right.
+	_streak_button.name = "StreakTreasureButton"
+	_streak_button.pressed.connect(daily_requested.emit)
+	_treasure_tile(_streak_button, _streak_card, "StreakTreasureButton", Color("FF8A1F"))
 	var flame := _icon(FLAME_BADGE, Vector2.ZERO)
 	flame.name = "StreakTreasureFlame"
-	flame.size = Vector2(_px(36), _px(37))
-	flame.position = Vector2(_px(190), _px(16))
-	_vault_pill.add_child(flame)
+	flame.size = Vector2(_px(32), _px(33))
+	flame.position = Vector2(_px(15), _px(13))
+	_streak_button.add_child(flame)
 	_chest_icon.name = "StreakTreasureChest"
 	_chest_icon.show = VaultIcon.Show.CHEST
 	_chest_icon.chest_state = VaultIcon.ChestState.CLOSED
 	_chest_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_chest_icon.size = Vector2.ONE * _px(13)
-	_chest_icon.position = Vector2(_px(213), _px(40))
-	_vault_pill.add_child(_chest_icon)
+	_chest_icon.size = Vector2.ONE * _px(14)
+	_chest_icon.position = Vector2(_px(36), _px(35))
+	_streak_button.add_child(_chest_icon)
 	_chest_title.text = "Streak Treasure"
-	_at(_text(_chest_title, 900, 12, INK), 236, 12, _vault_pill)
-	_bar(_streak_bar, 236, func() -> float: return float(_treasure_day()) / STREAK_TREASURE_DAYS, Color("FFD15C"), Color("FF8A1F"))
-	_at(_text(_chest_steps, 600, 10, MUTED), 236, 46, _vault_pill)
-	# The right half is its own button: it opens the Daily.
-	_streak_button.name = "StreakTreasureButton"
-	_style_button(_streak_button, StyleBoxEmpty.new())
-	_streak_button.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
-	_streak_button.anchor_left = 0.5
-	_streak_button.offset_left = 0
-	_streak_button.offset_right = 0
-	_streak_button.pressed.connect(daily_requested.emit)
-	_streak_button.button_down.connect(func() -> void: _vault_card.modulate = Color(0.93, 0.92, 0.9))
-	_streak_button.button_up.connect(func() -> void: _vault_card.modulate = Color.WHITE)
-	_vault_pill.add_child(_streak_button)
+	_at(_text(_chest_title, 900, 12.5, INK), 60, 13, _streak_button)
+	_at(_text(_chest_steps, 700, 10.5, EMBER), 60, 31, _streak_button)
+	_bar(_streak_bar, _streak_button, func() -> float: return float(_treasure_day()) / STREAK_TREASURE_DAYS, Color("FFD15C"), Color("FF8A1F"))
 	_style_treasures()
 	_refresh_chests()
 
 
-## A 100 x 6 progress bar at design ([param x], 36) on the Treasures card:
-## a cream track, filled by [param part] with a left-to-right gradient.
-func _bar(bar: Control, x: float, part: Callable, from: Color, to: Color) -> void:
-	bar.position = Vector2(_px(x), _px(36))
-	bar.size = Vector2(_px(100), _px(6))
+## One Treasures tile: [param button] over its [param card], and the soft
+## disc in [param accent] behind its chest.
+func _treasure_tile(button: Button, card: GradientCard, node_name: String, accent: Color) -> void:
+	button.name = node_name
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.custom_minimum_size.y = _px(TREASURE_HEIGHT)
+	_style_button(button, StyleBoxEmpty.new())
+	_treasures.add_child(button)
+	card.vertical = true
+	_fill(card, button)
+	button.button_down.connect(func() -> void: card.modulate = Color(0.93, 0.92, 0.9))
+	button.button_up.connect(func() -> void: card.modulate = Color.WHITE)
+	var disc := Control.new()
+	disc.name = "Disc"
+	disc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	disc.position = Vector2(_px(8), _px(7))
+	disc.size = Vector2.ONE * _px(48)
+	disc.draw.connect(func() -> void:
+		var c := disc.size * 0.5
+		disc.draw_circle(c, c.x, Color(accent, 0.12 if Palette.is_light else 0.2))
+		disc.draw_circle(c, c.x * 0.78, Color(accent, 0.12 if Palette.is_light else 0.18)))
+	button.add_child(disc)
+
+
+## A full-width 8-high bar along a tile's foot: a track, filled by
+## [param part] with a left-to-right gradient; the shimmer runs along it.
+func _bar(bar: Control, tile: Control, part: Callable, from: Color, to: Color) -> void:
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.anchor_right = 1.0
+	bar.offset_left = _px(14)
+	bar.offset_right = -_px(14)
+	bar.offset_top = _px(62)
+	bar.offset_bottom = _px(70)
 	bar.draw.connect(func() -> void: _draw_bar(bar, float(part.call()), from, to))
-	_vault_pill.add_child(bar)
+	tile.add_child(bar)
 
 
 func _draw_bar(bar: Control, part: float, from: Color, to: Color) -> void:
@@ -1126,13 +1202,176 @@ func _draw_bar(bar: Control, part: float, from: Color, to: Color) -> void:
 	bar.draw_circle(Vector2(r, r), r, from, true, -1.0, true)
 	bar.draw_circle(Vector2(w - r, r), r, to, true, -1.0, true)
 	bar.draw_polygon(PackedVector2Array([Vector2(r, 0), Vector2(w - r, 0), Vector2(w - r, h), Vector2(r, h)]), PackedColorArray([from, to, to, from]))
+	# The shimmer: a soft white band crossing the filled part.
+	if _shimmer >= 0.0 and w > h * 2.0:
+		var band := maxf(w * 0.28, h * 3.0)
+		var x := lerpf(-band, w + band, _shimmer)
+		var left := clampf(x - band * 0.5, r, w - r)
+		var mid := clampf(x, r, w - r)
+		var right := clampf(x + band * 0.5, r, w - r)
+		var clear := Color(1, 1, 1, 0.0)
+		var lit := Color(1, 1, 1, 0.6)
+		if mid > left:
+			bar.draw_polygon(PackedVector2Array([Vector2(left, 0), Vector2(mid, 0), Vector2(mid, h), Vector2(left, h)]), PackedColorArray([clear, lit, lit, clear]))
+		if right > mid:
+			bar.draw_polygon(PackedVector2Array([Vector2(mid, 0), Vector2(right, 0), Vector2(right, h), Vector2(mid, h)]), PackedColorArray([lit, clear, clear, lit]))
 
 
 func _style_treasures() -> void:
-	_vault_card.setup(_c(CARD_FROM), _c(CARD_TO), _c(CHIP_EDGE), _px(22), 2.0)
-	var divider := _vault_pill.find_child("Divider", true, false) as ColorRect
-	if divider != null:
-		divider.color = _c(CHIP_EDGE)
+	for card: GradientCard in [_vault_card, _streak_card]:
+		card.setup(_c(CARD_FROM), _c(CARD_TO), _c(CHIP_EDGE), _px(20), 2.0)
+	for tile: Control in [_vault_pill, _streak_button]:
+		var disc := tile.get_node_or_null("Disc") as Control
+		if disc != null:
+			disc.queue_redraw()
+
+
+# --- Wallet -----------------------------------------------------------------
+
+## Coins and diamonds, two cream capsules side by side above the Daily card;
+## each opens the Shop (a gold "+" at its end).
+func _build_wallet() -> void:
+	_wallet.name = "Wallet"
+	_wallet.add_theme_constant_override("separation", _px(10))
+	_wallet.custom_minimum_size.y = _px(WALLET_HEIGHT)
+	_wallet.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_layout.add_child(_wallet)
+	var coins := _wallet_capsule(COIN_ART, _coins_label, "WalletCoins")
+	# The daily check-in waits in the Shop: the same gift as on the Shop button.
+	_coins_gift = GiftBadge.attach(coins, _px(20), true)
+	_coins_gift.name = "CoinsGift"
+	_coins_gift.plain = false
+	_wallet_capsule(DIAMOND_ART, _diamonds_label, "WalletDiamonds")
+	_style_wallet()
+
+
+func _wallet_capsule(art: Texture2D, value: Label, node_name: String) -> Button:
+	var button := Button.new()
+	button.name = node_name
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.tooltip_text = "Shop"
+	_style_button(button, StyleBoxEmpty.new())
+	# Coins open the Shop (the check-in waits there); diamonds, its packs.
+	button.pressed.connect(diamond_packs_requested.emit if node_name == "WalletDiamonds" else shop_requested.emit)
+	_wallet.add_child(button)
+	var face := GradientCard.new()
+	face.vertical = true
+	_fill(face, button)
+	_wallet_faces.append(face)
+	button.button_down.connect(func() -> void: face.modulate = Color(0.93, 0.92, 0.9))
+	button.button_up.connect(func() -> void: face.modulate = Color.WHITE)
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	row.offset_left = _px(6)
+	row.offset_right = -_px(6)
+	row.add_theme_constant_override("separation", _px(8))
+	button.add_child(row)
+	var icon := _icon(art, Vector2(28, 28))
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	row.add_child(icon)
+	_text(value, 900, 15, INK)
+	value.name = node_name + "Value"
+	value.text = "0"
+	value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	value.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	row.add_child(value)
+	var plus := Control.new()
+	plus.name = "Plus"
+	plus.custom_minimum_size = Vector2.ONE * _px(24)
+	plus.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	plus.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plus.draw.connect(func() -> void:
+		var centre := plus.size * 0.5
+		var r := plus.size.x * 0.5
+		plus.draw_circle(centre, r, Color("C98A2A"))
+		plus.draw_circle(centre, r - 2.0, Color("E9B14C"))
+		plus.draw_circle(centre - Vector2(0, r * 0.16), r - 4.0, Color("FFDE88"))
+		var arm := r * 0.42
+		var ink := Color("5A3A0C")
+		plus.draw_line(centre - Vector2(arm, 0), centre + Vector2(arm, 0), ink, 3.5, true)
+		plus.draw_line(centre - Vector2(0, arm), centre + Vector2(0, arm), ink, 3.5, true))
+	row.add_child(plus)
+	return button
+
+
+func _style_wallet() -> void:
+	for face: GradientCard in _wallet_faces:
+		face.setup(_c(CARD_FROM), _c(CARD_TO), _c(CHIP_EDGE), _px(19), 2.0)
+
+
+## The coins and diamonds held.
+func set_wallet(coins: int, diamonds: int) -> void:
+	_coins_label.text = AchievementsScreen.with_commas(coins)
+	_diamonds_label.text = AchievementsScreen.with_commas(diamonds)
+
+
+## Keeps the wallet in step with [param shop] while Home is shown.
+func watch_wallet(shop: ShopStore) -> void:
+	_shop_store = shop
+	set_wallet(shop.coins(), shop.diamonds())
+	shop.changed.connect(_on_wallet_changed)
+
+
+func _on_wallet_changed() -> void:
+	if _shop_store != null:
+		set_wallet(_shop_store.coins(), _shop_store.diamonds())
+
+
+func get_wallet_text() -> String:
+	return "%s %s" % [_coins_label.text, _diamonds_label.text]
+
+
+# --- Shimmer ----------------------------------------------------------------
+
+## A light runs once along the ring's gold and the Treasures bars.
+func _run_shimmer() -> void:
+	if _reduced_motion or not is_visible_in_tree():
+		return
+	FramePacer.wake(SHIMMER_SECONDS + 0.1)
+	var run := create_tween()
+	run.tween_method(_set_shimmer, 0.0, 1.0, SHIMMER_SECONDS).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	run.tween_callback(_set_shimmer.bind(-1.0))
+
+
+func _set_shimmer(value: float) -> void:
+	_shimmer = value
+	_dial_shimmer.queue_redraw()
+	_vault_bar.queue_redraw()
+	_streak_bar.queue_redraw()
+
+
+func is_shimmering() -> bool:
+	return _shimmer >= 0.0
+
+
+## The ring's shimmer: a short bright run of light along the gold.
+func _draw_ring_shimmer() -> void:
+	var part := clampf(float(_vault_done) / maxf(_vault_total, 1), 0.0, 1.0)
+	if _shimmer < 0.0 or part <= 0.0:
+		return
+	var box := _ring_box()
+	var s := box.size.x / DIAL_MAX
+	var center := box.get_center()
+	var ring := 100.0 * s
+	var width := 12.0 * s * 0.7
+	# The light's head moves from the gold's start to past its end.
+	var span := maxf(part * 0.35, 0.04)
+	var head := lerpf(0.0, part + span, _shimmer)
+	var from := maxf(head - span, 0.0)
+	var to := minf(head, part)
+	if to <= from:
+		return
+	var pieces := 24
+	var arc := PackedVector2Array()
+	var shades := PackedColorArray()
+	for i: int in pieces + 1:
+		var t := lerpf(from, to, float(i) / pieces)
+		arc.append(center + Vector2.from_angle(-PI * 0.5 + TAU * t) * ring)
+		# Brightest at the head, fading behind it.
+		var near := 1.0 - clampf((head - t) / span, 0.0, 1.0)
+		shades.append(Color(1, 1, 1, 0.75 * near * near))
+	_dial_shimmer.draw_polyline_colors(arc, shades, width, true)
 
 
 # --- Player -----------------------------------------------------------------
@@ -1239,8 +1478,13 @@ func set_shop_gift(ready: Callable) -> void:
 
 func refresh_shop_gift() -> void:
 	var waiting: bool = _shop_gift_ready.is_valid() and _shop_gift_ready.call()
-	if _shop_gift.plain != waiting:
-		_shop_gift.plain = waiting
+	for gift: GiftBadge in [_shop_gift, _coins_gift]:
+		if gift != null and gift.plain != waiting:
+			gift.plain = waiting
+
+
+func get_coins_gift() -> GiftBadge:
+	return _coins_gift
 
 
 func get_shop_gift() -> GiftBadge:
@@ -1319,6 +1563,7 @@ func _recolour() -> void:
 	_style_daily()
 	_style_dial()
 	_style_treasures()
+	_style_wallet()
 	queue_redraw()
 	_dial.queue_redraw()
 	_vault_bar.queue_redraw()
@@ -1332,6 +1577,8 @@ func set_reduced_motion(reduced: bool) -> void:
 		_breath.kill()
 	_set_glow(1.0)
 	_glint_timer.stop()
+	_shimmer_timer.stop()
+	_set_shimmer(-1.0)
 	if reduced:
 		_shine.stop()
 		for node: CanvasItem in _cascade_nodes():
@@ -1341,6 +1588,8 @@ func set_reduced_motion(reduced: bool) -> void:
 	_breath.tween_method(_set_glow, 1.0, 0.0, BREATH_SECONDS)
 	_breath.tween_method(_set_glow, 0.0, 1.0, BREATH_SECONDS)
 	_glint_timer.start()
+	_shimmer_timer.start()
+	_run_shimmer.call_deferred()
 	_play_cascade()
 	_shine.start.call_deferred()
 
@@ -1370,7 +1619,7 @@ func handle_back() -> bool:
 
 
 func _cascade_nodes() -> Array[CanvasItem]:
-	return [_header, _daily_button, _brand, _dial, _play_button, _vault_pill]
+	return [_header, _wallet, _daily_button, _brand, _dial, _play_button, _treasures]
 
 
 ## Each block fades in a beat after the one above it.

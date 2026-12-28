@@ -203,6 +203,24 @@ func play_tier(id: String) -> void:
 	_tier_voice.play()
 
 
+## The Sovereign Crown's Shop reveal: one stereo track in step with the
+## whole show (tools/generate_crown_reveal_sound.py). On the long voice, so
+## taps during it do not cut it; fade_tier() ends it if the show is left.
+const CROWN_REVEAL := preload("res://assets/audio/crown_reveal.wav")
+var crown_reveal_played := false
+
+
+func play_crown_reveal() -> void:
+	crown_reveal_played = true
+	if not sound_enabled:
+		return
+	if _tier_fade != null:
+		_tier_fade.kill()
+	_tier_voice.stream = CROWN_REVEAL
+	_tier_voice.volume_db = 0.0
+	_tier_voice.play()
+
+
 func is_tier_sounding() -> bool:
 	return _tier_voice.playing
 

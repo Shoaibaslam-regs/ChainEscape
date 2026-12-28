@@ -133,7 +133,7 @@ func _show_values() -> void:
 
 
 func _count_gifts() -> void:
-	_style_gift.count = GiftBadge.count_of([VaultTrack.KIND_TRAIL, VaultTrack.KIND_SKIN, VaultTrack.KIND_BREAK])
+	_style_gift.count = GiftBadge.count_of(ProgressStore.NEW_IN_SETTINGS)
 
 
 func _on_toggle(pressed: bool, setting: String) -> void:

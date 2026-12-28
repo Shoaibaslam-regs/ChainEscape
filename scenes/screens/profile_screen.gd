@@ -26,6 +26,12 @@ const CHAIN_ICON := preload("res://assets/icons/chain_link.svg")
 const COIN_ART := preload("res://assets/coins/coin.png")
 const DIAMOND_ART := preload("res://assets/coins/diamond.png")
 const NAVY := Color("1B2440")
+const ACH_SHELF := [Color("FFF8EA"), Color("1A1F2B")]
+## PERSONALIZE rows: [fill, edge, accent] light, then dark.
+const CHOICE_TINTS := [
+	[[Color("F1E9FF"), Color("D9C8FA"), Color("7A4FD6")], [Color("231C33"), Color("3A2E55"), Color("B79BFF")]],
+	[[Color("E3F6EF"), Color("B9E4D3"), Color("1E9470")], [Color("142621"), Color("244238"), Color("6FD8B2")]],
+]
 const RANK_GOLD := Color("D98A12")
 ## The hero card (Figma 410:224, design px): its height, where its right
 ## side starts, its right margin, and the room a Vault title takes on top.
@@ -36,6 +42,8 @@ const CHIP_GAP := 8.0
 const CHIP_FONT := 12.5
 ## The bars' empty track.
 const TRACK := [Color("EFE5D0"), Color("2A2F3C")]
+const RANK_PANEL := [Color("FFF8EA"), Color("232837")]
+const RANK_PANEL_EDGE := [Color("F0DDB4"), Color("3A3524")]
 const HERO_FILL := [Color.WHITE, Color("1D2230")]
 const HERO_FILL_LOW := [Color("FFF7E6"), Color("151922")]
 const HERO_EDGE := [Color("E2BD6C"), Color("5A4824")]
@@ -62,6 +70,9 @@ const NAME_MIN_FONT := 22
 var _name_note := Label.new()
 var _achievements_button := Button.new()
 var _achievements_count := Label.new()
+## Under "Achievements": "N of M unlocked", and the gold bar.
+var _achievements_sub: Label
+var _achievements_bar := ProgressBar.new()
 var _facebook_button := Button.new()
 var _account_note := Label.new()
 ## The animated premium frame around the hero badge, and the picker tiles.
@@ -108,6 +119,13 @@ var _picker := CountryPicker.new()
 var _tier_button := DesignKit.button("TierButton", StyleBoxEmpty.new())
 var _hero := Control.new()
 var _hero_back := CutCard.new()
+## The soft light behind the avatar (tier colour from Amethyst up, else
+## gold).
+var _hero_wash := Control.new()
+var _halo_color := Color("F2B84B")
+## The inset panel the rank and its bar sit in.
+var _rank_panel: Panel
+var _rank_caption: Label
 var _hero_pencil: Button
 ## Where the finger went down, and whether it has since moved far enough to
 ## be a scroll (then lifting it is no tap).
@@ -194,7 +212,14 @@ func _build() -> void:
 	layout.add_child(_section("PERSONALIZE", _build_choices()))
 	_customize_label.text = "Avatar & frame"
 	_customize_button.pressed.connect(customize_requested.emit)
-	_customize_gift = GiftBadge.attach(_customize_button, 37.0)
+	# The gift sits inside the row, just before its arrow (on the corner it
+	# hung off the screen's edge).
+	_customize_gift = GiftBadge.new()
+	_customize_gift.custom_minimum_size = Vector2.ONE * DesignKit.px(30)
+	_customize_gift.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var choice_row := _customize_button.get_child(0) as HBoxContainer
+	choice_row.add_child(_customize_gift)
+	choice_row.move_child(_customize_gift, choice_row.get_child_count() - 2)
 	_country_button.pressed.connect(_on_country)
 	_let_scroll(layout)
 	add_child(_picker)
@@ -280,6 +305,11 @@ func _build_hero() -> Control:
 	_hero_back.setup([DesignKit.pick(HERO_FILL), DesignKit.pick(HERO_FILL_LOW)], Color(Palette.GOLD, 0.35), Color("E8B04D"))
 	_hero_back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_hero.add_child(_hero_back)
+	_hero_wash.name = "HeroWash"
+	_hero_wash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hero_wash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_hero_wash.draw.connect(_draw_hero_wash)
+	_hero.add_child(_hero_wash)
 	_hero.add_child(_stage)
 	var badge := TextureRect.new()
 	badge.name = "HeroBadge"
@@ -357,14 +387,31 @@ func _build_hero() -> Control:
 	_title_chip.add_child(_vault_title)
 	_title_chip.visibility_changed.connect(_layout_hero)
 
-	# The way to the next rank, along the card's foot.
+	# The way to the next rank, in an inset panel along the card's foot.
+	_rank_panel = DesignKit.panel(DesignKit.box(RANK_PANEL, RANK_PANEL_EDGE, 16.0))
+	_rank_panel.name = "RankPanel"
+	_rank_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hero.add_child(_rank_panel)
+	_rank_caption = DesignKit.text("RANK", 800, 9.5, DesignKit.MUTED, 1.4)
+	_rank_caption.name = "RankCaption"
+	_hero.add_child(_rank_caption)
 	_rank_line = LeaderboardKit.gradient(Color(Palette.GOLD, 0.0), Color(Palette.GOLD, 0.0), Color.TRANSPARENT, 0.0, 0.0, Color(Palette.GOLD, 0.55))
 	_rank_line.vertical = false
 	_rank_line.name = "RankLine"
 	_hero.add_child(_rank_line)
+	_rank_line.visible = false
+	# The star sits on a small gold medal.
+	var medal := Control.new()
+	medal.name = "RankMedal"
+	medal.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	medal.draw.connect(func() -> void:
+		var c := medal.size * 0.5
+		medal.draw_circle(c, c.x, Color("E9B14C"))
+		medal.draw_circle(c, c.x - DesignKit.px(1.5), Color("FFE7A8") if Palette.is_light else Color("5A4520")))
+	_hero.add_child(medal)
 	_rank_star = DesignKit.picture(STAR_FULL_ICON)
-	_hero.add_child(_rank_star)
-	_rank_now = DesignKit.text("", 800, 13, DesignKit.INK)
+	medal.add_child(_rank_star)
+	_rank_now = DesignKit.text("", 800, 15, DesignKit.INK)
 	_rank_now.name = "RankNow"
 	_hero.add_child(_rank_now)
 	_rank_next = HBoxContainer.new()
@@ -384,8 +431,8 @@ func _build_hero() -> Control:
 		_rank_next.add_child(label)
 	_rank_bar.name = "RankBar"
 	_rank_bar.show_percentage = false
-	_rank_bar.add_theme_stylebox_override("background", DesignKit.box(TRACK, Color.TRANSPARENT, 4.0))
-	_rank_bar.add_theme_stylebox_override("fill", DesignKit.box(Color("E9A93A"), Color.TRANSPARENT, 4.0))
+	_rank_bar.add_theme_stylebox_override("background", DesignKit.box(TRACK, Color.TRANSPARENT, 5.0))
+	_rank_bar.add_theme_stylebox_override("fill", DesignKit.box(Color("E9A93A"), Color.TRANSPARENT, 5.0))
 	_hero.add_child(_rank_bar)
 	# Placed once the card is on the screen (the flag lays out on resize).
 	_hero.custom_minimum_size.y = DesignKit.px(320.0)
@@ -402,6 +449,20 @@ func _build_hero() -> Control:
 	return column
 
 
+## The soft light behind the avatar, in two layers (flat: no rays, no
+## shadow).
+func _draw_hero_wash() -> void:
+	var k := DesignKit.K
+	var w := _hero_wash.size.x
+	var centre: Vector2 = _hero_wash.get_meta("avatar_centre", Vector2(w / k * 0.5, 84.0)) * k
+	# A wide faint light, then a closer warmer one behind the avatar.
+	var soft := VaultChest.soft_texture()
+	for layer: Array in [[1.55, 0.2], [0.9, 0.42]]:
+		var r := AVATAR * float(layer[0]) * k
+		var alpha: float = layer[1] * (1.0 if Palette.is_light else 0.75)
+		_hero_wash.draw_texture_rect(soft, Rect2(centre - Vector2.ONE * r, Vector2.ONE * r * 2.0), false, Color(_halo_color, alpha))
+
+
 ## Places the player card's parts (design px), all down the middle.
 func _layout_hero() -> void:
 	if not _hero.is_inside_tree():
@@ -410,6 +471,8 @@ func _layout_hero() -> void:
 	var mid := w * 0.5
 	var y := 18.0
 	DesignKit.place(_stage, mid - AVATAR * 0.5, y, AVATAR, AVATAR)
+	_hero_wash.set_meta("avatar_centre", Vector2(mid, y + AVATAR * 0.5))
+	_hero_wash.queue_redraw()
 	DesignKit.place(_hero_pencil, mid + AVATAR * 0.5 - 30.0, y + AVATAR - 34.0, 32, 32)
 	y += AVATAR + 12.0
 	# The name plate on the centre line, the flag beside it.
@@ -434,14 +497,19 @@ func _layout_hero() -> void:
 		y += CHIP_HEIGHT + 16.0
 	else:
 		y += 4.0
-	DesignKit.place(_rank_line, 24, y, w - 48.0, 1.2)
-	y += 12.0
-	DesignKit.place(_rank_star, 24, y + 2.0, 17, 17)
-	DesignKit.line(_rank_now, 46, y, 120, 21, _hero)
-	DesignKit.place(_rank_next, w - 24.0 - 190.0, y, 190, 21)
-	y += 28.0
-	DesignKit.place(_rank_bar, 24, y, w - 48.0, 7)
-	y += 7.0 + 16.0
+	# The rank panel: medal, "RANK" over the rank, the next rank on the
+	# right, and the bar across its foot.
+	var px := 20.0
+	var pw := w - 40.0
+	DesignKit.place(_rank_panel, px, y, pw, 74)
+	var medal := _rank_star.get_parent() as Control
+	DesignKit.place(medal, px + 12.0, y + 10.0, 34, 34)
+	DesignKit.place(_rank_star, 8.5, 8.5, 17, 17)
+	DesignKit.line(_rank_caption, px + 54.0, y + 9.0, 100, 14, _hero)
+	DesignKit.line(_rank_now, px + 54.0, y + 21.0, 130, 24, _hero)
+	DesignKit.place(_rank_next, px + pw - 12.0 - 190.0, y + 17.0, 190, 21)
+	DesignKit.place(_rank_bar, px + 12.0, y + 54.0, pw - 24.0, 10)
+	y += 74.0 + 18.0
 	if not is_equal_approx(_hero.custom_minimum_size.y, DesignKit.px(y)):
 		_hero.custom_minimum_size.y = DesignKit.px(y)
 	# Sized while hidden (no flag yet), it would miss its resize.
@@ -470,8 +538,11 @@ func show_tier(tier: int, rank: int) -> void:
 	DesignKit.place(DesignKit.panel(DesignKit.box(DesignKit.MUTED, Color.TRANSPARENT, 2.0)), 34.0 + name_w + 4.0, CHIP_HEIGHT * 0.5 - 1.5, 3, 3, _tier_button).modulate.a = 0.6
 	var place_label := DesignKit.line(DesignKit.text(place, 600, CHIP_FONT - 1.0, DesignKit.MUTED), 34.0 + name_w + 12.0, 0, place_w, CHIP_HEIGHT, _tier_button)
 	place_label.name = "TierPlace"
-	# The card follows the tier: its corner gems.
+	# The card follows the tier: its corner gems and the light behind the
+	# avatar.
 	_hero_back.gem = DesignKit.pick(Tiers.INKS[tier]) if tier >= Tiers.AMETHYST else Color("E8B04D")
+	_halo_color = DesignKit.pick(Tiers.INKS[tier]) if tier >= Tiers.AMETHYST else Color("F2B84B")
+	_hero_wash.queue_redraw()
 	_hero_back.queue_redraw()
 	_layout_hero()
 
@@ -548,17 +619,25 @@ static func _medallion(icon: Texture2D, side: float, tint: Color) -> Control:
 	return holder
 
 
-## MY STATS (Figma 517:286): one card. On top the wallet, coins | diamonds,
-## each with a gold "+" (the row opens the Shop); a hairline; then levels,
-## stars, points and chains with thin lines between them.
+## MY STATS (redesigned 2026-12-27): the wallet as two coloured chips,
+## coins (warm gold) and diamonds (cool blue), each with a gold "+" (the row
+## opens the Shop); under it a 2 x 2 grid of stat tiles, each with a tinted
+## round badge, the number and its caption.
+const STAT_TINTS := [
+	[[Color("F1E9FF"), Color("D9C8FA"), Color("7A4FD6")], [Color("231C33"), Color("3A2E55"), Color("B79BFF")]],
+	[[Color("FFF6DC"), Color("F2DC9E"), Color("C98A12")], [Color("2A2414"), Color("4A3E1E"), Color("F2C766")]],
+	[[Color("FFEEE2"), Color("F5CFB4"), Color("D9622A")], [Color("2C1D16"), Color("4D3022"), Color("FF9E6B")]],
+	[[Color("E6F1FF"), Color("C3DBF7"), Color("2F78D8")], [Color("16202E"), Color("26384F"), Color("7DB4FF")]],
+]
+const COIN_CHIP := [[Color("FFF4D6"), Color("F0D488")], [Color("2B2414"), Color("54461F")]]
+const DIAMOND_CHIP := [[Color("EAF4FF"), Color("BFD9F5")], [Color("152030"), Color("2B4260")]]
+
+
 func _build_stats() -> Control:
-	var card := PanelContainer.new()
-	card.name = "Stats"
-	card.add_theme_stylebox_override("panel", _tile_box(20.0))
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 0)
-	card.add_child(column)
-	# The wallet row.
+	column.name = "Stats"
+	column.add_theme_constant_override("separation", roundi(DesignKit.px(10)))
+	# The wallet row: two chips; the whole row opens the Shop.
 	_wallet_button.custom_minimum_size.y = DesignKit.px(64)
 	_wallet_button.tooltip_text = "Shop"
 	_wallet_button.pressed.connect(shop_requested.emit)
@@ -566,77 +645,82 @@ func _build_stats() -> Control:
 	var wallet := HBoxContainer.new()
 	wallet.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	wallet.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	wallet.offset_left = DesignKit.px(14)
-	wallet.offset_right = -DesignKit.px(14)
-	wallet.add_theme_constant_override("separation", roundi(DesignKit.px(12)))
+	wallet.add_theme_constant_override("separation", roundi(DesignKit.px(10)))
 	_wallet_button.add_child(wallet)
-	_coins_label = _wallet_half(wallet, COIN_ART, "Coins", "WalletCoins")
-	wallet.add_child(_divider(34))
-	_diamonds_label = _wallet_half(wallet, DIAMOND_ART, "Diamonds", "WalletDiamonds")
-	var hairline := _divider()
-	hairline.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	column.add_child(hairline)
-	# The four stats.
-	var pad := MarginContainer.new()
-	pad.add_theme_constant_override("margin_left", roundi(DesignKit.px(6)))
-	pad.add_theme_constant_override("margin_right", roundi(DesignKit.px(6)))
-	pad.add_theme_constant_override("margin_top", roundi(DesignKit.px(12)))
-	pad.add_theme_constant_override("margin_bottom", roundi(DesignKit.px(14)))
-	column.add_child(pad)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 0)
-	pad.add_child(row)
+	_coins_label = _wallet_half(wallet, COIN_ART, "Coins", "WalletCoins", COIN_CHIP)
+	_diamonds_label = _wallet_half(wallet, DIAMOND_ART, "Diamonds", "WalletDiamonds", DIAMOND_CHIP)
+	# The four stats, two by two.
+	var grid := GridContainer.new()
+	grid.name = "StatGrid"
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", roundi(DesignKit.px(10)))
+	grid.add_theme_constant_override("v_separation", roundi(DesignKit.px(10)))
+	column.add_child(grid)
 	var icons: Array[Texture2D] = [LEVELS_ICON, STAR_FULL_ICON, TROPHY_ICON, CHAIN_ICON]
-	var captions := ["Levels", "Stars", "Points", "Chains"]
+	var captions := ["Levels cleared", "Stars earned", "Points", "Chains broken"]
 	for index: int in captions.size():
-		if index > 0:
-			var line := _divider(40)
-			line.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			row.add_child(line)
-		var stat := VBoxContainer.new()
-		stat.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		stat.add_theme_constant_override("separation", 0)
-		stat.alignment = BoxContainer.ALIGNMENT_CENTER
-		row.add_child(stat)
+		var tint: Array = STAT_TINTS[index][0 if Palette.is_light else 1]
+		var tile := PanelContainer.new()
+		tile.name = "Stat_" + captions[index].get_slice(" ", 0)
+		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tile.custom_minimum_size.y = DesignKit.px(64)
+		var face := DesignKit.box(tint[0], tint[1], 16.0)
+		face.content_margin_left = DesignKit.px(12)
+		face.content_margin_right = DesignKit.px(10)
+		tile.add_theme_stylebox_override("panel", face)
+		tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		grid.add_child(tile)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", roundi(DesignKit.px(10)))
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tile.add_child(row)
+		# The badge: a disc in the stat's colour holding its icon.
+		var badge := Control.new()
+		badge.custom_minimum_size = Vector2.ONE * DesignKit.px(38)
+		badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var accent: Color = tint[2]
+		badge.draw.connect(func() -> void:
+			var c := badge.size * 0.5
+			badge.draw_circle(c, c.x, Color(accent, 0.16))
+			badge.draw_circle(c, c.x - DesignKit.px(4), Color(accent, 0.22)))
+		row.add_child(badge)
 		var picture := DesignKit.picture(icons[index], Color("3E8BF0") if index == 3 else Color.WHITE)
-		picture.custom_minimum_size = Vector2.ONE * DesignKit.px(18)
-		picture.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		stat.add_child(picture)
-		var room := Control.new()
-		room.custom_minimum_size.y = DesignKit.px(4)
-		room.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		stat.add_child(room)
-		var value := DesignKit.text("0", 900, 17, DesignKit.INK)
-		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		DesignKit.place(picture, 10, 10, 18, 18, badge)
+		var words := VBoxContainer.new()
+		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		words.alignment = BoxContainer.ALIGNMENT_CENTER
+		words.add_theme_constant_override("separation", -roundi(DesignKit.px(2)))
+		words.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(words)
+		var value := DesignKit.text("0", 900, 19, DesignKit.INK)
 		value.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		stat.add_child(value)
+		words.add_child(value)
 		_stat_labels.append(value)
 		var label := DesignKit.text(captions[index], 700, 11, DesignKit.MUTED)
-		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		stat.add_child(label)
-	return card
+		label.add_theme_color_override("font_color", Color(accent, 0.95))
+		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		words.add_child(label)
+	return column
 
 
-## A thin line in the card's edge colour: upright [param tall] design px,
-## or (0) across, filling its row.
-static func _divider(tall: float = 0.0) -> ColorRect:
-	var line := ColorRect.new()
-	line.color = DesignKit.pick(DesignKit.EDGE)
-	var thin := maxf(roundf(DesignKit.K), 1.0)
-	line.custom_minimum_size = Vector2(thin, DesignKit.px(tall)) if tall > 0.0 else Vector2(0, thin)
-	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return line
-
-
-## One half of the wallet: the coin or diamond (36), the number over its
-## caption, and the gold "+". Returns the number's label.
-func _wallet_half(row: HBoxContainer, art: Texture2D, caption: String, node_name: String) -> Label:
+## One half of the wallet, a coloured chip: the coin or diamond (36), the
+## number over its caption, and the gold "+". Returns the number's label.
+func _wallet_half(row: HBoxContainer, art: Texture2D, caption: String, node_name: String, colours: Array) -> Label:
+	var chip := PanelContainer.new()
+	chip.name = node_name
+	chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pair: Array = colours[0 if Palette.is_light else 1]
+	var face := DesignKit.box(pair[0], pair[1], 18.0)
+	face.content_margin_left = DesignKit.px(10)
+	face.content_margin_right = DesignKit.px(10)
+	chip.add_theme_stylebox_override("panel", face)
+	row.add_child(chip)
 	var half := HBoxContainer.new()
-	half.name = node_name
-	half.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	half.add_theme_constant_override("separation", roundi(DesignKit.px(8)))
 	half.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(half)
+	chip.add_child(half)
 	var icon := DesignKit.picture(art)
 	icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	icon.custom_minimum_size = Vector2.ONE * DesignKit.px(36)
@@ -645,7 +729,7 @@ func _wallet_half(row: HBoxContainer, art: Texture2D, caption: String, node_name
 	var words := VBoxContainer.new()
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	words.alignment = BoxContainer.ALIGNMENT_CENTER
-	words.add_theme_constant_override("separation", 0)
+	words.add_theme_constant_override("separation", -roundi(DesignKit.px(2)))
 	words.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	half.add_child(words)
 	var value := DesignKit.text("0", 900, 19, DesignKit.INK)
@@ -686,63 +770,103 @@ func get_wallet_button() -> Button:
 	return _wallet_button
 
 
-## A navy header bar (trophy, "Achievements", "12 / 21 ›") over a card of
-## the best medals; the whole thing opens Achievements.
+## One card (redesigned 2026-12-27): a navy top with the trophy on a gold
+## disc, "Achievements" over "N of M unlocked", the count in a gold pill and
+## a gold progress bar; under it a cream shelf of the best medals. The
+## whole card opens Achievements.
 func _build_achievements_card() -> Control:
 	_achievements_button.name = "AchievementsButton"
-	_achievements_button.custom_minimum_size = Vector2(0, 206)
+	_achievements_button.custom_minimum_size = Vector2(0, DesignKit.px(196))
 	var clear := StyleBoxEmpty.new()
 	for state: String in ["normal", "hover", "pressed", "focus", "disabled"]:
 		_achievements_button.add_theme_stylebox_override(state, clear)
 	_achievements_button.pressed.connect(achievements_requested.emit)
 	var column := VBoxContainer.new()
 	column.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	column.add_theme_constant_override("separation", -26)
+	column.add_theme_constant_override("separation", 0)
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_achievements_button.add_child(column)
-	var bar := PanelContainer.new()
-	bar.z_index = 1
-	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var navy := StyleBoxFlat.new()
-	navy.bg_color = NAVY
-	navy.border_color = Color(Palette.GOLD, 0.55)
-	navy.set_border_width_all(2)
-	navy.set_corner_radius_all(40)
-	navy.content_margin_left = 26
-	navy.content_margin_right = 26
-	navy.content_margin_top = 10
-	navy.content_margin_bottom = 10
-	navy.anti_aliasing = true
-	bar.add_theme_stylebox_override("panel", navy)
-	column.add_child(bar)
+	# The navy top.
+	var top := PanelContainer.new()
+	top.name = "AchievementsTop"
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var navy := DesignKit.box(NAVY, Color(Palette.GOLD, 0.55), 20.0, 1.5)
+	navy.corner_radius_bottom_left = 0
+	navy.corner_radius_bottom_right = 0
+	navy.border_width_bottom = 0
+	navy.content_margin_left = DesignKit.px(14)
+	navy.content_margin_right = DesignKit.px(14)
+	navy.content_margin_top = DesignKit.px(12)
+	navy.content_margin_bottom = DesignKit.px(12)
+	top.add_theme_stylebox_override("panel", navy)
+	column.add_child(top)
+	var stack := VBoxContainer.new()
+	stack.add_theme_constant_override("separation", roundi(DesignKit.px(10)))
+	stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(stack)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 16)
+	row.add_theme_constant_override("separation", roundi(DesignKit.px(10)))
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bar.add_child(row)
-	var cup := TextureRect.new()
-	cup.texture = TROPHY_ICON
-	cup.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	cup.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	cup.custom_minimum_size = Vector2(50, 50)
-	cup.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(cup)
-	var label := Label.new()
-	label.add_theme_font_override("font", GameTheme.font(800))
-	label.add_theme_font_size_override("font_size", 32)
-	label.add_theme_color_override("font_color", Color.WHITE)
-	label.text = "Achievements"
-	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(label)
-	_achievements_count.add_theme_font_override("font", GameTheme.font(900))
-	_achievements_count.add_theme_font_size_override("font_size", 28)
-	_achievements_count.add_theme_color_override("font_color", Palette.GOLD)
-	row.add_child(_achievements_count)
+	stack.add_child(row)
+	# The trophy on a gold disc.
+	var disc := Control.new()
+	disc.name = "TrophyDisc"
+	disc.custom_minimum_size = Vector2.ONE * DesignKit.px(40)
+	disc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	disc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	disc.draw.connect(func() -> void:
+		var c := disc.size * 0.5
+		disc.draw_circle(c, c.x, Color("E9B14C"))
+		disc.draw_circle(c, c.x - DesignKit.px(1.5), Color("2A355A")))
+	row.add_child(disc)
+	DesignKit.place(DesignKit.picture(TROPHY_ICON), 9, 9, 22, 22, disc)
+	var words := VBoxContainer.new()
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	words.alignment = BoxContainer.ALIGNMENT_CENTER
+	words.add_theme_constant_override("separation", -roundi(DesignKit.px(2)))
+	words.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(words)
+	words.add_child(DesignKit.text("Achievements", 800, 16, Color.WHITE))
+	_achievements_sub = DesignKit.text("", 600, 11, Color("AEB6CC"))
+	_achievements_sub.name = "AchievementsSub"
+	words.add_child(_achievements_sub)
+	# The count in a gold pill, with the chevron.
+	var pill := PanelContainer.new()
+	pill.name = "CountPill"
+	pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var gold := DesignKit.box(Color(Palette.GOLD, 0.16), Color(Palette.GOLD, 0.6), 14.0)
+	gold.content_margin_left = DesignKit.px(10)
+	gold.content_margin_right = DesignKit.px(8)
+	gold.content_margin_top = DesignKit.px(3)
+	gold.content_margin_bottom = DesignKit.px(3)
+	pill.add_theme_stylebox_override("panel", gold)
+	row.add_child(pill)
+	DesignKit.weigh(_achievements_count, 900)
+	_achievements_count.add_theme_font_size_override("font_size", roundi(DesignKit.px(13)))
+	_achievements_count.add_theme_color_override("font_color", Color("FFD57A"))
+	_achievements_count.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pill.add_child(_achievements_count)
+	# The progress bar.
+	_achievements_bar.name = "AchievementsBar"
+	_achievements_bar.show_percentage = false
+	_achievements_bar.custom_minimum_size.y = DesignKit.px(8)
+	_achievements_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_achievements_bar.add_theme_stylebox_override("background", DesignKit.box(Color("2E3858"), Color.TRANSPARENT, 4.0))
+	_achievements_bar.add_theme_stylebox_override("fill", DesignKit.box(Color("E9B14C"), Color.TRANSPARENT, 4.0))
+	stack.add_child(_achievements_bar)
+	# The shelf of medals.
 	var shelf := PanelContainer.new()
 	shelf.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	shelf.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var shelf_box := PremiumCard.box(PremiumCard.Kind.CARD, 22.0, 14.0)
-	shelf_box.content_margin_top = 36
-	shelf_box.content_margin_bottom = 12
+	var shelf_box := DesignKit.box(ACH_SHELF, Color(Palette.GOLD, 0.55), 20.0, 1.5)
+	shelf_box.corner_radius_top_left = 0
+	shelf_box.corner_radius_top_right = 0
+	shelf_box.border_width_top = 0
+	shelf_box.content_margin_top = DesignKit.px(8)
+	shelf_box.content_margin_bottom = DesignKit.px(8)
+	shelf_box.content_margin_left = DesignKit.px(6)
+	shelf_box.content_margin_right = DesignKit.px(6)
 	shelf.add_theme_stylebox_override("panel", shelf_box)
 	column.add_child(shelf)
 	_medals.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -751,57 +875,74 @@ func _build_achievements_card() -> Control:
 	return _achievements_button
 
 
-## Customize and Country, one row each: the icon on a small medal, a title
-## and a quieter line under it, and a chevron.
+## Customize and Country, one tinted row each (as the MY STATS tiles): the
+## icon on a disc in the row's colour, a title and a quieter line under it,
+## and a chevron in a small round.
 func _build_choices() -> Control:
 	var row := VBoxContainer.new()
 	row.name = "Choices"
-	row.add_theme_constant_override("separation", roundi(DesignKit.px(8)))
-	row.add_child(_build_choice(_customize_button, "CustomizeButton", USER_ICON, "Customize", _customize_label))
-	row.add_child(_build_choice(_country_button, "CountryButton", GLOBE_ICON, "Country", _country_label))
+	row.add_theme_constant_override("separation", roundi(DesignKit.px(10)))
+	row.add_child(_build_choice(_customize_button, "CustomizeButton", USER_ICON, "Customize", _customize_label, CHOICE_TINTS[0]))
+	row.add_child(_build_choice(_country_button, "CountryButton", GLOBE_ICON, "Country", _country_label, CHOICE_TINTS[1]))
 	return row
 
 
-func _build_choice(button: Button, node_name: String, icon: Texture2D, title_text: String, value: Label) -> Control:
+func _build_choice(button: Button, node_name: String, icon: Texture2D, title_text: String, value: Label, tints: Array) -> Control:
+	var tint: Array = tints[0 if Palette.is_light else 1]
+	var accent: Color = tint[2]
 	button.name = node_name
-	button.custom_minimum_size = Vector2(0, DesignKit.px(64))
+	button.custom_minimum_size = Vector2(0, DesignKit.px(66))
 	button.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var box := _tile_box()
+	var box := DesignKit.box(tint[0], tint[1], 18.0)
 	var pressed := box.duplicate() as StyleBoxFlat
-	pressed.bg_color = DesignKit.pick(DesignKit.CREAM)
+	pressed.bg_color = tint[1]
 	DesignKit.dress(button, box)
 	button.add_theme_stylebox_override("pressed", pressed)
 	var row := HBoxContainer.new()
 	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	row.offset_left = DesignKit.px(12)
-	row.offset_right = -DesignKit.px(14)
-	row.add_theme_constant_override("separation", roundi(DesignKit.px(10)))
+	row.offset_right = -DesignKit.px(12)
+	row.add_theme_constant_override("separation", roundi(DesignKit.px(12)))
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(row)
-	var medal := _medallion(icon, 36.0, DesignKit.pick(DesignKit.KICKER))
-	medal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(medal)
+	var badge := Control.new()
+	badge.custom_minimum_size = Vector2.ONE * DesignKit.px(40)
+	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.draw.connect(func() -> void:
+		var c := badge.size * 0.5
+		badge.draw_circle(c, c.x, Color(accent, 0.16))
+		badge.draw_circle(c, c.x - DesignKit.px(4), Color(accent, 0.24)))
+	row.add_child(badge)
+	DesignKit.place(DesignKit.picture(icon, accent), 10, 10, 20, 20, badge)
 	var column := VBoxContainer.new()
 	column.alignment = BoxContainer.ALIGNMENT_CENTER
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	column.add_theme_constant_override("separation", -2)
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(column)
-	var title := DesignKit.text(title_text, 800, 14.5, DesignKit.INK)
+	var title := DesignKit.text(title_text, 800, 15, DesignKit.INK)
 	column.add_child(title)
-	DesignKit.weigh(value, 600)
+	DesignKit.weigh(value, 700)
 	value.add_theme_font_size_override("font_size", roundi(DesignKit.px(11.5)))
-	value.add_theme_color_override("font_color", DesignKit.pick(DesignKit.MUTED))
+	value.add_theme_color_override("font_color", Color(accent, 0.95))
 	value.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	value.custom_minimum_size.x = 10
 	value.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(value)
-	var chevron := DesignKit.picture(CHEVRON_ICON, DesignKit.pick(DesignKit.MUTED))
+	var round := Control.new()
+	round.custom_minimum_size = Vector2.ONE * DesignKit.px(28)
+	round.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	round.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var face: Color = Color.WHITE if Palette.is_light else Color(1, 1, 1, 0.08)
+	round.draw.connect(func() -> void:
+		var c := round.size * 0.5
+		round.draw_circle(c, c.x, face))
+	row.add_child(round)
+	var chevron := DesignKit.picture(CHEVRON_ICON, accent)
 	chevron.name = "Chevron"
-	chevron.custom_minimum_size = Vector2.ONE * DesignKit.px(14)
-	chevron.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(chevron)
+	DesignKit.place(chevron, 7, 7, 14, 14, round)
 	return button
 
 
@@ -961,6 +1102,8 @@ func _refresh() -> void:
 	var total := AchievementTracker.DEFINITIONS.size()
 	var unlocked := _tracker.unlocked_count() if _tracker != null else 0
 	_achievements_count.text = "%d / %d  ›" % [unlocked, total]
+	_achievements_sub.text = "%d of %d unlocked" % [unlocked, total]
+	_achievements_bar.value = 100.0 * unlocked / maxf(total, 1)
 	if _profile.linked_provider == SocialLogin.FACEBOOK:
 		_facebook_button.text = "Connected to Facebook"
 

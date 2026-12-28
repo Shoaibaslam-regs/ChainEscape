@@ -10,6 +10,8 @@ extends RefCounted
 ## Google Play / App Store billing replaces [method buy]'s payment step later.
 
 signal changed
+## Items just bought (or granted): [param items] as in PRODUCTS' "items".
+signal items_granted(items: Array)
 
 const DEFAULT_PATH := "user://shop.cfg"
 const SECTION := "shop"
@@ -28,8 +30,8 @@ const MOVE_COINS := 200
 const WELCOME_DIAMONDS := 10
 ## The 7-day check-in: coins for days 1-6, diamonds on day 7. Missing a day
 ## starts again at day 1.
-const CHECKIN_COINS: Array[int] = [20, 20, 20, 30, 30, 30, 0]
-const CHECKIN_DIAMONDS: Array[int] = [0, 0, 0, 0, 0, 0, 5]
+const CHECKIN_COINS: Array[int] = [20, 30, 50, 70, 80, 100, 0]
+const CHECKIN_DIAMONDS: Array[int] = [0, 0, 0, 0, 0, 0, 10]
 ## An achievement: coins by its medal (bronze, silver, gold), and diamonds.
 const ACHIEVEMENT_COINS: Array[int] = [10, 20, 40]
 const ACHIEVEMENT_DIAMONDS := 2
@@ -398,6 +400,8 @@ func buy(product: String, hints: HintStore, daily: DailyStore, currency: String 
 		_bought[product] = true
 	save_shop()
 	changed.emit()
+	if not grant["items"].is_empty():
+		items_granted.emit(grant["items"])
 	return grant
 
 

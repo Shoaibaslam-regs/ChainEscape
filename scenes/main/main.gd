@@ -51,6 +51,11 @@ const LAZY_SCENES: Dictionary[String, String] = {
 ## Fade-in for each new screen (the splash appears instantly so it continues
 ## seamlessly from the system boot image).
 const SCREEN_FADE_SECONDS := 0.2
+## The screen transition: the new screen slides in this far (design px at
+## 720 wide) and fades in while the old one slides out the other way and
+## fades; going Home slides back the other way.
+const SCREEN_SLIDE := 72.0
+const SCREEN_SLIDE_SECONDS := 0.26
 
 @onready var _screen_container: Control = %ScreenContainer
 @onready var _overlay_container: Control = %OverlayContainer
@@ -121,6 +126,7 @@ func _ready() -> void:
 	ShopStore.current = _shop
 	_shop.changed.connect(_note_premium)
 	_note_premium()
+	_shop.items_granted.connect(_note_bought_new)
 	_ranking = LeaderboardStore.new(leaderboard_path)
 	_ranking.load_board()
 	# A top-10 week pays diamonds.
@@ -128,6 +134,10 @@ func _ready() -> void:
 	_profile.on_leaderboard = func() -> bool: return _ranking.joined
 	_start_online()
 	_note_ranking()
+	if LagLog.wanted():
+		var lag := LagLog.new()
+		lag.name = "LagLog"
+		add_child(lag)
 	if PerfTour.wanted():
 		var tour := PerfTour.new()
 		tour.name = "PerfTour"
@@ -196,15 +206,17 @@ func show_home() -> void:
 	screen.set_frame(FrameCatalog.resolve(_profile.frame_id, _achievements, _progress.get_highest_completed_level(), _wearable_vault_prizes()))
 	screen.set_avatar(AvatarCatalog.resolve(_profile.avatar_id, _progress.get_highest_completed_level()))
 	screen.set_country(_profile.country)
-	screen.profile_requested.connect(show_profile)
-	screen.customize_requested.connect(show_customize)
-	screen.play_requested.connect(show_game)
+	screen.profile_requested.connect(_nav(show_profile))
+	screen.customize_requested.connect(_nav(show_customize))
+	screen.play_requested.connect(_nav(show_game))
 	screen.settings_requested.connect(open_settings)
-	screen.daily_requested.connect(show_daily)
-	screen.shop_requested.connect(show_shop)
-	screen.leaderboard_requested.connect(show_leaderboard)
+	screen.daily_requested.connect(_nav(show_daily))
+	screen.shop_requested.connect(_nav(show_shop))
+	screen.diamond_packs_requested.connect(_nav(show_diamond_packs))
+	screen.leaderboard_requested.connect(_nav(show_leaderboard))
 	screen.set_leaderboard_rank(_tier_rank() if _ranking.joined else 0)
 	screen.set_shop_gift(func() -> bool: return _shop.gift_ready(get_today()))
+	screen.watch_wallet(_shop)
 
 
 func _exit_tree() -> void:
@@ -219,7 +231,7 @@ func show_achievements() -> void:
 	if screen == null:
 		return
 	screen.setup(_achievements, AvatarCatalog.resolve(_profile.avatar_id, _progress.get_highest_completed_level()))
-	screen.back_requested.connect(show_profile)
+	screen.back_requested.connect(_nav(show_profile))
 
 
 ## Name, rank, Achievements and social login.
@@ -228,14 +240,14 @@ func show_profile() -> void:
 	if screen == null:
 		return
 	screen.setup(_profile, _progress.get_points(), _achievements, _progress.total_stars(), _progress.get_highest_completed_level(), _wearable_vault_prizes())
-	screen.back_requested.connect(show_home)
-	screen.achievements_requested.connect(show_achievements)
-	screen.customize_requested.connect(show_customize)
+	screen.back_requested.connect(_nav(show_home))
+	screen.achievements_requested.connect(_nav(show_achievements))
+	screen.customize_requested.connect(_nav(show_customize))
 	screen.set_wallet(_shop.coins(), _shop.diamonds())
-	screen.shop_requested.connect(show_shop)
+	screen.shop_requested.connect(_nav(show_shop))
 	if _ranking.joined:
 		screen.show_tier(_ranking.tier, _tier_rank())
-		screen.tier_requested.connect(show_leaderboard.bind(true))
+		screen.tier_requested.connect(_nav(show_leaderboard.bind(true)))
 
 
 ## Profile → CUSTOMIZE: avatars, frames and name plates, with a live preview.
@@ -244,7 +256,7 @@ func show_customize() -> void:
 	if screen == null:
 		return
 	screen.setup(_profile, _achievements, _progress.get_highest_completed_level(), _wearable_vault_prizes())
-	screen.back_requested.connect(show_profile)
+	screen.back_requested.connect(_nav(show_profile))
 
 
 func get_profile() -> ProfileStore:
@@ -259,9 +271,9 @@ func show_daily() -> void:
 	_challenges.known_twists = _progress.get_known_twists()
 	screen.set_feedback(_feedback, _settings.reduced_motion)
 	screen.setup(today, _daily, _challenges.daily(today), get_arrow_theme(), _hints)
-	screen.back_requested.connect(show_home)
-	screen.play_requested.connect(show_daily_game)
-	screen.crown_requested.connect(show_crown_from_daily)
+	screen.back_requested.connect(_nav(show_home))
+	screen.play_requested.connect(_nav(show_daily_game))
+	screen.crown_requested.connect(_nav(show_crown_from_daily))
 	screen.crown_equip_requested.connect(func() -> void: _equip_shop_item(ShopStore.SOVEREIGN_CROWN))
 
 
@@ -272,9 +284,16 @@ func show_crown_from_daily() -> void:
 	var screen := _current_screen as ShopScreen if _current_screen is ShopScreen else null
 	if screen == null:
 		return
-	screen.back_requested.disconnect(show_home)
-	screen.back_requested.connect(show_daily)
+	_reroute_back(screen, show_daily)
 	screen.open_crown_locked(true)
+
+
+## Home's diamonds capsule → the Shop's Buy tab at the diamond packs.
+func show_diamond_packs() -> void:
+	show_shop()
+	var screen := _current_screen as ShopScreen
+	if screen != null:
+		screen.show_diamond_packs.call_deferred()
 
 
 ## Home → the Shop bag.
@@ -283,15 +302,16 @@ func show_shop() -> void:
 	if screen == null:
 		return
 	_setup_shop(screen)
-	screen.back_requested.connect(show_home)
+	screen.back_requested.connect(_nav(show_home))
 
 
 func _setup_shop(screen: ShopScreen) -> void:
 	screen.setup(_shop, _hints, _daily, get_today(), _profile.player_name, _settings.reduced_motion, AvatarCatalog.resolve(_profile.avatar_id, _progress.get_highest_completed_level()))
 	screen.set_worn(get_arrow_theme(), get_chain_skin(), _feedback)
+	screen.set_ads(_ads)
 	screen.equip_requested.connect(func(item: String) -> void:
 		_equip_shop_item(item)
-		screen.set_worn(get_arrow_theme(), get_chain_skin()))
+		screen.set_worn(get_arrow_theme(), get_chain_skin(), _feedback))
 
 
 ## The Shop over a level (Out of moves → Shop): the level waits underneath,
@@ -345,8 +365,8 @@ func show_leaderboard(my_tier: bool = false) -> void:
 	var screen := _show_screen(_scene("leaderboard_screen_scene")) as LeaderboardScreen
 	if screen == null:
 		return
-	screen.back_requested.connect(show_profile if my_tier else show_home)
-	screen.play_requested.connect(show_game)
+	screen.back_requested.connect(_nav(show_profile if my_tier else show_home))
+	screen.play_requested.connect(_nav(show_game))
 	screen.shop_requested.connect(_show_shop_from_leaderboard)
 	screen.setup(_ranking, _ranking_source, _profile, _ranked_player, _feedback, _settings.reduced_motion, my_tier)
 
@@ -357,8 +377,7 @@ func _show_shop_from_leaderboard(item: String) -> void:
 	var screen := _current_screen as ShopScreen
 	if screen == null:
 		return
-	screen.back_requested.disconnect(show_home)
-	screen.back_requested.connect(show_leaderboard)
+	_reroute_back(screen, show_leaderboard)
 	if item == ShopStore.SOVEREIGN_CROWN:
 		screen.open_crown_locked(true)
 
@@ -470,8 +489,8 @@ func show_test_leaderboard(kind: String) -> void:
 				store.tell_tier_news(week, tier + 1, tier, 82, 120)
 			"idle":
 				store.tell_tier_news(week, tier + 1, tier, 0, 0)
-	screen.back_requested.connect(show_home)
-	screen.play_requested.connect(show_game)
+	screen.back_requested.connect(_nav(show_home))
+	screen.play_requested.connect(_nav(show_game))
 	screen.shop_requested.connect(_show_shop_from_leaderboard)
 	screen.setup(store, source, _profile, func(period: String) -> Dictionary:
 		var me := _ranked_player(period)
@@ -490,6 +509,22 @@ func get_ranking_source() -> LeaderboardSource:
 
 ## Wears a Shop item the player owns: the crown or the name plate on the
 ## profile, an arrow theme or a chain skin on the board.
+## Items just bought in the Shop are new: gift badges lead to them
+## (frames and plates down Profile → Customize; themes and chain skins down
+## Settings → Style).
+func _note_bought_new(items: Array) -> void:
+	for item: String in items:
+		var theme := ArrowTheme.of_shop_item(item)
+		if not theme.is_empty():
+			_progress.mark_bought_new(String(theme["id"]), VaultTrack.KIND_THEME)
+		elif not ChainSkin.of_shop_item(item).is_empty():
+			_progress.mark_bought_new(ChainSkin.of_shop_item(item), VaultTrack.KIND_SKIN)
+		elif item == ShopStore.SOVEREIGN_CROWN:
+			_progress.mark_bought_new(FrameCatalog.SOVEREIGN, VaultTrack.KIND_FRAME)
+		elif item == ShopStore.ROYAL_PLATE:
+			_progress.mark_bought_new(ShopStore.ROYAL_PLATE, VaultTrack.KIND_PLATE)
+
+
 func _equip_shop_item(item: String) -> void:
 	if not _shop.holds(item):
 		return
@@ -518,9 +553,9 @@ func show_daily_game() -> void:
 	var screen := _show_screen(_scene("game_screen_scene")) as GameScreen
 	if screen == null:
 		return
-	screen.home_requested.connect(show_home)
+	screen.home_requested.connect(_nav(show_home))
 	screen.settings_requested.connect(open_settings)
-	screen.challenge_finished.connect(show_daily)
+	screen.challenge_finished.connect(_nav(show_daily))
 	screen.setup(_levels, _progress, _achievements, _feedback, _settings.reduced_motion, _ads)
 	screen.set_shop_store(_shop)
 	screen.set_arrow_theme(get_arrow_theme())
@@ -550,7 +585,7 @@ func show_game() -> void:
 	var screen := _show_screen(_scene("game_screen_scene")) as GameScreen
 	if screen == null:
 		return
-	screen.home_requested.connect(show_home)
+	screen.home_requested.connect(_nav(show_home))
 	screen.settings_requested.connect(open_settings)
 	screen.arrow_theme_chosen.connect(_choose_arrow_theme)
 	screen.vault_requested.connect(open_vault)
@@ -961,23 +996,98 @@ func _show_screen(screen_scene: PackedScene, fade_in: bool = true) -> Node:
 		_shop_over_game.queue_free()
 		_shop_over_game = null
 		_rest_covered_screen()
+	var slide := fade_in and not _settings.reduced_motion and DisplayServer.get_name() != "headless"
+	# Forward to a new screen slides in from the right; back Home, from the left.
+	var forward := screen_scene != _scene("home_screen_scene")
+	var leaving: Control = null
 	if _current_screen != null:
 		# Stop it right away (e.g. the splash's sound cues), not at frame end.
 		if _current_screen.has_method("dismiss"):
 			_current_screen.dismiss()
-		_current_screen.queue_free()
+		var old := _current_screen as Control
+		if old != null and old.modulate.a < 0.05:
+			_current_screen.queue_free()
+		elif slide and old != null and not (old is SplashScreen):
+			# Frozen (no input, no work), it slides out once the new screen
+			# is built (see _run_slide), then goes.
+			old.process_mode = Node.PROCESS_MODE_DISABLED
+			old.name = String(old.name) + "_Leaving"
+			leaving = old
+		else:
+			_current_screen.queue_free()
 	FramePacer.wake(3.0)
+	var started := Time.get_ticks_usec()
 	_current_screen = screen_scene.instantiate()
 	if _current_screen is GameScreen:
-		# A level needs none of the crown's or the chest's pictures.
-		SovereignFrame.free_sheets()
+		# (The crown's sheets are kept for the level: letting them go made
+		# every screen after a level load them again, which was felt as lag.)
 		(_current_screen as GameScreen).shop_requested.connect(_open_shop_over_game)
 	_screen_container.add_child(_current_screen)
 	var canvas_item := _current_screen as CanvasItem
-	if fade_in and canvas_item != null:
+	var control := _current_screen as Control
+	if slide and control != null:
+		control.modulate.a = 0.0
+		control.position.x = SCREEN_SLIDE if forward else -SCREEN_SLIDE
+		_run_slide(control, leaving, forward)
+	elif fade_in and canvas_item != null:
 		canvas_item.modulate.a = 0.0
 		canvas_item.create_tween().tween_property(canvas_item, "modulate:a", 1.0, SCREEN_FADE_SECONDS)
+	if leaving != null and not (slide and control != null):
+		leaving.queue_free()
+	LagLog.note("screen %s built in %d ms" % [_current_screen.name, (Time.get_ticks_usec() - started) / 1000])
+	(func() -> void: LagLog.note("screen set up in %d ms" % ((Time.get_ticks_usec() - started) / 1000))).call_deferred()
 	return _current_screen
+
+
+## A screen's request to go elsewhere: the old screen slides away right on
+## the tap; the old screen stays in view until the new one slides in.
+func _nav(target: Callable) -> Callable:
+	return func() -> void: _leave_then(target)
+
+
+var _leaving_now := false
+
+
+func _leave_then(target: Callable) -> void:
+	# The old screen stays in view until the new one is built (fading it
+	# first left a blank white moment); _run_slide then swaps them.
+	if DisplayServer.get_name() == "headless":
+		target.call()
+		return
+	# A double tap would build two screens: the second waits a frame out.
+	if _leaving_now:
+		return
+	_leaving_now = true
+	target.call()
+	(func() -> void: _leaving_now = false).call_deferred()
+
+
+## The Shop opened from elsewhere: its back goes to [param target], not Home.
+func _reroute_back(screen: Node, target: Callable) -> void:
+	for connection: Dictionary in screen.back_requested.get_connections():
+		screen.back_requested.disconnect(connection.callable)
+	screen.back_requested.connect(_nav(target))
+
+
+## The transition itself, started once the new screen's heavy first frame
+## is past (else that one long frame would swallow the whole slide).
+func _run_slide(control: Control, leaving: Control, forward: bool) -> void:
+	# Two frames: the new screen's heavy first frames are past (a long frame
+	# would swallow the slide); the old one stays on show meanwhile (no
+	# blank gap).
+	await get_tree().process_frame
+	await get_tree().process_frame
+	FramePacer.wake(SCREEN_SLIDE_SECONDS + 0.3)
+	if is_instance_valid(leaving):
+		var out := create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		out.tween_property(leaving, "position:x", -SCREEN_SLIDE * 0.5 if forward else SCREEN_SLIDE * 0.5, SCREEN_SLIDE_SECONDS)
+		out.tween_property(leaving, "modulate:a", 0.0, SCREEN_SLIDE_SECONDS * 0.6)
+		out.chain().tween_callback(leaving.queue_free)
+	if not is_instance_valid(control) or control.is_queued_for_deletion():
+		return
+	var come := control.create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	come.tween_property(control, "position:x", 0.0, SCREEN_SLIDE_SECONDS)
+	come.tween_property(control, "modulate:a", 1.0, SCREEN_SLIDE_SECONDS * 0.75)
 
 
 func _load_screens_in_background() -> void:

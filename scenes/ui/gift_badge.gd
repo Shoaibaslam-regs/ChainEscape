@@ -10,9 +10,12 @@ extends Control
 
 const PLAIN_ART := preload("res://assets/gift/gift_badge.svg")
 const COUNT_ART := preload("res://assets/gift/gift_counter.svg")
-## The number's ink (a deeper gold; the box has no brown).
+## The number's ink (a deeper gold; the box has no brown). Gold stays:
+## ruby and violet were tried on 2026-12-28 and the user went back to gold.
 const INK := Color("B8862A")
 const SHAKE_EVERY := 2.2
+## All badges are drawn this much of the size their screens ask for.
+const SIZE_SCALE := 0.85
 const SHAKE_SECONDS := 0.56
 ## The shake: [seconds, degrees] (left, right, smaller each time).
 const SHAKE: Array[Vector2] = [Vector2(0.0, 0.0), Vector2(0.08, -16.0), Vector2(0.16, 14.0), Vector2(0.24, -12.0), Vector2(0.32, 9.0), Vector2(0.4, -5.0), Vector2(0.48, 2.0), Vector2(0.56, 0.0)]
@@ -38,6 +41,8 @@ var _time: float = 0.0
 ## hanging a little outside it ([param inside]: just within it, for cards
 ## that clip their contents).
 static func attach(host: Control, side: float, is_plain: bool = false, inside: bool = false) -> GiftBadge:
+	# Every badge a size smaller (asked 2026-12-28): tiny, still readable.
+	side *= SIZE_SCALE
 	var badge := GiftBadge.new()
 	badge.name = "GiftBadge"
 	badge.plain = is_plain

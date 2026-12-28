@@ -22,6 +22,8 @@ const KIND_WALLET := "wallet"
 const KIND_FRAME := "frame"
 const KIND_PLATE := "plate"
 const KIND_BREAK := "lock_break"
+## Not a Vault prize: an arrow theme bought in the Shop (its gift badge).
+const KIND_THEME := "arrow_theme"
 
 const COMMON := "common"
 const RARE := "rare"

@@ -122,8 +122,8 @@ var _canvas := Control.new()
 var _sun := TextureRect.new()
 var _back_button := Button.new()
 ## The coins and diamonds held, top right: earned ones fly into them.
-var _coin_counter := CoinCounter.new().tiny()
-var _gem_counter := CoinCounter.new().as_diamonds().tiny()
+var _coin_counter := CoinCounter.new()
+var _gem_counter := CoinCounter.new().as_diamonds()
 ## Coins and diamonds already added but still to fly in (not shown yet), the
 ## flights waiting for their start (the success card closing) and the
 ## flights under way.
@@ -132,6 +132,9 @@ var _to_fly: Array[Array] = []
 var _flying := {ShopStore.COINS: 0, ShopStore.DIAMONDS: 0}
 var _tab := REDEEM
 var _tab_buttons: Array[Button] = []
+## The Buy tab waits until it is needed (see _ensure_buy).
+var _buy_built := false
+var _shown_name := "Your name"
 var _tab_faces: Array[Panel] = []
 var _tab_words: Array[Label] = []
 ## Each tab's sections, top to bottom.
@@ -167,6 +170,10 @@ var _ck_card := Control.new()
 var _ck_title := Label.new()
 var _ck_tiles: Array[Control] = []
 var _ck_collect: ShopButton
+var _ck_note := Label.new()
+var _ads: RewardedAds
+## True while the check-in's ad plays.
+var _ck_waiting := false
 var _popup := Control.new()
 var _popup_icon := TextureRect.new()
 var _popup_title := MetalLabel.new()
@@ -247,6 +254,17 @@ var _cl_status := Label.new()
 var _cl_alone := false
 var _rv_canvas := Control.new()
 var _rv_crown: SovereignFrame
+var _rv_unlocked: Label
+## The cinema bars, top and bottom, while the crown forms.
+var _rv_bars: Array[ColorRect] = []
+## The reveal's effects: sparks drawn in, rings and the burst (drawn by
+## _draw_reveal_fx from _rv_t), the white flash and the halo behind.
+var _rv_fx := Control.new()
+var _rv_flash := ColorRect.new()
+var _rv_halo := TextureRect.new()
+var _rv_t := -1.0
+var _rv_run: Tween
+var _rv_base := Vector2.ZERO
 var _rv_words: Array[Control] = []
 var _rv_equip: ShopButton
 ## The reveal frame where the words start to rise (the reflection, 2.4 s
@@ -286,16 +304,38 @@ func setup(shop: ShopStore, hints: HintStore, daily: DailyStore, today: String, 
 	_preview_layer.setup(shop, [THEMES.map(func(entry: Array) -> String: return entry[0]), CHAINS.map(func(entry: Array) -> String: return entry[0])], reduced_motion)
 	if not _shop.changed.is_connected(_refresh):
 		_shop.changed.connect(_refresh)
-	var shown_name := player_name if not player_name.strip_edges().is_empty() else "Your name"
-	for label: Label in _plate_names:
-		label.text = shown_name
-		label.reset_size()
-		label.position = _plate_names[label] - label.size * 0.5
+	_shown_name = player_name if not player_name.strip_edges().is_empty() else "Your name"
+	_name_plates()
 	for crown: SovereignFrame in _crowns:
 		crown.animate = not reduced_motion
 	_refresh()
 	if not _reduced_motion:
 		_start_loops()
+
+
+## Builds the Buy tab the first time it is needed.
+func _ensure_buy() -> void:
+	if _buy_built or is_queued_for_deletion():
+		return
+	_buy_built = true
+	var started := Time.get_ticks_usec()
+	_build_buy()
+	for block: Control in _blocks[BUY]:
+		block.visible = _tab == BUY
+	_name_plates()
+	if _shop != null:
+		_refresh()
+		if not _reduced_motion:
+			_start_loops()
+	_layout()
+	LagLog.note("shop Buy tab built in %d ms" % ((Time.get_ticks_usec() - started) / 1000))
+
+
+func _name_plates() -> void:
+	for label: Label in _plate_names:
+		label.text = _shown_name
+		label.reset_size()
+		label.position = _plate_names[label] - label.size * 0.5
 
 
 func get_back_button() -> Button:
@@ -304,6 +344,7 @@ func get_back_button() -> Button:
 
 ## The money price button for [param product] (a ShopStore product id).
 func get_buy_button(product: String) -> Button:
+	_ensure_buy()
 	return _buttons.get(product)
 
 
@@ -342,6 +383,8 @@ func get_tab() -> int:
 
 ## Shows the REDEEM or BUY tab, from the top.
 func show_tab(tab: int) -> void:
+	if tab == BUY:
+		_ensure_buy()
 	_tab = tab
 	for index: int in 2:
 		var on := index == tab
@@ -356,6 +399,7 @@ func show_tab(tab: int) -> void:
 
 ## The words on a button ("$2.99", "100", "Owned", "Full").
 func get_price_text(product: String) -> String:
+	_ensure_buy()
 	var button: ShopButton = _buttons.get(product, _redeem_buttons.get(product))
 	return button.label.text if button != null else ""
 
@@ -565,18 +609,19 @@ func _show_gift() -> void:
 		_gift_card.setup(_c(GIFT_TOP), _c(GIFT_BOTTOM), _c(GIFT_EDGE), _px(20), 2.0)
 		_gift_title.text = "Day %d of 7" % day
 		_gift_sub.text = "Today  +%d %s" % [reward["coins"], "coins"] if reward["coins"] > 0 else "Today  +%d diamonds" % reward["diamonds"]
-		_gift_button.paint(ShopButton.TEAL, "OPEN")
 	else:
 		_gift_card.setup(_c(CLAIMED_FILL), _c(CLAIMED_FILL), _c(CLAIMED_EDGE), _px(20), 2.0)
 		_gift_title.text = "Collected"
-		_gift_sub.text = "Day %d of 7 · next one tomorrow" % day
-		_gift_button.paint(ShopButton.OWNED, _countdown())
+		_gift_sub.text = "Day %d of 7" % day
+	# OPEN always opens the week (once collected, it shows the time left).
+	_gift_button.paint(ShopButton.TEAL, "OPEN")
 	_gift_art.rotation = 0.0
 
 
 func _tick() -> void:
 	if _shop != null and not _shop.gift_ready(_today):
-		_gift_button.label.text = _countdown()
+		if _ck_layer.visible:
+			_ck_collect.label.text = "NEXT IN  %s" % _countdown()
 
 
 func _countdown() -> String:
@@ -621,6 +666,15 @@ func show_coin_packs() -> void:
 	_show_packs(ShopStore.COINS)
 
 
+## The Buy tab at the diamond packs (Home's diamonds capsule).
+func show_diamond_packs() -> void:
+	_show_packs(ShopStore.DIAMONDS)
+	# A Buy tab just built settles its height a frame later: scroll again.
+	await get_tree().process_frame
+	if is_inside_tree():
+		_show_packs(ShopStore.DIAMONDS)
+
+
 func is_short_open() -> bool:
 	return _confirm.is_short()
 
@@ -644,7 +698,9 @@ func _purchase(product: String) -> void:
 	if int(grant["diamonds"]) > 0:
 		_open_popup(DIAMOND, "+%d DIAMONDS" % grant["diamonds"], "You now have %s diamonds." % _amount(_shop.diamonds()), product, currency)
 		return
-	_celebrate(product)
+	# The crown has its own show (the legendary reveal).
+	if not (product in [ShopStore.ROYAL_SET, ShopStore.SOVEREIGN_CROWN] and not just_plate):
+		_celebrate(product)
 	var hints: int = grant["hints"]
 	var freezes: int = grant["freezes"]
 	match product:
@@ -695,17 +751,38 @@ func _restore() -> void:
 
 # --- Check-in -----------------------------------------------------------------
 
+## The ads the check-in plays before it pays (from Main).
+func set_ads(ads: RewardedAds) -> void:
+	_ads = ads
+
+
+func is_checkin_waiting() -> bool:
+	return _ck_waiting
+
+
 func _open_checkin() -> void:
-	if _shop == null or not _shop.gift_ready(_today):
+	if _shop == null:
 		return
+	var ready := _shop.gift_ready(_today)
 	var day := _shop.checkin_day(_today)
 	_ck_title.text = "Day %d of 7" % day
 	for index: int in _ck_tiles.size():
-		_paint_day(_ck_tiles[index], index + 1, day)
+		# Collected: today's tile is ticked like the days before it.
+		_paint_day(_ck_tiles[index], index + 1, day if ready else day + 1)
+	if not ready and day < 7:
+		(_ck_tiles[day].get_node("Word") as Label).text = "TOMORROW"
 	var reward := ShopStore.checkin_reward(day)
 	var diamonds_day: bool = reward["diamonds"] > 0
 	_ck_collect.icon_texture = DIAMOND if diamonds_day else COIN
-	_ck_collect.paint(ShopButton.TEAL, "COLLECT  %d" % (reward["diamonds"] if diamonds_day else reward["coins"]))
+	# An ad first: a short one for coins, a video for day 7's diamonds.
+	var amount: int = reward["diamonds"] if diamonds_day else reward["coins"]
+	_ck_collect.paint(ShopButton.TEAL, "COLLECT  %d" % amount)
+	_ck_note.text = "Watch a video to collect your diamonds" if diamonds_day else "Watch a short ad to collect your coins"
+	if not ready:
+		# Collected today: the week to look at, and the time to the next.
+		_ck_collect.icon_texture = null
+		_ck_collect.paint(ShopButton.OWNED, "NEXT IN  %s" % _countdown())
+		_ck_note.text = "Collected today · come back tomorrow" if day < 7 else "A full week! A new one starts tomorrow"
 	_ck_layer.visible = true
 	if _reduced_motion:
 		return
@@ -718,8 +795,27 @@ func _open_checkin() -> void:
 
 
 func _collect_checkin() -> void:
-	if _shop == null:
+	if _shop == null or _ck_waiting:
 		return
+	if not _shop.gift_ready(_today):
+		_ck_layer.visible = false
+		return
+	# The ad comes first (Main gives the Shop its ads; without, as in a
+	# bare Shop, it collects straight away).
+	if _ads != null:
+		if not _ads.is_available():
+			_show_toast("No ad available right now · try again later")
+			return
+		var video: bool = ShopStore.checkin_reward(_shop.checkin_day(_today))["diamonds"] > 0
+		_ck_waiting = true
+		_ads.show_ad_of(RewardedAds.Kind.VIDEO if video else RewardedAds.Kind.SHORT)
+		var watched: bool = await _ads.finished
+		_ck_waiting = false
+		if not is_inside_tree():
+			return
+		if not watched:
+			_show_toast("Watch the whole ad to collect")
+			return
 	var from := _ck_collect.get_global_rect().get_center()
 	var got := _shop.claim_checkin(_today)
 	_ck_layer.visible = false
@@ -933,7 +1029,8 @@ func _build() -> void:
 	_build_header()
 	_build_tabs()
 	_build_redeem()
-	_build_buy()
+	# The Buy tab (about a third of the Shop) is built when it is first
+	# shown, so a tap on the Shop button opens the Shop at once.
 	show_tab(REDEEM)
 	_build_preview()
 	_build_royal_detail()
@@ -1285,9 +1382,9 @@ func _build_checkin() -> void:
 	_ck_collect.build(296, 54, 18, 16, ShopButton.TEAL)
 	_place(_ck_collect, 21, 380, 296, 54, _ck_card)
 	_ck_collect.pressed.connect(_collect_checkin)
-	var week := _text(Label.new(), 700, 11, GIFT_SOFT)
-	week.text = "This week: 150 coins + 5 diamonds"
-	_center(week, 0, 338, 442, _ck_card)
+	_text(_ck_note, 700, 11, GIFT_SOFT)
+	_ck_note.name = "CheckInNote"
+	_center(_ck_note, 0, 338, 442, _ck_card)
 
 
 ## One day of the check-in week, [param width] wide (day 7 is double).
@@ -2042,6 +2139,9 @@ func _crown() -> SovereignFrame:
 	crown.name = "SovereignCrown%d" % _crowns.size()
 	# Previews show the frame alone, never the player's avatar.
 	crown.shows_avatar = false
+	# The big animation sheets load in the background (after a level they
+	# have been let go), so opening the Shop never waits for them.
+	crown.load_in_background = true
 	_crowns.append(crown)
 	return crown
 
@@ -2491,7 +2591,8 @@ func _build_crown_locked() -> void:
 
 
 ## Figma "2 · Purchase · Legendary reveal": the crown forms (06 legendary
-## reveal, 3 s, once), then its name, MYTHIC and EQUIP NOW appear.
+## reveal once, in three acts: see _open_reveal), then its name, MYTHIC
+## and EQUIP NOW appear.
 func _build_reveal() -> void:
 	_reveal_layer.name = "LegendaryReveal"
 	_reveal_layer.visible = false
@@ -2510,12 +2611,38 @@ func _build_reveal() -> void:
 	warm.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	warm.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_reveal_layer.add_child(warm)
+	_rv_halo.name = "RevealHalo"
+	_rv_halo.texture = _radial_texture(Color(Color("F2C766"), 0.3))
+	_rv_halo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_rv_halo.stretch_mode = TextureRect.STRETCH_SCALE
+	_rv_halo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_rv_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_rv_canvas.size = Vector2(_px(DESIGN_WIDTH), _px(844))
 	_reveal_layer.add_child(_rv_canvas)
+	_rv_fx.name = "RevealFx"
+	_rv_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_rv_fx.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_rv_fx.draw.connect(_draw_reveal_fx)
+	_reveal_layer.add_child(_rv_fx)
+	_rv_flash.name = "RevealFlash"
+	_rv_flash.color = Color("FFF6DC")
+	_rv_flash.modulate.a = 0.0
+	_rv_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_rv_flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_reveal_layer.add_child(_rv_flash)
+	for top: bool in [true, false]:
+		var bar := ColorRect.new()
+		bar.name = "CinemaBar"
+		bar.color = Color.BLACK
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bar.set_anchors_preset(Control.PRESET_TOP_WIDE if top else Control.PRESET_BOTTOM_WIDE)
+		_reveal_layer.add_child(bar)
+		_rv_bars.append(bar)
 	var unlocked := _center(_text(Label.new(), 800, 13, Color("C9A35A"), 3.9), 0, DESIGN_WIDTH, 100, _rv_canvas)
 	unlocked.text = "UNLOCKED"
-	_rv_crown = _crown()
+	_rv_unlocked = unlocked
+	_place(_rv_halo, -80, 60, 550, 520, _rv_canvas)
+	_rv_crown = _crown().use_cinematic()
 	_rv_crown.name = "RevealCrown"
 	_place(_rv_crown, 25, 150, 340, 340, _rv_canvas)
 	var title := _gold(30, 1.2, GOLD_TEXT)
@@ -2574,28 +2701,181 @@ func _build_reveal() -> void:
 	_rv_words = [title, badge, words, glow, _rv_equip, later]
 
 
+## The reveal in three acts:
+## 1. the summoning (0-1.6 s): cinema bars close, gold sparks are drawn in
+##    to a growing light while the screen trembles;
+## 2. the forging (1.6 s on): a flash, and the artist's reveal plays at its
+##    own speed as the frame takes shape;
+## 3. the crowning (on the crown's flare): a big flash, shock rings, a burst
+##    of sparks, a punch and a shake, the halo lights; then SOVEREIGN CROWN
+##    and MYTHIC stamp in, the bars part and EQUIP NOW rises.
+const RV_SUMMON := 1.6
+const RV_FX_SECONDS := 6.4
+
+
 func _open_reveal() -> void:
 	_reveal_layer.visible = true
+	if _rv_run != null and _rv_run.is_valid():
+		_rv_run.kill()
+	for bar: ColorRect in _rv_bars:
+		bar.visible = not _reduced_motion
 	if _reduced_motion:
-		for word: Control in _rv_words:
+		for word: Control in _rv_words + [_rv_unlocked, _rv_halo]:
 			word.modulate.a = 1.0
+		_rv_crown.visible = true
 		return
-	for word: Control in _rv_words:
+	for word: Control in _rv_words + [_rv_unlocked, _rv_halo]:
 		word.modulate.a = 0.0
-	_rv_crown.play_reveal()
-	# The words rise in, slowly, as the reflection settles in slow motion.
-	var start := SovereignFrame.reveal_time_of(REVEAL_WORDS_FRAME)
-	var tween := create_tween().set_parallel()
+	_rv_crown.visible = false
+	_rv_base = _rv_canvas.position
+	var flare := RV_SUMMON + float(SovereignFrame.FLARE_FRAME) / SovereignFrame.FPS
+	var words := flare + 0.7
+	FramePacer.wake(RV_FX_SECONDS + 1.0)
+	_rv_run = create_tween().set_parallel()
+	var run := _rv_run
+	run.tween_method(_step_reveal_fx, 0.0, RV_FX_SECONDS, RV_FX_SECONDS)
+	# Its sound: one track timed to every moment below (bars, summoning,
+	# flash, crowning, the two stamps, the bars parting).
+	if _feedback != null:
+		_feedback.play_crown_reveal()
+	# Act 1: the bars close.
+	var tall := _px(84)
+	for index: int in _rv_bars.size():
+		var top := index == 0
+		var edge := "offset_bottom" if top else "offset_top"
+		_rv_bars[index].set(edge, 0.0)
+		run.tween_property(_rv_bars[index], edge, tall if top else -tall, 0.6).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		run.tween_property(_rv_bars[index], edge, 0.0, 0.9).set_delay(words + 0.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	run.tween_property(_rv_unlocked, "modulate:a", 1.0, 0.8).set_delay(0.3)
+	# Act 2: a flash, and the crown starts to form.
+	run.tween_callback(func() -> void:
+		_rv_crown.visible = true
+		_rv_crown.play_reveal()).set_delay(RV_SUMMON)
+	run.tween_property(_rv_flash, "modulate:a", 0.55, 0.06).set_delay(RV_SUMMON - 0.04)
+	run.tween_property(_rv_flash, "modulate:a", 0.0, 0.45).set_delay(RV_SUMMON + 0.02)
+	# Act 3: the crowning.
+	run.tween_property(_rv_flash, "modulate:a", 0.9, 0.05).set_delay(flare - 0.03)
+	run.tween_property(_rv_flash, "modulate:a", 0.0, 0.7).set_delay(flare + 0.03).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	run.tween_callback(func() -> void:
+		if _feedback != null:
+			_feedback.vibrate(60)).set_delay(flare)
+	_rv_crown.pivot_offset = _rv_crown.size * 0.5
+	_rv_crown.scale = Vector2.ONE
+	run.tween_property(_rv_crown, "scale", Vector2.ONE * 1.12, 0.08).set_delay(flare)
+	run.tween_property(_rv_crown, "scale", Vector2.ONE, 0.55).set_delay(flare + 0.08).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	run.tween_property(_rv_halo, "modulate:a", 1.0, 0.5).set_delay(flare)
+	# The words: the title and MYTHIC stamp in, then the rest rise.
 	for index: int in _rv_words.size():
 		var word := _rv_words[index]
-		var end_y := word.position.y
-		word.position.y = end_y + _px(16)
-		tween.tween_property(word, "modulate:a", 1.0, 0.6).set_delay(start + 0.1 * index).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-		tween.tween_property(word, "position:y", end_y, 0.7).set_delay(start + 0.1 * index).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		var at := words + 0.22 * index
+		if index < 2:
+			word.pivot_offset = word.size * 0.5
+			word.scale = Vector2.ONE * 1.7
+			run.tween_property(word, "modulate:a", 1.0, 0.18).set_delay(at)
+			run.tween_property(word, "scale", Vector2.ONE, 0.32).set_delay(at).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		else:
+			var end_y := word.position.y
+			word.position.y = end_y + _px(18)
+			run.tween_property(word, "modulate:a", 1.0, 0.5).set_delay(at + 0.2).set_trans(Tween.TRANS_SINE)
+			run.tween_property(word, "position:y", end_y, 0.6).set_delay(at + 0.2).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
+func is_reveal_playing() -> bool:
+	return _rv_run != null and _rv_run.is_running()
+
+
+## One step of the reveal's effects at [param t] seconds: the tremble, and
+## a redraw of the sparks and rings.
+func _step_reveal_fx(t: float) -> void:
+	_rv_t = t
+	var flare := RV_SUMMON + float(SovereignFrame.FLARE_FRAME) / SovereignFrame.FPS
+	var amp := 0.0
+	if t < RV_SUMMON:
+		amp = _px(2.5) * pow(t / RV_SUMMON, 2.0)
+	elif t >= flare and t < flare + 0.4:
+		amp = _px(9) * (1.0 - (t - flare) / 0.4)
+	_rv_canvas.position = _rv_base + Vector2(sin(t * 91.0), cos(t * 73.0)) * amp
+	if t >= RV_FX_SECONDS - 0.01:
+		_rv_canvas.position = _rv_base
+		_rv_t = -1.0
+	_rv_fx.queue_redraw()
+
+
+func _draw_reveal_fx() -> void:
+	if _rv_t < 0.0 or not _rv_crown.is_inside_tree():
+		return
+	var t := _rv_t
+	var origin := _rv_fx.get_global_rect().position
+	var c := _rv_crown.get_global_rect().get_center() - origin
+	var r := _rv_crown.get_global_rect().size.x * 0.5
+	var gold := Color("F6CF6A")
+	var soft := VaultChest.soft_texture()
+	var noise := RandomNumberGenerator.new()
+	# Act 1: sparks drawn in to a growing light.
+	if t < RV_SUMMON + 0.3:
+		noise.seed = 7
+		for i: int in 56:
+			var angle := TAU * i / 56.0 + noise.randf_range(-0.05, 0.05)
+			var from := r * noise.randf_range(1.5, 2.6)
+			var delay := noise.randf_range(0.0, 0.7)
+			var u := clampf((t - delay) / (RV_SUMMON - delay), 0.0, 1.0)
+			if u <= 0.0 or u >= 1.0:
+				continue
+			var e := u * u * u
+			var dir := Vector2.from_angle(angle)
+			var head := lerpf(from, r * 0.04, e)
+			var tail := lerpf(from, r * 0.04, maxf(e - 0.035 - 0.05 * u, 0.0))
+			var alpha := sin(u * PI) * 0.9 + 0.1
+			_rv_fx.draw_line(c + dir * tail, c + dir * head, Color(gold, alpha * 0.85), maxf(_px(1.6), 1.5), true)
+			_rv_fx.draw_circle(c + dir * head, _px(1.8), Color(1, 0.97, 0.85, alpha))
+		var grow := clampf(t / RV_SUMMON, 0.0, 1.0)
+		var fade := 1.0 - clampf((t - RV_SUMMON) / 0.3, 0.0, 1.0)
+		var glow := r * (0.12 + 0.6 * grow * grow)
+		_rv_fx.draw_texture_rect(soft, Rect2(c - Vector2.ONE * glow, Vector2.ONE * glow * 2.0), false, Color(Color("FFE3A0"), (0.3 + 0.6 * grow) * fade))
+		_rv_fx.draw_circle(c, r * 0.05 * (0.4 + grow), Color(1, 1, 0.95, 0.9 * fade))
+	# Act 2's ring, as the crown starts.
+	_shock_ring(c, r, t - RV_SUMMON, 0.6, 0.15, 1.4, _px(5))
+	# Act 3: the crowning, two rings and a burst of sparks.
+	var flare := RV_SUMMON + float(SovereignFrame.FLARE_FRAME) / SovereignFrame.FPS
+	_shock_ring(c, r, t - flare, 0.9, 0.35, 2.6, _px(10))
+	_shock_ring(c, r, t - flare - 0.14, 1.0, 0.3, 2.1, _px(4))
+	var s := t - flare
+	if s >= 0.0 and s < 1.4:
+		noise.seed = 11
+		var u := s / 1.4
+		for i: int in 72:
+			var angle := TAU * i / 72.0 + noise.randf_range(-0.04, 0.04)
+			var reach := r * noise.randf_range(1.2, 2.5)
+			var dir := Vector2.from_angle(angle)
+			var out := reach * (1.0 - pow(1.0 - u, 3.0))
+			var drop := Vector2(0, r * 0.35 * u * u)
+			var head := c + dir * (r * 0.35 + out) + drop
+			var tail := c + dir * (r * 0.35 + out * 0.9) + drop * 0.9
+			var alpha := pow(1.0 - u, 1.4)
+			var tint := Color(1, 0.97, 0.88) if i % 3 == 0 else gold
+			_rv_fx.draw_line(tail, head, Color(tint, alpha), maxf(_px(2.0), 2.0), true)
+			_rv_fx.draw_circle(head, _px(1.6), Color(tint, alpha))
+
+
+## A ring of light from the crown's centre, [param age] seconds old, that
+## grows from [param from] to [param to] crown radii in [param seconds].
+func _shock_ring(c: Vector2, r: float, age: float, seconds: float, from: float, to: float, width: float) -> void:
+	if age < 0.0 or age >= seconds:
+		return
+	var u := age / seconds
+	var radius := r * lerpf(from, to, 1.0 - pow(1.0 - u, 3.0))
+	_rv_fx.draw_arc(c, radius, 0.0, TAU, 96, Color(Color("FFE6A6"), 0.85 * (1.0 - u)), maxf(width * (1.0 - u), 1.0), true)
 
 
 func _close_reveal() -> void:
 	_reveal_layer.visible = false
+	if _rv_run != null and _rv_run.is_valid():
+		_rv_run.kill()
+		# Left early: its sound goes softly with it.
+		if _feedback != null:
+			_feedback.fade_tier()
+	_rv_t = -1.0
+	_rv_canvas.position = _rv_base if _rv_base != Vector2.ZERO else _rv_canvas.position
 
 
 ## The Shop's price button: a flat gradient face (gold, teal, ice or the

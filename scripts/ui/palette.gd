@@ -108,13 +108,39 @@ static func set_light(light: bool) -> void:
 ## [param color] in the current mode: if it is one side of a pair, the
 ## current mode's side (keeping its alpha); otherwise unchanged.
 static func for_mode(color: Color) -> Color:
-	var index := 1 if is_light else 0
+	# A table lookup, not a search through PAIRS: this runs for every colour
+	# of every control a screen builds (light mode), so it must be quick.
+	if _pair_of.is_empty():
+		_fill_pair_of()
+	var pair: Variant = _pair_of.get(_rgb_key(roundi(color.r * 255.0), roundi(color.g * 255.0), roundi(color.b * 255.0)))
+	if pair == null:
+		return color
+	return Color((pair as Array)[1 if is_light else 0], color.a)
+
+
+## Every 8-bit colour within a step of a pair's side -> that pair (the old
+## search matched within 0.006, about 1.5 steps).
+static var _pair_of: Dictionary = {}
+
+
+static func _fill_pair_of() -> void:
 	for pair: Array in PAIRS:
 		for side: int in 2:
-			var other: Color = pair[side]
-			if absf(other.r - color.r) < 0.006 and absf(other.g - color.g) < 0.006 and absf(other.b - color.b) < 0.006:
-				return Color(pair[index], color.a)
-	return color
+			var c: Color = pair[side]
+			var r := roundi(c.r * 255.0)
+			var g := roundi(c.g * 255.0)
+			var b := roundi(c.b * 255.0)
+			for dr: int in [-1, 0, 1]:
+				for dg: int in [-1, 0, 1]:
+					for db: int in [-1, 0, 1]:
+						var key := _rgb_key(r + dr, g + dg, b + db)
+						# The first pair in PAIRS wins, as in the old search.
+						if not _pair_of.has(key):
+							_pair_of[key] = pair
+
+
+static func _rgb_key(r: int, g: int, b: int) -> int:
+	return ((r + 1) << 20) | ((g + 1) << 10) | (b + 1)
 
 
 const FONT_COLORS: Array[StringName] = [&"font_color", &"font_outline_color", &"font_hover_color", &"font_pressed_color", &"font_focus_color", &"font_placeholder_color", &"icon_normal_color", &"icon_hover_color", &"icon_pressed_color", &"icon_focus_color"]

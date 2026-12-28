@@ -45,10 +45,18 @@ const REVEAL_SECONDS := 5.0
 ## The reveal's ease: an ease-in square up to EASE_SPLIT of the time, then an
 ## ease-out cube to the end (both meet with the same speed).
 const EASE_SPLIT := 0.3
+## The Shop's cinematic reveal (after buying the crown): the artist's 72
+## frames at their own speed (24 fps, no slow motion); the Shop adds the
+## summoning before it and the impact on the crown's flare.
+const CINEMATIC_SECONDS := 3.0
+const CINEMATIC_SPLIT := 1.0
+const CINEMATIC_POWER := 1.0
+## The frame where the crown flares (brightest): the Shop's impact.
+const FLARE_FRAME := 46
 
 ## The idle sheets, kept once loaded: Home, Profile and Customize all wear
-## the crown, and reloading them on each screen would stutter. A level lets
-## them go (free_sheets): they take 45 MB.
+## the crown, and reloading them on each screen would stutter (45 MB, kept
+## for the whole session).
 static var _kept: Dictionary[String, Array] = {}
 
 ## False draws only the frame and its light: the avatar is someone else's
@@ -80,6 +88,10 @@ var _time := 0.0
 var _reflection_at := 0.0
 var _reflection_wait := 7.0
 var _reveal_time := -1.0
+## This crown's reveal: its length, and its ease (see reveal_ease).
+var reveal_seconds := REVEAL_SECONDS
+var reveal_split := EASE_SPLIT
+var reveal_power := 2.0
 ## The next reveal frame, faded in over the current one.
 var _reveal_next := TextureRect.new()
 
@@ -135,13 +147,21 @@ func set_avatar(avatar_id: String) -> void:
 	AvatarCatalog.apply_to(_avatar, avatar_id)
 
 
+## The cinematic reveal (the Shop's, after a purchase): real speed.
+func use_cinematic() -> SovereignFrame:
+	reveal_seconds = CINEMATIC_SECONDS
+	reveal_split = CINEMATIC_SPLIT
+	reveal_power = CINEMATIC_POWER
+	return self
+
+
 ## Plays the legendary reveal once ([constant REVEAL_SECONDS]), then the
 ## idle loops.
 func play_reveal() -> void:
 	if not animate:
 		revealed.emit.call_deferred()
 		return
-	FramePacer.wake(REVEAL_SECONDS + 1.0)
+	FramePacer.wake(reveal_seconds + 1.0)
 	_load(REVEAL)
 	for sequence: String in LOOPS + [REFLECTION]:
 		_layers[sequence].visible = false
@@ -169,29 +189,35 @@ func is_revealing() -> bool:
 
 ## How far through the reveal's frames (0..1) the eased clock is at
 ## [param progress] (0..1 of [constant REVEAL_SECONDS]).
-static func reveal_ease(progress: float) -> float:
+## An ease-in of [param power] up to [param split] of the time, then an
+## ease-out cube; both meet at the same speed.
+static func reveal_ease(progress: float, split: float = EASE_SPLIT, power: float = 2.0) -> float:
 	var p := clampf(progress, 0.0, 1.0)
-	var a := EASE_SPLIT
-	var k_in := 1.0 / (a * a + 2.0 * a * (1.0 - a) / 3.0)
+	# No ease: frames at their own speed.
+	if split >= 1.0:
+		return p
+	var a := split
+	var n := power
+	var k_in := 1.0 / (pow(a, n) + n * pow(a, n - 1.0) * (1.0 - a) / 3.0)
 	if p < a:
-		return k_in * p * p
-	var k_out := 2.0 * k_in * a / (3.0 * (1.0 - a) * (1.0 - a))
+		return k_in * pow(p, n)
+	var k_out := n * k_in * pow(a, n - 1.0) / (3.0 * (1.0 - a) * (1.0 - a))
 	return 1.0 - k_out * pow(1.0 - p, 3.0)
 
 
 ## Seconds into the reveal when it reaches frame [param index].
-static func reveal_time_of(index: int) -> float:
+static func reveal_time_of(index: int, seconds: float = REVEAL_SECONDS, split: float = EASE_SPLIT, power: float = 2.0) -> float:
 	var total: float = SHEETS[REVEAL]["frames"] - 1
 	var target := index / total
 	var low := 0.0
 	var high := 1.0
 	for step: int in 24:
 		var mid := (low + high) * 0.5
-		if reveal_ease(mid) < target:
+		if reveal_ease(mid, split, power) < target:
 			low = mid
 		else:
 			high = mid
-	return high * REVEAL_SECONDS
+	return high * seconds
 
 
 ## The sequence frame [param sequence] is showing, or -1 when hidden.
@@ -228,7 +254,7 @@ func _process(delta: float) -> void:
 		return
 	if _reveal_time >= 0.0:
 		_reveal_time += delta
-		if _reveal_time >= REVEAL_SECONDS:
+		if _reveal_time >= reveal_seconds:
 			_reveal_time = -1.0
 			_layers[REVEAL].visible = false
 			_reveal_next.visible = false
@@ -236,7 +262,7 @@ func _process(delta: float) -> void:
 			_start_idle()
 			revealed.emit()
 			return
-		var position_in_frames := _show_reveal(_reveal_time / REVEAL_SECONDS)
+		var position_in_frames := _show_reveal(_reveal_time / reveal_seconds)
 		var fade := clampf((position_in_frames - AVATAR_IN_FRAME) / (FPS * 0.4), 0.0, 1.0)
 		_velvet.modulate.a = fade
 		_avatar.modulate.a = fade
@@ -295,7 +321,7 @@ func _step_idle() -> void:
 ## position in frames.
 func _show_reveal(progress: float) -> float:
 	var last: int = SHEETS[REVEAL]["frames"] - 1
-	var position_in_frames := reveal_ease(progress) * last
+	var position_in_frames := reveal_ease(progress, reveal_split, reveal_power) * last
 	var index := mini(int(position_in_frames), last)
 	_show_frame(REVEAL, index)
 	var next := mini(index + 1, last)
@@ -327,11 +353,6 @@ func _load(sequence: String) -> void:
 
 static func _texture(image: Resource) -> Texture2D:
 	return ImageTexture.create_from_image(image as Image)
-
-
-## Forgets the idle sheets; frames still on screen keep theirs until they go.
-static func free_sheets() -> void:
-	_kept.clear()
 
 
 func _show_frame(sequence: String, index: int) -> void:

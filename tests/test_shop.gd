@@ -32,13 +32,13 @@ func test_checkin_week_and_restart() -> void:
 		day = DailyDate.add_days(day, 1)
 		check_eq(shop.checkin_day(day), next, "day %d follows" % next)
 		shop.claim_checkin(day)
-	check_eq(shop.coins(), 150, "a week is 150 coins")
-	check_eq(shop.diamonds(), ShopStore.WELCOME_DIAMONDS + 5, "and 5 diamonds on day 7")
+	check_eq(shop.coins(), 350, "a week is 350 coins")
+	check_eq(shop.diamonds(), ShopStore.WELCOME_DIAMONDS + 10, "and 10 diamonds on day 7")
 	check_eq(shop.checkin_day(DailyDate.add_days(day, 1)), 1, "a full week starts again")
 	check_eq(shop.checkin_day(DailyDate.add_days(day, 2)), 1, "missing a day starts again")
 	var again := ShopStore.new(shop.path)
 	again.load_shop()
-	check(again.coins() == 150 and not again.gift_ready(day) and again.checkin_day(day) == 7, "the week is saved")
+	check(again.coins() == 350 and not again.gift_ready(day) and again.checkin_day(day) == 7, "the week is saved")
 	_cleanup("shop_checkin")
 
 

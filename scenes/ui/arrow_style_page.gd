@@ -21,7 +21,7 @@ const TAB_ICONS: Array[Texture2D] = [
 	preload("res://assets/icons/chains_icon.svg"),
 	preload("res://assets/icons/locks_icon.svg"),
 ]
-const TAB_KINDS: Array[String] = ["", VaultTrack.KIND_TRAIL, VaultTrack.KIND_SKIN, VaultTrack.KIND_BREAK]
+const TAB_KINDS: Array[String] = [VaultTrack.KIND_THEME, VaultTrack.KIND_TRAIL, VaultTrack.KIND_SKIN, VaultTrack.KIND_BREAK]
 const NOTES: Array[String] = [
 	"Every first clear earns points toward the next theme.",
 	"Locked ones are found in Vault chests.",
@@ -272,8 +272,8 @@ func _on_tile(tab: Tab, id: String) -> void:
 ## The tabs' counts and the gift on each new prize's tile.
 func refresh_gifts() -> void:
 	for index: int in _gifts.size():
-		_gifts[index].count = GiftBadge.count_of([TAB_KINDS[index + 1]])
-	for tab: int in range(1, 4):
+		_gifts[index].count = GiftBadge.count_of([TAB_KINDS[index]])
+	for tab: int in range(0, 4):
 		for id: String in _tiles[tab]:
 			var tile := _tiles[tab][id] as Control
 			var badge := tile.get_node_or_null("GiftBadge") as GiftBadge
@@ -450,8 +450,7 @@ func _build_tabs() -> void:
 		var button := Button.new()
 		_tabs.add_tab(button, TAB_WORDS[index], TAB_ICONS[index])
 		button.pressed.connect(show_tab.bind(index as Tab))
-		if index > 0:
-			_gifts.append(GiftBadge.attach(button, 37.0))
+		_gifts.append(GiftBadge.attach(button, 37.0))
 
 
 func _build_scroll() -> void:

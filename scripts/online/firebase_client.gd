@@ -257,6 +257,9 @@ func _firestore(method: int, path: String, body: Variant, raw: bool = false) -> 
 func _call(url: String, method: int, body: Variant, signed: bool) -> Array:
 	var http := HTTPRequest.new()
 	http.timeout = TIMEOUT_SECONDS
+	# The secure handshake and the reading run off the main thread, so the
+	# screen does not stutter while the game talks to the server.
+	http.use_threads = true
 	add_child(http)
 	var headers := PackedStringArray(["Content-Type: application/json", "X-Android-Package: " + (TESTER_PACKAGE if BuildKind.is_unlocked() else PACKAGE)])
 	if signed and not _id_token.is_empty():
@@ -265,7 +268,9 @@ func _call(url: String, method: int, body: Variant, signed: bool) -> Array:
 	if sent != OK:
 		http.queue_free()
 		return [0, null]
+	var asked := Time.get_ticks_msec()
 	var reply: Array = await http.request_completed
+	LagLog.note("server %s took %d ms" % [url.get_slice("?", 0).get_file(), Time.get_ticks_msec() - asked])
 	http.queue_free()
 	if int(reply[0]) != HTTPRequest.RESULT_SUCCESS:
 		return [0, null]

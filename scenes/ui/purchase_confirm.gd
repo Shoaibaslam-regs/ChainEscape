@@ -60,6 +60,7 @@ func _ready() -> void:
 	_icon.name = "ConfirmIcon"
 	DesignKit.place(_icon, 108, -50, 114, 110, _card)
 	_crown.shows_avatar = false
+	_crown.load_in_background = true
 	DesignKit.place(_crown, 100, -62, 130, 130, _card)
 	_plate.plate_id = ShopStore.ROYAL_PLATE
 	DesignKit.place(_plate, 80, 10, 170, 51.3, _card)

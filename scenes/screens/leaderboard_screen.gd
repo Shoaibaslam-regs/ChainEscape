@@ -342,7 +342,9 @@ func choose(scope: String, period: String) -> void:
 func _ask() -> void:
 	_loading = true
 	_source.request(_scope, _period, _me.call(_period))
-	if _loading and _page_kind != Page.BOARD:
+	# Nothing kept for this board: the new tab shows at once, with a
+	# spinner where the players will be, instead of waiting on the server.
+	if _loading:
 		_board = {}
 		_show_board()
 
@@ -377,7 +379,7 @@ func _show_board() -> void:
 	y += 48.0
 	var stage := _stage(_page, 12, y)
 	if _board.is_empty():
-		LeaderboardKit.text("Loading…", 700, 15, LeaderboardKit.SOFT, 0, 0, 366, STAGE_HEIGHT, stage)
+		_spinner(stage, 366, STAGE_HEIGHT)
 		return
 	var players: Array = _board["players"]
 	_hang_three(players, stage)
@@ -387,12 +389,22 @@ func _show_board() -> void:
 		_store.saw_rank(LeaderboardSource.key(_scope, _period), int(_board["rank"]))
 
 
-## How long this week still goes on.
+## A turning spinner and "Loading" in the middle of a [param w] x [param h] box.
+func _spinner(parent: Control, w: float, h: float) -> void:
+	var spin := LoadingSpinner.new()
+	spin.name = "Loading"
+	spin.color = DesignKit.pick(LeaderboardKit.GOLD_TEXT)
+	DesignKit.place(spin, w * 0.5 - 15, h * 0.5 - 26, 30, 30, parent)
+	LeaderboardKit.text("Loading", 700, 12, LeaderboardKit.FAINT, 0, h * 0.5 + 8, w, 20, parent)
+
+
+## When the weekly boards next change: "Next weekly update in" over the time.
 func _clock_pill() -> void:
-	var y := _top() + 8.0
-	LeaderboardKit.pill(LeaderboardKit.CARD, LeaderboardKit.LINE, 268, y, 106, 30, _page, 15.0)
-	DesignKit.place(DesignKit.picture(CLOCK), 276, y + 6, 18, 18, _page)
-	_left = LeaderboardKit.text("", 700, 12, LeaderboardKit.SOFT, 294, y, 76, 30, _page)
+	var y := _top() + 3.0
+	LeaderboardKit.pill(LeaderboardKit.CARD, LeaderboardKit.LINE, 214, y, 160, 40, _page, 20.0)
+	DesignKit.place(DesignKit.picture(CLOCK), 226, y + 11, 18, 18, _page)
+	LeaderboardKit.text("Next weekly update in", 700, 9.5, LeaderboardKit.FAINT, 250, y + 4, 118, 15, _page, HORIZONTAL_ALIGNMENT_LEFT)
+	_left = LeaderboardKit.text("", 800, 13, LeaderboardKit.INK, 250, y + 17, 118, 19, _page, HORIZONTAL_ALIGNMENT_LEFT)
 	_show_time_left()
 
 
@@ -524,7 +536,10 @@ func _show_tier_board(y: float) -> void:
 	_on_press(all, show_tiers)
 	y += 78.0
 	if _board.is_empty():
-		LeaderboardKit.text("Loading…", 700, 15, LeaderboardKit.SOFT, 12, y, 366, STAGE_HEIGHT, _page)
+		var room := Control.new()
+		room.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		DesignKit.place(room, 12, y, 366, STAGE_HEIGHT, _page)
+		_spinner(room, 366, STAGE_HEIGHT)
 		return
 	_build_list(y, _board["players"])
 	_tier_bar()
@@ -975,12 +990,7 @@ func _dye_in(to: int) -> void:
 func _show_time_left() -> void:
 	if _left == null:
 		return
-	if _period == LeaderboardSource.LAST_WEEK:
-		_left.text = "Last week"
-	elif _period == LeaderboardSource.ALL_TIME:
-		_left.text = "All time"
-	else:
-		_left.text = LeaderboardWeek.left_text(LeaderboardWeek.now())
+	_left.text = LeaderboardWeek.left_text(LeaderboardWeek.now()).trim_suffix(" left")
 
 
 func _build_list(y: float, players: Array) -> void:
