@@ -52,6 +52,7 @@ var _freeze_added := false
 var _dim := ColorRect.new()
 var _stage := Control.new()
 var _fx := CelebrationFx.new()
+var _feedback: Feedback
 var _chest := VaultChestPanel.new()
 var _reduced_motion := false
 var _primary: Button
@@ -103,6 +104,16 @@ func offer(store: DailyStore, today: String, hints: HintStore = null) -> bool:
 	return false
 
 
+## Test screen only: shows [param which] with a sample record.
+func test_open(store: DailyStore, today: String, which: Page) -> void:
+	_store = store
+	_today = today
+	_missed = DailyDate.add_days(today, -1)
+	if which == Page.PROTECTED:
+		_store.use_freeze(_missed)
+	open(which)
+
+
 ## The free crown's moment is due: won by the streak, not shown yet, and not
 ## bought already (then it was the player's anyway; marked shown quietly).
 func _crown_due() -> bool:
@@ -116,6 +127,7 @@ func _crown_due() -> bool:
 
 ## Sounds and the reduced-motion setting, as the Vault's chest uses them.
 func set_feedback(feedback: Feedback, reduced_motion: bool = false) -> void:
+	_feedback = feedback
 	_chest.set_feedback(feedback)
 	_reduced_motion = reduced_motion
 
@@ -138,6 +150,7 @@ func open(which: Page) -> void:
 	_primary = null
 	_secondary = null
 	page = which
+	_page_sound(which)
 	match which:
 		Page.RISK: _build_risk()
 		Page.CONFIRM: _build_confirm()
@@ -224,7 +237,7 @@ func _claim() -> void:
 	var streak := _store.current_streak(_today)
 	_freeze_added = _store.claim_treasure(_today)
 	if _hints != null:
-		_hints.add_hints(TREASURE_HINTS)
+		_hints.add_hints(TREASURE_HINTS, "daily_treasure")
 	changed.emit()
 	var entry := {
 		"id": "streak_treasure_%d" % streak,
@@ -483,6 +496,20 @@ func _build_freeze_info() -> void:
 	held.add_child(_inventory("%d / %d" % [_store.freezes(), DailyStore.MAX_FREEZES], _store.freezes() > 0))
 	_place(held, 0, 620, 390, 58, _stage)
 	_primary = _button("gold", "GOT IT", 32, 700, 326, 56, _stage, _got_it)
+
+
+## Each page's sound: a soft knock for the streak questions, the frost for
+## a freeze used, the swell for the crown.
+func _page_sound(which: Page) -> void:
+	if _feedback == null:
+		return
+	match which:
+		Page.RISK, Page.NO_FREEZE:
+			_feedback.play(Feedback.Sound.NOTICE)
+		Page.PROTECTED:
+			_feedback.play(Feedback.Sound.STREAK_SAVED)
+		Page.CROWN:
+			_feedback.play(Feedback.Sound.CROWN_EARNED)
 
 
 func _play() -> void:

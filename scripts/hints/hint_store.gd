@@ -76,10 +76,14 @@ func use_hint() -> bool:
 	return true
 
 
-func add_hints(count: int) -> void:
+## [param source]: where they come from (level, ad, shop, vault_chest,
+## daily_treasure), for Analytics.
+func add_hints(count: int, source: String = "") -> void:
 	_hints += maxi(count, 0)
 	save_hints()
 	changed.emit(_hints)
+	if count > 0:
+		Analytics.event("earn_virtual_currency", {"virtual_currency_name": "hints", "value": count, "source": source})
 
 
 ## Called when a numbered level is cleared for the first time: every
@@ -88,7 +92,7 @@ func on_level_cleared(level_number: int) -> bool:
 	if FREE_HINT_EVERY <= 0 or level_number <= _last_rewarded_level or level_number % FREE_HINT_EVERY != 0:
 		return false
 	_last_rewarded_level = level_number
-	add_hints(1)
+	add_hints(1, "level")
 	return true
 
 
@@ -109,7 +113,7 @@ func earn_from_ad(today: String = DailyDate.today_key()) -> bool:
 		return false
 	_ad_day = today
 	_ad_hints_today = _ads_today(today) + 1
-	add_hints(1)
+	add_hints(1, "ad")
 	return true
 
 

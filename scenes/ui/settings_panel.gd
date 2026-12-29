@@ -19,6 +19,7 @@ signal test_screen_requested
 ## Credits for what the game uses from others (all free for any use; see
 ## docs/audio_previews/MUSIC_SOURCES.md). Everything else is made for the game.
 const INFO := preload("res://assets/icons/setting_info.svg")
+const USAGE := preload("res://assets/icons/setting_usage.svg")
 
 ## The switch's room (the design's 52 x 30 switch at the icons' scale).
 const SWITCH_SIZE := Vector2i(96, 55)
@@ -145,6 +146,8 @@ func _on_toggle(pressed: bool, setting: String) -> void:
 		return
 	_settings.set(setting, pressed)
 	_settings.save_settings()
+	if setting == "share_usage":
+		Analytics.set_enabled(pressed)
 	settings_changed.emit()
 	if setting == "dark_mode":
 		# Every colour here is its mode's own: built again in the new one,
@@ -265,6 +268,8 @@ func get_purchase_confirm() -> PurchaseConfirm:
 func set_feedback(feedback: Feedback) -> void:
 	_feedback = feedback
 	_preview.set_feedback(feedback)
+	if _page != null:
+		_page.feedback = feedback
 
 
 func get_preview_panel() -> ThemePreviewPanel:
@@ -328,10 +333,6 @@ func is_asking_reset() -> bool:
 
 func get_cancel_reset_button() -> Button:
 	return _confirm_cancel
-
-
-func get_confirm_reset_button() -> Button:
-	return _confirm_reset
 
 
 func get_test_skin_button() -> Button:
@@ -465,7 +466,7 @@ func _build() -> void:
 	_guard.tap(_reset_row, _show_confirm.bind(true))
 	_reset_card = _block("YOUR GAME", [_reset_row])
 	_build_confirm(_reset_card.get_node("Card") as Control)
-	_credits_row = _link_row("CreditsRow", "Credits & licences", "Music, sounds, fonts and flags", INFO, DesignKit.CREAM, DesignKit.INK)
+	_credits_row = _link_row("CreditsRow", "Privacy & credits", "Usage data, music, sounds, fonts", INFO, DesignKit.CREAM, DesignKit.INK)
 	_guard.tap(_credits_row, open_credits)
 	_block("ABOUT", [_credits_row])
 	_build_footer()
@@ -473,6 +474,7 @@ func _build() -> void:
 	if BuildKind.has_test_tools():
 		_build_tests()
 	_page = ArrowStylePage.new()
+	_page.feedback = _feedback
 	_page.name = "ArrowStyle"
 	_page.visible = false
 	_page.back_requested.connect(close_arrow_style)
@@ -484,6 +486,7 @@ func _build() -> void:
 	_credits.visible = false
 	_credits.back_requested.connect(close_credits)
 	add_child(_credits)
+	_credits.add_privacy(_switch_row("share_usage", "Share usage data", "Play stats and crash reports", USAGE))
 	_fit()
 
 

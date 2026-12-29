@@ -95,6 +95,7 @@ func _ready() -> void:
 	_progress.load_progress()
 	_settings = SettingsStore.new(settings_path)
 	_settings.load_settings()
+	Analytics.setup(_settings.share_usage)
 	_apply_light_mode()
 	AnimatedFrame.animate = not _settings.reduced_motion
 	GiftBadge.store = _progress
@@ -119,8 +120,9 @@ func _ready() -> void:
 	_shop.daily = _daily
 	# Every achievement pays coins (by its medal) and diamonds.
 	_achievements.on_unlock = func(definition: Dictionary) -> void:
-		_shop.add_coins(ShopStore.achievement_coins(int(definition["tier"])))
-		_shop.add_diamonds(ShopStore.ACHIEVEMENT_DIAMONDS)
+		_shop.add_coins(ShopStore.achievement_coins(int(definition["tier"])), "achievement")
+		_shop.add_diamonds(ShopStore.ACHIEVEMENT_DIAMONDS, "achievement")
+		Analytics.event("unlock_achievement", {"achievement_id": String(definition["id"])})
 	for definition: Dictionary in caught_up:
 		_achievements.on_unlock.call(definition)
 	ShopStore.current = _shop
@@ -130,7 +132,7 @@ func _ready() -> void:
 	_ranking = LeaderboardStore.new(leaderboard_path)
 	_ranking.load_board()
 	# A top-10 week pays diamonds.
-	_ranking.on_prize = _shop.add_diamonds
+	_ranking.on_prize = func(won: int) -> void: _shop.add_diamonds(won, "tier_prize")
 	_profile.on_leaderboard = func() -> bool: return _ranking.joined
 	_start_online()
 	_note_ranking()
@@ -239,6 +241,7 @@ func show_profile() -> void:
 	var screen := _show_screen(_scene("profile_screen_scene")) as ProfileScreen
 	if screen == null:
 		return
+	screen.feedback = _feedback
 	screen.setup(_profile, _progress.get_points(), _achievements, _progress.total_stars(), _progress.get_highest_completed_level(), _wearable_vault_prizes())
 	screen.back_requested.connect(_nav(show_home))
 	screen.achievements_requested.connect(_nav(show_achievements))
@@ -255,6 +258,7 @@ func show_customize() -> void:
 	var screen := _show_screen(_scene("customize_screen_scene")) as CustomizeScreen
 	if screen == null:
 		return
+	screen.feedback = _feedback
 	screen.setup(_profile, _achievements, _progress.get_highest_completed_level(), _wearable_vault_prizes())
 	screen.back_requested.connect(_nav(show_profile))
 
@@ -322,6 +326,7 @@ var _shop_over_game: ShopScreen
 func _open_shop_over_game() -> void:
 	if _shop_over_game != null:
 		return
+	Analytics.screen("shop_screen")
 	var scene := _scene("shop_screen_scene")
 	if scene == null:
 		return
@@ -446,10 +451,6 @@ func _catch_up_online() -> void:
 		await source.upload(_ranked_player(LeaderboardSource.WEEK), true)
 
 
-func get_firebase() -> FirebaseClient:
-	return _firebase
-
-
 ## The place in the tier's group of 100 (0: no points yet).
 func _tier_rank() -> int:
 	var points := _ranking.week_points()
@@ -499,14 +500,6 @@ func show_test_leaderboard(kind: String) -> void:
 		return me, _feedback, _settings.reduced_motion, parts.size() == 3)
 
 
-func get_ranking() -> LeaderboardStore:
-	return _ranking
-
-
-func get_ranking_source() -> LeaderboardSource:
-	return _ranking_source
-
-
 ## Wears a Shop item the player owns: the crown or the name plate on the
 ## profile, an arrow theme or a chain skin on the board.
 ## Items just bought in the Shop are new: gift badges lead to them
@@ -528,6 +521,10 @@ func _note_bought_new(items: Array) -> void:
 func _equip_shop_item(item: String) -> void:
 	if not _shop.holds(item):
 		return
+	# Put on from the Shop, its preview or the Daily crown: the equip sound.
+	if _feedback != null:
+		_feedback.play(Feedback.Sound.EQUIP)
+	Analytics.event("equip", {"item_id": item, "from": "shop"})
 	var theme := ArrowTheme.of_shop_item(item)
 	if not theme.is_empty():
 		_choose_arrow_theme(String(theme["id"]))
@@ -601,6 +598,7 @@ var _vault_sheet: VaultSheet
 
 
 func open_vault() -> void:
+	Analytics.screen("vault")
 	if _vault_sheet == null:
 		_vault_sheet = VaultSheet.new()
 		_overlay_container.add_child(_vault_sheet)
@@ -621,6 +619,7 @@ var _rewards: RewardsScreen
 
 
 func open_rewards(focus_id: String = "") -> void:
+	Analytics.screen("rewards")
 	if _rewards == null:
 		_rewards = RewardsScreen.new()
 		_overlay_container.add_child(_rewards)
@@ -641,10 +640,10 @@ func get_rewards_screen() -> RewardsScreen:
 ## What a chest of hints or of coins and diamonds adds.
 func _grant_chest(prize: Dictionary) -> void:
 	if prize.get("kind", "") == VaultTrack.KIND_HINTS:
-		_hints.add_hints(int(prize["hints"]))
+		_hints.add_hints(int(prize["hints"]), "vault_chest")
 	elif prize.get("kind", "") == VaultTrack.KIND_WALLET:
-		_shop.add_coins(int(prize["coins"]))
-		_shop.add_diamonds(int(prize["diamonds"]))
+		_shop.add_coins(int(prize["coins"]), "vault_chest")
+		_shop.add_diamonds(int(prize["diamonds"]), "vault_chest")
 
 
 ## The Vault's OPEN CHEST: the prize is drawn and saved at once, then the
@@ -654,6 +653,7 @@ func _open_vault_chest() -> void:
 	if prize.is_empty():
 		return
 	_grant_chest(prize)
+	Analytics.event("vault_chest_open", {"prize": String(prize.get("id", prize.get("kind", "")))})
 	_testing_chest = false
 	_show_chest_opening(prize)
 
@@ -719,6 +719,7 @@ func get_vault_sheet() -> VaultSheet:
 
 
 func open_settings() -> void:
+	Analytics.screen("settings")
 	if _settings_panel == null:
 		_settings_panel = _scene("settings_panel_scene").instantiate() as SettingsPanel
 		_overlay_container.add_child(_settings_panel)
@@ -873,6 +874,9 @@ func _on_node_added(node: Node) -> void:
 
 ## A newly earned skin was chosen (USE IT): save it and recolour the board.
 func _choose_arrow_theme(theme_id: String) -> void:
+	if theme_id != _settings.arrow_theme:
+		Analytics.event("theme_select", {"theme": theme_id})
+		Analytics.set_property("theme", theme_id)
 	_settings.arrow_theme = theme_id
 	_settings.save_settings()
 	_note_premium()
@@ -1018,6 +1022,7 @@ func _show_screen(screen_scene: PackedScene, fade_in: bool = true) -> Node:
 	FramePacer.wake(3.0)
 	var started := Time.get_ticks_usec()
 	_current_screen = screen_scene.instantiate()
+	Analytics.screen(screen_scene.resource_path.get_file().get_basename())
 	if _current_screen is GameScreen:
 		# (The crown's sheets are kept for the level: letting them go made
 		# every screen after a level load them again, which was felt as lag.)

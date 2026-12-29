@@ -1,0 +1,23 @@
+// Chain Escape's Firebase Analytics + Crashlytics bridge for Godot (Android plugin v2).
+// Build: ./gradlew assembleRelease  ->  build/outputs/aar/firebase_bridge-release.aar
+// (copied to addons/firebase_bridge/bin/ by build.sh). The Firebase libraries
+// themselves are added to the game by the export plugin (FIREBASE_LIBS).
+plugins {
+    id 'com.android.library' version '8.6.1'
+}
+
+android {
+    namespace 'tech.esworkshop.firebasebridge'
+    compileSdk 36
+    defaultConfig { minSdk 24 }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    compileOnly files('../../android/build/libs/release/godot-lib.template_release.aar')
+    compileOnly 'com.google.firebase:firebase-analytics:24.0.0'
+    compileOnly 'com.google.firebase:firebase-crashlytics:21.1.1'
+}

@@ -104,9 +104,6 @@ const GIFT_KICKER := [Color("17806F"), Color("3BD9BD")]
 const GIFT_SOFT := [Color("4E8F82"), Color("7FC9B8")]
 const CLAIMED_FILL := [Color("F3F1EC"), Color("1E2236")]
 const CLAIMED_EDGE := [Color("E2DCCF"), Color("343D58")]
-const ICE_TOP := [Color("F1FAFF"), Color("15263A")]
-const ICE_BOTTOM := [Color("DDF1FF"), Color("112033")]
-const ICE_EDGE := [Color("9FDBFF"), Color("2F5F8A")]
 const POPUP_TOP := [Color("FFFEFA"), Color("1C2340")]
 const POPUP_BOTTOM := [Color("FFF2D9"), Color("161C33")]
 const POPUP_BODY := [Color("5A5E6E"), Color("C4C7DA")]
@@ -267,9 +264,6 @@ var _rv_run: Tween
 var _rv_base := Vector2.ZERO
 var _rv_words: Array[Control] = []
 var _rv_equip: ShopButton
-## The reveal frame where the words start to rise (the reflection, 2.4 s
-## into the artist's 3 s timing).
-const REVEAL_WORDS_FRAME := 58
 
 var _shop: ShopStore
 var _hints: HintStore
@@ -385,6 +379,8 @@ func get_tab() -> int:
 func show_tab(tab: int) -> void:
 	if tab == BUY:
 		_ensure_buy()
+	if tab != _tab:
+		Analytics.event("shop_tab", {"tab": "buy" if tab == BUY else "redeem"})
 	_tab = tab
 	for index: int in 2:
 		var on := index == tab
@@ -427,10 +423,6 @@ func get_confirm_texts() -> PackedStringArray:
 
 func get_popup_title() -> String:
 	return _popup_title.text
-
-
-func get_popup_button() -> Button:
-	return _popup_button
 
 
 ## Opens the try-it page for [param product] (a theme or a chain skin).
@@ -591,6 +583,7 @@ func _launch(flights: Array, from: Vector2) -> void:
 		var burst := CoinBurst.new()
 		if gems:
 			burst.as_diamonds()
+		burst.feedback = _feedback
 		add_child(burst)
 		_flying[currency] += 1
 		burst.finished.connect(func() -> void:
@@ -629,6 +622,21 @@ func _countdown() -> String:
 	return "%02d:%02d:%02d" % [seconds / 3600, (seconds % 3600) / 60, seconds % 60]
 
 
+## The purchase sound, just after the popup starts to open.
+func _purchase_sound() -> void:
+	var pop := create_tween()
+	pop.tween_interval(PURCHASE_SOUND_DELAY)
+	pop.tween_callback(func() -> void:
+		if _feedback != null:
+			_feedback.play(Feedback.Sound.PURCHASE))
+
+
+## A soft knock: not enough coins, or a short message (no ad...).
+func _notice() -> void:
+	if _feedback != null:
+		_feedback.play(Feedback.Sound.NOTICE)
+
+
 ## A money price button: asks first (the confirmation card); BUY there buys.
 func _buy(product: String) -> void:
 	if _shop == null or not _shop.can_buy(product, _daily.freezes() if _daily != null else 0):
@@ -647,6 +655,7 @@ func _redeem(product: String, currency: String) -> void:
 		var held := _shop.coins() if currency == ShopStore.COINS else _shop.diamonds()
 		_confirm.calm = _reduced_motion
 		_confirm.ask_short(product, currency, held, ShopStore.cost_of(product, currency))
+		_notice()
 		return
 	_paying = currency
 	_confirm.calm = _reduced_motion
@@ -692,6 +701,9 @@ func _purchase(product: String) -> void:
 	_hold(ShopStore.DIAMONDS, grant["diamonds"])
 	_refresh()
 	var info: Dictionary = ShopStore.PRODUCTS[product]
+	# Packs: the purchase sound (no confetti), then the coins clink in.
+	if int(grant["coins"]) > 0 or int(grant["diamonds"]) > 0:
+		_purchase_sound()
 	if int(grant["coins"]) > 0:
 		_open_popup(COIN, "+%s COINS" % _amount(grant["coins"]), "You now have %s coins." % _amount(_shop.coins()), product, currency)
 		return
@@ -729,11 +741,7 @@ func _purchase(product: String) -> void:
 ## popper sound, in step with the card opening. Reduced motion: sound only.
 func _celebrate(product: String) -> void:
 	var glow: Color = _kind_of(product)["glow"]
-	var pop := create_tween()
-	pop.tween_interval(PURCHASE_SOUND_DELAY)
-	pop.tween_callback(func() -> void:
-		if _feedback != null:
-			_feedback.play(Feedback.Sound.PURCHASE))
+	_purchase_sound()
 	if _reduced_motion:
 		return
 	move_child(_paper, -1)
@@ -805,6 +813,7 @@ func _collect_checkin() -> void:
 	if _ads != null:
 		if not _ads.is_available():
 			_show_toast("No ad available right now · try again later")
+			_notice()
 			return
 		var video: bool = ShopStore.checkin_reward(_shop.checkin_day(_today))["diamonds"] > 0
 		_ck_waiting = true
@@ -815,6 +824,7 @@ func _collect_checkin() -> void:
 			return
 		if not watched:
 			_show_toast("Watch the whole ad to collect")
+			_notice()
 			return
 	var from := _ck_collect.get_global_rect().get_center()
 	var got := _shop.claim_checkin(_today)
@@ -826,6 +836,8 @@ func _collect_checkin() -> void:
 	_hold(ShopStore.COINS, got["coins"])
 	_hold(ShopStore.DIAMONDS, got["diamonds"])
 	_refresh()
+	if _feedback != null:
+		_feedback.play(Feedback.Sound.COLLECT)
 	_fly_from(from)
 	_show_toast("Day %d of 7 collected · come back tomorrow" % got["day"] if got["day"] < 7 else "A full week! A new one starts tomorrow")
 
@@ -1220,7 +1232,7 @@ func _build_buy() -> void:
 	block = _new_block(BUY, 612)
 	_coin_packs_block = block
 	_head(block, COINS, COIN, "Coin Packs", "Bigger packs, bigger bonus")
-	var coin_packs := [[ShopStore.COINS_500, "Starter pack", 1, ""], [ShopStore.COINS_1080, "+9% bonus", 2, ""], [ShopStore.COINS_3000, "+20% bonus", 3, "POPULAR"], [ShopStore.COINS_6150, "+23% bonus", 4, ""]]
+	var coin_packs := [[ShopStore.COINS_600, "Starter pack", 1, ""], [ShopStore.COINS_1300, "+8% bonus", 2, ""], [ShopStore.COINS_2800, "+16% bonus", 3, "POPULAR"], [ShopStore.COINS_6000, "+24% bonus", 4, ""]]
 	for index: int in coin_packs.size():
 		var pack: Array = coin_packs[index]
 		var popular: bool = not String(pack[3]).is_empty()
@@ -1234,15 +1246,15 @@ func _build_buy() -> void:
 	var wide := _panel_card(16, 478, 358, 108, _c(CARD_FILL), Color("3CC3A6"), 18, 1.5, block)
 	var pile := _stage(wide, 6, 6, 150, 96, _pick(COINS)[1])
 	_stack(pile, COIN, 5, 46)
-	_at(_text(Label.new(), 900, 17, INK), 168, 10, wide).text = "13,000 coins"
-	_at(_text(Label.new(), 700, 11.5, GREEN), 168, 34, wide).text = "+30% bonus"
-	_pay_button(ShopStore.COINS_13000, ShopStore.MONEY, wide, Rect2(168, 58, 176, 40))
+	_at(_text(Label.new(), 900, 17, INK), 168, 10, wide).text = "12,000 coins"
+	_at(_text(Label.new(), 700, 11.5, GREEN), 168, 34, wide).text = "+32% bonus"
+	_pay_button(ShopStore.COINS_12000, ShopStore.MONEY, wide, Rect2(168, 58, 176, 40))
 	_badge(wide, "BEST VALUE", Color("1E9E8A"), Color.WHITE)
 	# Diamond Packs.
 	block = _new_block(BUY, 494)
 	_gem_packs_block = block
 	_head(block, GEMS, DIAMOND, "Diamond Packs", "For premium themes and chain skins")
-	var gem_packs := [[ShopStore.GEMS_10, "Try it", 1], [ShopStore.GEMS_55, "Nearly a chain skin", 2], [ShopStore.GEMS_120, "A chain + extra", 3], [ShopStore.GEMS_260, "Most for your money", 4]]
+	var gem_packs := [[ShopStore.GEMS_12, "Try it", 1], [ShopStore.GEMS_40, "Over half a chain skin", 2], [ShopStore.GEMS_85, "A chain + extra", 3], [ShopStore.GEMS_225, "Most for your money", 4]]
 	for index: int in gem_packs.size():
 		var pack: Array = gem_packs[index]
 		var best := index == 3
@@ -2306,8 +2318,8 @@ func _build_royal_detail() -> void:
 	_right_label(right, 370)
 	right.position.y = _px(332)
 	var items := [
-		["Sovereign Crown", "Mythic animated avatar frame", "$29.99"],
-		["Royal Name Plate", "Gold and black enamel, sapphires", "$4.99"],
+		["Sovereign Crown", "Mythic animated avatar frame", ShopStore.PRODUCTS[ShopStore.SOVEREIGN_CROWN]["price"]],
+		["Royal Name Plate", "Gold and black enamel, sapphires", ShopStore.PRODUCTS[ShopStore.ROYAL_PLATE]["price"]],
 	]
 	for index: int in items.size():
 		var y := 356.0 + 86.0 * index

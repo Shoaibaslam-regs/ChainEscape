@@ -19,6 +19,31 @@ const QUALITIES: Array[float] = [0.82, 0.7, 0.58, 0.45, 0.32]
 static var _texture: Texture2D
 ## TEST: replaces the save path.
 static var path := PATH
+## Where the player's yes to the photo rules is kept.
+const TERMS_PATH := "user://photo_terms.cfg"
+## TEST: replaces the place of the yes.
+static var terms_path := TERMS_PATH
+## The rules shown once, before the first photo is picked.
+const RULES: Array[String] = [
+	"Other players will see your photo.",
+	"No nudity, violence, hate or rude gestures.",
+	"No phone numbers, addresses or ID cards.",
+	"Only your own picture: not someone else's.",
+	"Reported photos are hidden.",
+]
+
+
+## Has the player agreed to the photo rules?
+static func has_agreed() -> bool:
+	var saved := ConfigFile.new()
+	return saved.load(terms_path) == OK and bool(saved.get_value("photo", "agreed", false))
+
+
+static func agree() -> void:
+	var saved := ConfigFile.new()
+	saved.set_value("photo", "agreed", true)
+	saved.set_value("photo", "at", int(Time.get_unix_time_from_system()))
+	saved.save(terms_path)
 
 
 static func exists() -> bool:

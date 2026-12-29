@@ -28,6 +28,9 @@ var _t := 0.0
 var _plus: Label
 var _rings: Array[Dictionary] = []
 var _gem := false
+## Plays a clink (a twinkle for diamonds) as each coin lands, if set.
+var feedback: Feedback
+var _landed := 0
 
 
 func _init() -> void:
@@ -74,6 +77,9 @@ func play(from: Vector2, counter: CoinCounter, amount: int, count: int = 8) -> v
 	add_child(_plus)
 	FramePacer.wake(length() + 0.3)
 	set_process(true)
+	# The coins spill out with a soft scatter; each clinks again as it lands.
+	if feedback != null:
+		feedback.play(Feedback.Sound.GEM_POP if _gem else Feedback.Sound.COIN_POP)
 
 
 func length() -> float:
@@ -123,6 +129,9 @@ func seek(time: float) -> void:
 			c["landed"] = true
 			_counter.add(int(c["share"]))
 			_ring()
+			if feedback != null:
+				feedback.play(Feedback.Sound.GEM_LAND if _gem else Feedback.Sound.COIN_LAND, Feedback.rise(_landed, _coins.size()))
+			_landed += 1
 	# "+15" rises and fades where the coins were won.
 	var up := TierMoveShow.out3(time / 0.5)
 	_plus.position = _from - _plus.size * 0.5 + Vector2(0, -DesignKit.px(26.0) - DesignKit.px(22.0) * up)

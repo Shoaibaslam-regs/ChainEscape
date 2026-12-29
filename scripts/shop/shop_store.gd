@@ -64,15 +64,15 @@ const CHAIN_PHOENIX := "chain_phoenix_flight"
 ## Paid with coins only.
 const HINT_COIN := "hint_coins"
 const FREEZE_COIN := "freeze_coins"
-const COINS_500 := "coins_500"
-const COINS_1080 := "coins_1080"
-const COINS_3000 := "coins_3000"
-const COINS_6150 := "coins_6150"
-const COINS_13000 := "coins_13000"
-const GEMS_10 := "diamonds_10"
-const GEMS_55 := "diamonds_55"
-const GEMS_120 := "diamonds_120"
-const GEMS_260 := "diamonds_260"
+const COINS_600 := "coins_600"
+const COINS_1300 := "coins_1300"
+const COINS_2800 := "coins_2800"
+const COINS_6000 := "coins_6000"
+const COINS_12000 := "coins_12000"
+const GEMS_12 := "diamonds_12"
+const GEMS_40 := "diamonds_40"
+const GEMS_85 := "diamonds_85"
+const GEMS_225 := "diamonds_225"
 
 ## How a product is paid for.
 const MONEY := "money"
@@ -92,31 +92,31 @@ const PRODUCTS: Dictionary[String, Dictionary] = {
 	FREEZE_3: {"name": "3 Streak Freezes", "price": "$1.99", "freezes": 3},
 	REMOVE_ADS: {"name": "Remove Ads", "price": "$3.99", "once": true, "items": [REMOVE_ADS]},
 	STARTER: {"name": "Welcome pack", "price": "$4.99", "worth": "$7.97", "once": true, "hints": 20, "freezes": 1, "items": [REMOVE_ADS]},
-	ROYAL_SET: {"name": "The Royal Set", "price": "$32.99", "worth": "$34.98", "once": true, "items": [SOVEREIGN_CROWN, ROYAL_PLATE]},
-	SOVEREIGN_CROWN: {"name": "Sovereign Crown", "price": "$29.99", "once": true, "items": [SOVEREIGN_CROWN]},
-	ROYAL_PLATE: {"name": "Royal Name Plate", "price": "$4.99", "once": true, "items": [ROYAL_PLATE]},
-	THEME_EMBER: {"name": "Ember Forge", "price": "$9.99", "diamond_cost": 300, "once": true, "items": [THEME_EMBER]},
-	THEME_MOONLIT: {"name": "Moonlit", "price": "$6.99", "coin_cost": 5000, "once": true, "items": [THEME_MOONLIT]},
-	THEME_CORAL: {"name": "Coral Reef", "price": "$6.99", "coin_cost": 5000, "once": true, "items": [THEME_CORAL]},
-	THEME_BLACK: {"name": "Astralite Cosmic", "price": "$9.99", "diamond_cost": 300, "once": true, "items": [THEME_BLACK]},
-	CHAIN_BUTTERFLY: {"name": "Butterfly Court", "price": "$6.99", "diamond_cost": 100, "once": true, "items": [CHAIN_BUTTERFLY]},
-	CHAIN_PHOENIX: {"name": "Phoenix Flight", "price": "$6.99", "diamond_cost": 100, "once": true, "items": [CHAIN_PHOENIX]},
+	ROYAL_SET: {"name": "The Royal Set", "price": "$15.99", "worth": "$17.98", "once": true, "items": [SOVEREIGN_CROWN, ROYAL_PLATE]},
+	SOVEREIGN_CROWN: {"name": "Sovereign Crown", "price": "$14.99", "once": true, "items": [SOVEREIGN_CROWN]},
+	ROYAL_PLATE: {"name": "Royal Name Plate", "price": "$2.99", "once": true, "items": [ROYAL_PLATE]},
+	THEME_EMBER: {"name": "Ember Forge", "price": "$5.99", "diamond_cost": 180, "once": true, "items": [THEME_EMBER]},
+	THEME_MOONLIT: {"name": "Moonlit", "price": "$3.99", "coin_cost": 3500, "once": true, "items": [THEME_MOONLIT]},
+	THEME_CORAL: {"name": "Coral Reef", "price": "$3.99", "coin_cost": 3500, "once": true, "items": [THEME_CORAL]},
+	THEME_BLACK: {"name": "Astralite Cosmic", "price": "$5.99", "diamond_cost": 180, "once": true, "items": [THEME_BLACK]},
+	CHAIN_BUTTERFLY: {"name": "Butterfly Court", "price": "$3.99", "diamond_cost": 70, "once": true, "items": [CHAIN_BUTTERFLY]},
+	CHAIN_PHOENIX: {"name": "Phoenix Flight", "price": "$3.99", "diamond_cost": 70, "once": true, "items": [CHAIN_PHOENIX]},
 	HINT_COIN: {"name": "1 Hint", "coin_cost": 100, "hints": 1},
 	FREEZE_COIN: {"name": "1 Streak Freeze", "coin_cost": 400, "freezes": 1},
-	COINS_500: {"name": "500 Coins", "price": "$0.99", "coins": 500},
-	COINS_1080: {"name": "1,080 Coins", "price": "$1.99", "coins": 1080},
-	COINS_3000: {"name": "3,000 Coins", "price": "$4.99", "coins": 3000},
-	COINS_6150: {"name": "6,150 Coins", "price": "$9.99", "coins": 6150},
-	COINS_13000: {"name": "13,000 Coins", "price": "$19.99", "coins": 13000},
-	GEMS_10: {"name": "10 Diamonds", "price": "$0.99", "diamonds": 10},
-	GEMS_55: {"name": "55 Diamonds", "price": "$4.99", "diamonds": 55},
-	GEMS_120: {"name": "120 Diamonds", "price": "$9.99", "diamonds": 120},
-	GEMS_260: {"name": "260 Diamonds", "price": "$19.99", "diamonds": 260},
+	COINS_600: {"name": "600 Coins", "price": "$0.99", "coins": 600},
+	COINS_1300: {"name": "1,300 Coins", "price": "$1.99", "coins": 1300},
+	COINS_2800: {"name": "2,800 Coins", "price": "$3.99", "coins": 2800},
+	COINS_6000: {"name": "6,000 Coins", "price": "$7.99", "coins": 6000},
+	COINS_12000: {"name": "12,000 Coins", "price": "$14.99", "coins": 12000},
+	GEMS_12: {"name": "12 Diamonds", "price": "$0.99", "diamonds": 12},
+	GEMS_40: {"name": "40 Diamonds", "price": "$2.99", "diamonds": 40},
+	GEMS_85: {"name": "85 Diamonds", "price": "$5.99", "diamonds": 85},
+	GEMS_225: {"name": "225 Diamonds", "price": "$14.99", "diamonds": 225},
 }
 
 ## The diamond packs, smallest first (for "get more").
-const GEM_PACKS: Array[String] = [GEMS_10, GEMS_55, GEMS_120, GEMS_260]
-const COIN_PACKS: Array[String] = [COINS_500, COINS_1080, COINS_3000, COINS_6150, COINS_13000]
+const GEM_PACKS: Array[String] = [GEMS_12, GEMS_40, GEMS_85, GEMS_225]
+const COIN_PACKS: Array[String] = [COINS_600, COINS_1300, COINS_2800, COINS_6000, COINS_12000]
 
 ## For testing only: purchases complete at once, free. Set false (and
 ## connect store billing) for anything players get.
@@ -230,29 +230,35 @@ static func tier_diamonds(tier: int, rank: int) -> int:
 
 
 ## Spends [param amount] coins (e.g. one more move); false if too few.
-func spend_coins(amount: int) -> bool:
+## [param item]: what they pay for (Analytics).
+func spend_coins(amount: int, item: String = "") -> bool:
 	if amount <= 0 or _coins < amount:
 		return false
 	_coins -= amount
 	save_shop()
 	changed.emit()
+	Analytics.event("spend_virtual_currency", {"virtual_currency_name": COINS, "value": amount, "item_name": item})
 	return true
 
 
-func add_coins(amount: int) -> void:
+## [param source]: where they come from (level, daily, achievement...), for
+## Analytics.
+func add_coins(amount: int, source: String = "") -> void:
 	if amount <= 0:
 		return
 	_coins += amount
 	save_shop()
 	changed.emit()
+	Analytics.event("earn_virtual_currency", {"virtual_currency_name": COINS, "value": amount, "source": source})
 
 
-func add_diamonds(amount: int) -> void:
+func add_diamonds(amount: int, source: String = "") -> void:
 	if amount <= 0:
 		return
 	_diamonds += amount
 	save_shop()
 	changed.emit()
+	Analytics.event("earn_virtual_currency", {"virtual_currency_name": DIAMONDS, "value": amount, "source": source})
 
 
 ## What [param product] costs in [param currency] (COINS or DIAMONDS); 0
@@ -311,7 +317,7 @@ func only_plate_left() -> bool:
 
 
 ## The Royal Set's price for a player who already owns the Sovereign Crown.
-const ROYAL_UPGRADE_PRICE := "$4.99"
+const ROYAL_UPGRADE_PRICE := "$2.99"
 
 
 ## The price shown for [param product] (the Royal Set drops once the
@@ -389,7 +395,7 @@ func buy(product: String, hints: HintStore, daily: DailyStore, currency: String 
 	_coins += grant["coins"]
 	_diamonds += grant["diamonds"]
 	if grant["hints"] > 0 and hints != null:
-		hints.add_hints(grant["hints"])
+		hints.add_hints(grant["hints"], "shop")
 	for _i: int in int(info.get("freezes", 0)):
 		if daily != null and daily.add_freeze():
 			grant["freezes"] += 1
@@ -400,6 +406,14 @@ func buy(product: String, hints: HintStore, daily: DailyStore, currency: String 
 		_bought[product] = true
 	save_shop()
 	changed.emit()
+	for kind: String in [COINS, DIAMONDS]:
+		if int(grant[kind]) > 0:
+			Analytics.event("earn_virtual_currency", {"virtual_currency_name": kind, "value": int(grant[kind]), "source": "shop"})
+	if currency == MONEY:
+		var price := String(info.get("price", "$0")).trim_prefix("$").to_float()
+		Analytics.event("purchase", {"item_id": product, "currency": "USD", "value": price, "test": test_purchases})
+	else:
+		Analytics.event("spend_virtual_currency", {"virtual_currency_name": currency, "value": cost_of(product, currency), "item_name": product})
 	if not grant["items"].is_empty():
 		items_granted.emit(grant["items"])
 	return grant
@@ -441,6 +455,10 @@ func claim_checkin(today: String) -> Dictionary:
 	save_shop()
 	changed.emit()
 	reward["day"] = day
+	Analytics.event("checkin_claim", {"day": day, "coins": int(reward["coins"]), "diamonds": int(reward["diamonds"])})
+	for kind: String in [COINS, DIAMONDS]:
+		if int(reward[kind]) > 0:
+			Analytics.event("earn_virtual_currency", {"virtual_currency_name": kind, "value": int(reward[kind]), "source": "checkin"})
 	return reward
 
 

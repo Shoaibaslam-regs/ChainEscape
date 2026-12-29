@@ -113,9 +113,13 @@ func save_results() -> bool:
 
 ## Records a solve; keeps the fewest wrong taps if the day is replayed.
 func record_solve(date_key: String, wrong_taps: int) -> void:
+	var first := not _results.has(date_key)
 	_results[date_key] = mini(_results.get(date_key, wrong_taps), maxi(wrong_taps, 0))
 	_best_streak = maxi(_best_streak, current_streak(date_key))
 	save_results()
+	if first:
+		Analytics.event("daily_solve", {"streak": current_streak(date_key), "wrong_moves": maxi(wrong_taps, 0)})
+		Analytics.set_property("daily_streak", str(current_streak(date_key)))
 
 
 func is_solved(date_key: String) -> bool:
@@ -192,6 +196,7 @@ func use_freeze(missed_key: String) -> bool:
 	_freezes -= 1
 	_frozen[missed_key] = true
 	save_results()
+	Analytics.event("streak_freeze_used", {"streak": streak_before(missed_key), "left": _freezes})
 	return true
 
 
@@ -200,6 +205,7 @@ func use_freeze(missed_key: String) -> bool:
 func decline_freeze(missed_key: String) -> void:
 	_declined[missed_key] = true
 	save_results()
+	Analytics.event("streak_lost", {"streak": streak_before(missed_key)})
 
 
 ## True when today's solve completed a 20-day run whose treasure is still
@@ -218,6 +224,7 @@ func claim_treasure(today_key: String) -> bool:
 	if added:
 		_freezes += 1
 	save_results()
+	Analytics.event("daily_treasure", {"freeze": added})
 	return added
 
 
@@ -253,6 +260,7 @@ func crown_ready() -> bool:
 func mark_crown_shown() -> void:
 	_crown_shown = true
 	save_results()
+	Analytics.event("crown_earned", {"best_streak": _best_streak})
 
 
 ## The day of the current run toward the next Streak Treasure (0 to 20):

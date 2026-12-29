@@ -216,6 +216,8 @@ func _pay_prize() -> void:
 		return
 	var won := ShopStore.tier_diamonds(int(_tier_news["from"]), int(_tier_news["rank"]))
 	_tier_news["diamonds"] = won
+	Analytics.event("tier_result", {"from": Tiers.NAMES[int(_tier_news["from"])], "to": Tiers.NAMES[int(_tier_news["to"])], "rank": int(_tier_news["rank"]), "diamonds": won})
+	Analytics.set_property("tier", Tiers.NAMES[int(_tier_news["to"])])
 	if won > 0 and on_prize.is_valid():
 		on_prize.call(won)
 

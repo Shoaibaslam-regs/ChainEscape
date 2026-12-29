@@ -1,6 +1,6 @@
 class_name CreditsPage
 extends Control
-## Settings → Credits & licences: who made the music, sounds, fonts, flags
+## Settings → Privacy & credits: the "Share usage data" switch (Analytics), then who made the music, sounds, fonts, flags
 ## and the engine, each with its licence (the full text opens under "Show
 ## licence"; the MIT and OFL licences ask for it to ship with the game).
 
@@ -48,7 +48,7 @@ func _ready() -> void:
 	_back = DesignKit.back_button("CreditsBack")
 	_back.pressed.connect(back_requested.emit)
 	DesignKit.place(_back, 16, 18, 46, 46, _canvas)
-	DesignKit.line(DesignKit.text("Credits & licences", 900, 26, DesignKit.INK), 76, 18, 290, 46, _canvas)
+	DesignKit.line(DesignKit.text("Privacy & credits", 900, 26, DesignKit.INK), 76, 18, 290, 46, _canvas)
 	_list = VBoxContainer.new()
 	_list.name = "List"
 	_list.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -66,6 +66,26 @@ func _ready() -> void:
 	_list.minimum_size_changed.connect(_queue_fit)
 	resized.connect(_queue_fit)
 	_fit()
+
+
+## The first card: [param row] (Settings' "Share usage data" switch, saved
+## by Settings), with what it means under it.
+func add_privacy(row: Control) -> void:
+	var block := Control.new()
+	block.name = "Privacy"
+	block.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	block.custom_minimum_size = Vector2(DesignKit.px(358), DesignKit.px(112))
+	var card := DesignKit.panel(DesignKit.box(DesignKit.CARD_TOP, DesignKit.EDGE, 18))
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	DesignKit.place(card, 0, 0, 358, 64, block)
+	card.add_child(row)
+	row.position.y = DesignKit.px(4)
+	var words := DesignKit.text("Helps us find hard levels and fix crashes. Never your name, photo, e-mail or location. Off: nothing is sent.", 700, 12, DesignKit.MUTED)
+	words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	words.add_theme_constant_override("line_spacing", roundi(DesignKit.px(-5)))
+	DesignKit.place(words, 8, 70, 342, 40, block)
+	_list.add_child(block)
+	_list.move_child(block, 0)
 
 
 func get_entry_titles() -> PackedStringArray:

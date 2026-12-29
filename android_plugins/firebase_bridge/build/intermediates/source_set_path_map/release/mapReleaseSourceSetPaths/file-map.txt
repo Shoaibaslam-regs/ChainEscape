@@ -1,0 +1,7 @@
+tech.esworkshop.firebasebridge-pngs-0 /home/amir/MySelf/game/chainescape/android_plugins/firebase_bridge/build/generated/res/pngs/release
+tech.esworkshop.firebasebridge-resValues-1 /home/amir/MySelf/game/chainescape/android_plugins/firebase_bridge/build/generated/res/resValues/release
+tech.esworkshop.firebasebridge-mergeReleaseResources-2 /home/amir/MySelf/game/chainescape/android_plugins/firebase_bridge/build/intermediates/incremental/release/mergeReleaseResources/merged.dir
+tech.esworkshop.firebasebridge-mergeReleaseResources-3 /home/amir/MySelf/game/chainescape/android_plugins/firebase_bridge/build/intermediates/incremental/release/mergeReleaseResources/stripped.dir
+tech.esworkshop.firebasebridge-release-4 /home/amir/MySelf/game/chainescape/android_plugins/firebase_bridge/build/intermediates/merged_res/release/mergeReleaseResources
+tech.esworkshop.firebasebridge-main-5 /home/amir/MySelf/game/chainescape/android_plugins/firebase_bridge/src/main/res
+tech.esworkshop.firebasebridge-release-6 /home/amir/MySelf/game/chainescape/android_plugins/firebase_bridge/src/release/res

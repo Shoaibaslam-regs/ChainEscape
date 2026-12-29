@@ -10,7 +10,6 @@ signal buy_requested(product: String)
 signal use_requested(product: String)
 
 const INNER := 358.0
-const BAR := 100.0
 const OWNED_FILL := [Color("DDF3EC"), Color("12332E")]
 const OWNED_INK := [Color("12695A"), Color("3BD9BD")]
 ## A swipe across the board at least this long (screen pixels) turns the page.
@@ -108,6 +107,7 @@ func set_feedback(feedback: Feedback) -> void:
 
 
 func open(product: String) -> void:
+	Analytics.event("view_item", {"item_id": product})
 	if not visible and _feedback != null:
 		_own_sounds = _feedback.arrow_theme
 	_product = product
@@ -133,10 +133,6 @@ func close() -> void:
 	set_process(false)
 	if _feedback != null:
 		_feedback.arrow_theme = _own_sounds
-
-
-func get_product() -> String:
-	return _product
 
 
 func get_title() -> String:

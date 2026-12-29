@@ -296,3 +296,41 @@ func test_premium_breaks_have_light_sounds_of_their_own() -> void:
 	feedback.play_break("inferno", true)
 	check_eq(feedback.last_break, "phoenix lock", "silent when sound is off")
 	feedback.free()
+
+
+## Cards follow light/dark mode when it changes (told by Palette, not by
+## checking every frame).
+func test_cards_follow_the_mode_change() -> void:
+	var was := Palette.is_light
+	var card := GradientCard.new().setup(Color("1A2244"), Color("0F1427"), Color("84703F"), 20.0, 1.0)
+	tree.root.add_child(card)
+	await wait_frames(1)
+	check(not card.is_processing(), "no work every frame")
+	Palette.set_light(not was)
+	check_eq(card._light, not was, "switched with the mode")
+	Palette.set_light(was)
+	check_eq(card._light, was, "and back")
+	card.queue_free()
+
+
+func test_crash_logger_sends_each_error_once() -> void:
+	var logger := CrashLogger.new()
+	var none: Array[ScriptBacktrace] = []
+	logger._log_error("f", "res://a.gd", 10, "code", "Broken thing", false, Logger.ERROR_TYPE_SCRIPT, none)
+	logger._log_error("f", "res://a.gd", 10, "code", "Broken thing again", false, Logger.ERROR_TYPE_SCRIPT, none)
+	logger._log_error("g", "res://b.gd", 5, "only code", "", false, Logger.ERROR_TYPE_ERROR, none)
+	logger._log_error("h", "res://c.gd", 1, "w", "a warning", false, Logger.ERROR_TYPE_WARNING, none)
+	var pending := logger.take_pending()
+	check_eq(pending.size(), 2, "one report per place, warnings left out")
+	check_eq(pending[0][0], "Broken thing", "the message")
+	check_eq((pending[0][1] as PackedStringArray)[0], "f|res://a.gd|10", "where it happened")
+	check_eq(pending[1][0], "only code", "the code when there is no message")
+	check(logger.take_pending().is_empty(), "taken once")
+	for index: int in 40:
+		logger._log_error("f", "res://loop.gd", index, "c", "m", false, Logger.ERROR_TYPE_SCRIPT, none)
+	check_eq(logger.count(), CrashLogger.MAX_PER_SESSION, "at most %d different errors a session" % CrashLogger.MAX_PER_SESSION)
+	logger.sending = true
+	logger._log_error("f", "res://d.gd", 1, "c", "while sending", false, Logger.ERROR_TYPE_SCRIPT, none)
+	logger.sending = false
+	check(logger.take_pending().all(func(entry: Array) -> bool: return entry[0] != "while sending"), "errors while sending one are not sent again")
+	check(Analytics.logger == null, "not watching on a PC (the tests raise errors on purpose)")

@@ -155,14 +155,6 @@ func get_card() -> Control:
 	return _card
 
 
-func get_medal() -> TextureRect:
-	return _medal
-
-
-func get_ribbon() -> CurvedRibbon:
-	return _ribbon
-
-
 # --- Building the card -------------------------------------------------------------
 
 ## The big medal with its glow and sparkles, over the card's top edge.
@@ -227,13 +219,6 @@ func _prize(shown: Array[Dictionary]) -> Control:
 		amount.name = item[2]
 		row.add_child(amount)
 	return tray
-
-
-func get_prize_texts() -> PackedStringArray:
-	var tray := _card.find_child("Prize", true, false) if _card != null else null
-	if tray == null:
-		return PackedStringArray()
-	return PackedStringArray([(tray.find_child("PrizeCoins", true, false) as Label).text, (tray.find_child("PrizeDiamonds", true, false) as Label).text])
 
 
 ## The second medal of the same clear, small, in a tray.

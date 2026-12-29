@@ -36,6 +36,10 @@ const SCREENS: Array[Array] = [
 	["customize", "Customize"],
 	["achievements", "Achievements"],
 	["daily", "Daily"],
+	["daily_risk", "Daily: streak at risk (freeze held)"],
+	["daily_no_freeze", "Daily: streak at risk (no freeze)"],
+	["daily_protected", "Daily: streak protected"],
+	["daily_crown", "Daily: 100-day Crown unlocked"],
 	["vault", "Vault (real chests)"],
 	["settings", "Settings"],
 	["ranking", "Leaderboard"],
@@ -126,6 +130,7 @@ func open() -> void:
 	_section("SCREENS", _screen_buttons())
 	_section("CHESTS (nothing saved)", _chest_buttons())
 	_section("NEW ARROW SKIN POP-UPS", _skin_buttons())
+	_section("CRASH REPORTS (Crashlytics; the app closes)", _crash_buttons())
 	_chip.hide()
 	show()
 	get_parent().move_child(self, -1)
@@ -204,6 +209,18 @@ func _chest_buttons() -> Array[Button]:
 		var label := "%s (%s)" % [entry["name"], VaultTrack.KIND_LABELS.get(entry["kind"], entry["kind"])] if VaultTrack.KIND_LABELS.has(entry["kind"]) else String(entry["name"])
 		buttons.append(_button(label, func() -> void: _main._show_test_chest(String(entry["id"]))))
 	return buttons
+
+
+## Crashes on purpose, to check reports reach Crashlytics (they are sent at
+## the next start). Also a script error, sent at once as a non-fatal report.
+func _crash_buttons() -> Array[Button]:
+	return [
+		_button("Script error (non-fatal)", func() -> void:
+			Analytics.watch_errors()
+			push_error("Test script error from the Test screen")),
+		_button("Java crash", Analytics.test_crash),
+		_button("Engine crash (C++)", func() -> void: OS.crash("Chain Escape test engine crash (Test screen)")),
+	]
 
 
 func _skin_buttons() -> Array[Button]:
@@ -294,6 +311,17 @@ func _screen(kind: String) -> void:
 			_main.show_achievements()
 		"daily":
 			_main.show_daily()
+		"daily_risk", "daily_no_freeze", "daily_protected", "daily_crown":
+			_main.show_daily()
+			var daily := _main.get_current_screen() as DailyScreen
+			if daily != null:
+				var page := {
+					"daily_risk": DailyPopup.Page.RISK,
+					"daily_no_freeze": DailyPopup.Page.NO_FREEZE,
+					"daily_protected": DailyPopup.Page.PROTECTED,
+					"daily_crown": DailyPopup.Page.CROWN,
+				}[kind] as DailyPopup.Page
+				daily.get_popup().test_open(_sample_daily(kind != "daily_no_freeze"), _main.get_today(), page)
 		"vault":
 			_main.show_home()
 			_main.open_vault()
@@ -301,6 +329,19 @@ func _screen(kind: String) -> void:
 			_main.open_settings()
 		_:
 			_main.show_test_leaderboard(kind)
+
+
+## A throwaway Daily record (its own file, the real one untouched): a 19-day
+## run that ended the day before yesterday, yesterday missed.
+func _sample_daily(with_freeze: bool) -> DailyStore:
+	var path := "user://test_daily_sample.cfg"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	var store := DailyStore.new(path)
+	var today := _main.get_today()
+	for back: int in range(20, 1, -1):
+		store.record_solve(DailyDate.add_days(today, -back), 0)
+	store._freezes = 1 if with_freeze else 0
+	return store
 
 
 ## Hides the list and leaves the chip to come back.

@@ -3,12 +3,22 @@ extends RefCounted
 ## Players' own photos, shared through Firestore (free plan: no file storage,
 ## so each small WebP photo sits in a document as text):
 ##   photos/{uid}            {data: base64 WebP, updated: version, reports}
-##   photos/{uid}/reports/{reporter}   one report per player
+##   photos/{uid}/reports/{reporter}   {at, reason}: one report per player
 ## A photo reported by HIDE_AT players is hidden for everyone; one the player
 ## reported is hidden for them at once. Fetched photos are kept on the phone
 ## by version, so each is downloaded once.
 
 const HIDE_AT := 3
+## Why a photo is reported: [id, the words shown]. The ids are also in
+## firebase/firestore.rules.
+const REASONS: Array[Array] = [
+	["nudity", "Nudity or sexual"],
+	["violence", "Violence or gore"],
+	["hate", "Hate or bullying"],
+	["private", "Personal information"],
+	["spam", "Spam or scam"],
+	["other", "Something else"],
+]
 const FOLDER := "user://photos/"
 const HIDDEN_PATH := "user://photo_hidden.cfg"
 const UPLOADED_PATH := "user://photo_uploaded.cfg"
@@ -91,6 +101,7 @@ static func upload_own() -> bool:
 	saved.set_value("photo", "version", version)
 	saved.set_value("photo", "uid", client.uid)
 	saved.save(uploaded_path)
+	Analytics.event("photo_upload")
 	return true
 
 
@@ -102,9 +113,16 @@ static func is_hidden(uid: String) -> bool:
 	return saved.has_section_key("hidden", uid.validate_filename())
 
 
-## Hides [param uid]'s photo here at once and counts one report online
-## (once per player; Firestore refuses a second).
-static func report(uid: String) -> bool:
+static func is_reason(reason: String) -> bool:
+	return REASONS.any(func(pair: Array) -> bool: return pair[0] == reason)
+
+
+## Hides [param uid]'s photo here at once and counts one report online, with
+## its [param reason] (once per player; Firestore refuses a second).
+static func report(uid: String, reason: String = "other") -> bool:
+	if not is_reason(reason):
+		reason = "other"
+	Analytics.event("photo_report", {"reason": reason})
 	var saved := ConfigFile.new()
 	saved.load(hidden_path)
 	saved.set_value("hidden", uid.validate_filename(), true)
@@ -116,7 +134,7 @@ static func report(uid: String) -> bool:
 		return false
 	var at := int(Time.get_unix_time_from_system())
 	return await client.commit([
-		{"update": {"name": client.doc_name("photos/%s/reports/%s" % [uid, client.uid]), "fields": FirebaseClient.to_fields({"at": at})}, "currentDocument": {"exists": false}},
+		{"update": {"name": client.doc_name("photos/%s/reports/%s" % [uid, client.uid]), "fields": FirebaseClient.to_fields({"at": at, "reason": reason})}, "currentDocument": {"exists": false}},
 		{"transform": {"document": client.doc_name("photos/" + uid), "fieldTransforms": [{"fieldPath": "reports", "increment": FirebaseClient.to_value(1)}]}},
 	])
 

@@ -137,8 +137,9 @@ func test_clearing_level_shows_complete_then_next() -> void:
 	await wait_seconds(CompletePanel.BURST_AT + 0.1)
 	check(game.get_complete_panel().get_fx().is_bursting(), "confetti bursts as the last star lands")
 	check_eq(game.get_complete_panel().get_landed_stars(), 3, "all three stars landed")
-	check_eq(main.get_feedback().last_sound, Feedback.Sound.PRAISE, "the stars chime as they land")
+	check(main.get_feedback().last_sound in [Feedback.Sound.PRAISE, Feedback.Sound.COIN_TICK], "the stars chime as they land (then the coins start ticking)")
 	await wait_seconds(CompletePanel.SETTLE_SECONDS)
+	check_eq(main.get_feedback().last_sound, Feedback.Sound.COIN_LAND, "the coins tick up and end on a clink")
 	check_eq(game.get_complete_panel().get_points_text(), "+5", "a first clear earns 5 points, counted up")
 	check_eq(game.get_complete_panel().get_coins_text(), "+15", "and 15 coins for three stars")
 	check_eq(main.get_shop().coins(), 15, "the coins are kept")
@@ -363,6 +364,7 @@ func test_twist_debut_popup_over_board() -> void:
 	game.get_board_view().finish_intro()
 	var popup := game.get_twist_popup()
 	check(popup.visible, "pop-up rises over the board once the arrows land")
+	check_eq(main.get_feedback().last_sound, Feedback.Sound.TWIST_NEW, "with a light \"something new\" sound")
 	check_eq(popup.get_overline_text(), "NEW TWIST", "new twist")
 	check_eq(popup.get_title_text(), "DOUBLE LOCKS", "named")
 	var all_text := popup.get_all_text().to_lower()
@@ -668,6 +670,7 @@ func test_profile_name_and_facebook() -> void:
 	check_eq(main.get_profile().player_name, "Amir the Great", "a 1-letter name is refused")
 	check_eq(edit.text, "Amir the Great", "and the field goes back to the saved name")
 	check_eq(profile.get_name_note(), ProfileScreen.NAME_INVALID, "with a short explanation")
+	check_eq(main.get_feedback().last_sound, Feedback.Sound.NOTICE, "and a soft knock")
 	# Facebook: not set up yet, so it says so (when it is shown).
 	if ProfileScreen.SOCIAL_LOGIN:
 		profile.get_facebook_button().pressed.emit()
@@ -782,6 +785,9 @@ func test_shop_gift_purchases_and_back() -> void:
 	await main.get_tree().create_timer(RewardedAds.DEBUG_AD_SECONDS + 0.2).timeout
 	check(not shop.is_checkin_open() and not shop.is_popup_open(), "after the ad COLLECT closes it; the coins fly to the top")
 	check_eq(main.get_shop().coins(), 20, "20 coins")
+	check_eq(main.get_feedback().last_sound, Feedback.Sound.COIN_POP, "collecting: the airy lift, then the coins spill out with a soft scatter")
+	await wait_seconds(1.4)
+	check_eq(main.get_feedback().last_sound, Feedback.Sound.COIN_LAND, "and each coin clinks as it lands at the top")
 	check_eq(shop.get_gift_text(), "Collected", "collected for today")
 	shop.get_gift_button().pressed.emit()
 	check(shop.is_checkin_open(), "OPEN still shows the week once collected")
@@ -791,6 +797,7 @@ func test_shop_gift_purchases_and_back() -> void:
 	# Too few coins for a hint: "Not enough coins", then GET COINS: the packs.
 	shop.get_redeem_button(ShopStore.HINT_COIN).pressed.emit()
 	check(shop.is_short_open(), "short of coins: the Not enough card")
+	check_eq(main.get_feedback().last_sound, Feedback.Sound.NOTICE, "with a soft knock")
 	check_eq(shop.get_confirm_texts()[0], "You need 80 more", "how many more")
 	check(not shop.get_confirm_cancel_button().disabled, "Later can be tapped")
 	shop.get_confirm_cancel_button().pressed.emit()
@@ -799,24 +806,25 @@ func test_shop_gift_purchases_and_back() -> void:
 	shop.get_confirm_buy_button().pressed.emit()
 	check(not shop.is_confirm_open() and shop.get_tab() == ShopScreen.BUY, "GET COINS: the packs")
 	# A coin pack, asked first.
-	shop.get_buy_button(ShopStore.COINS_500).pressed.emit()
+	shop.get_buy_button(ShopStore.COINS_600).pressed.emit()
 	check(shop.is_confirm_open() and not shop.is_popup_open(), "Buy asks first, never buys on one tap")
-	check_eq(shop.get_confirm_texts(), PackedStringArray(["500 Coins", "$0.99"]), "naming the product and its price")
+	check_eq(shop.get_confirm_texts(), PackedStringArray(["600 Coins", "$0.99"]), "naming the product and its price")
 	check(not shop.get_confirm_cancel_button().disabled, "Cancel can be tapped")
 	shop.get_confirm_cancel_button().pressed.emit()
 	check(not shop.is_confirm_open() and main.get_shop().coins() == 20, "Cancel buys nothing")
-	shop.get_buy_button(ShopStore.COINS_500).pressed.emit()
+	shop.get_buy_button(ShopStore.COINS_600).pressed.emit()
 	shop.handle_back()
 	check(not shop.is_confirm_open() and main.get_shop().coins() == 20, "back cancels too")
-	shop.get_buy_button(ShopStore.COINS_500).pressed.emit()
+	shop.get_buy_button(ShopStore.COINS_600).pressed.emit()
 	shop.get_confirm_buy_button().pressed.emit()
 	check(not shop.is_confirm_open(), "BUY closes the confirmation")
-	check_eq(shop.get_popup_title(), "+500 COINS", "the success card names the pack")
+	check_eq(shop.get_popup_title(), "+600 COINS", "the success card names the pack")
 	await wait_seconds(0.4)
 	check(not shop.get_paper().is_flying(), "a coin pack: no paper confetti")
+	check_eq(main.get_feedback().last_sound, Feedback.Sound.PURCHASE, "but the purchase sound")
 	shop.handle_back()
 	check(not shop.is_popup_open(), "back closes the card first")
-	check_eq(shop.get_wallet_text()[0], "520", "the coins follow")
+	check_eq(shop.get_wallet_text()[0], "620", "the coins follow")
 	# A hint for 100 coins.
 	shop.show_tab(ShopScreen.REDEEM)
 	var start := hints.get_hints()
@@ -827,7 +835,7 @@ func test_shop_gift_purchases_and_back() -> void:
 	check_eq(shop.get_popup_title(), "+1 HINT", "one hint")
 	await wait_seconds(0.4)
 	check(shop.get_paper().is_flying(), "an item bought: the paper cannons fire")
-	check(hints.get_hints() == start + 1 and main.get_shop().coins() == 420, "for 100 coins")
+	check(hints.get_hints() == start + 1 and main.get_shop().coins() == 520, "for 100 coins")
 	shop.handle_back()
 	# Remove Ads is one-time.
 	shop.get_buy_button(ShopStore.REMOVE_ADS).pressed.emit()
@@ -937,6 +945,7 @@ func test_shop_gift_purchases_and_back() -> void:
 	customize.show_plates()
 	customize.get_tile("royal_plate").pressed.emit()
 	check_eq(main.get_profile().plate_id, "royal_plate", "the Royal Name Plate is worn")
+	check_eq(main.get_feedback().last_sound, Feedback.Sound.EQUIP, "put on with a soft latch")
 	check(customize.find_child("ThemeTab", true, false) == null and customize.find_child("PlateTab", true, false) != null, "arrow themes are only in Settings, with their preview")
 	check_eq(main.get_arrow_theme()["id"], "coral_reef", "Coral Reef is on the board")
 	main.show_profile()
@@ -1025,6 +1034,7 @@ func test_daily_streak_freeze_and_treasure_popups() -> void:
 	var daily := main.get_current_screen() as DailyScreen
 	var popup := daily.get_popup()
 	check_eq(popup.page, DailyPopup.Page.RISK, "a missed day with a freeze held asks first")
+	check_eq(main.get_feedback().last_sound, Feedback.Sound.NOTICE, "with a soft knock")
 	check(popup.get_texts().has("19 DAY STREAK"), "names the streak at risk")
 	popup.get_primary_button().pressed.emit()
 	check_eq(popup.page, DailyPopup.Page.CONFIRM, "always confirms before spending")
@@ -1034,6 +1044,7 @@ func test_daily_streak_freeze_and_treasure_popups() -> void:
 	popup.get_primary_button().pressed.emit()
 	popup.get_primary_button().pressed.emit()
 	check_eq(popup.page, DailyPopup.Page.PROTECTED, "streak protected")
+	check_eq(main.get_feedback().last_sound, Feedback.Sound.STREAK_SAVED, "with the frost and the flame kept")
 	check_eq(store.freezes(), 1, "one freeze used")
 	check(store.is_frozen("2026-11-23"), "the missed day is frozen")
 	check_eq(daily.get_streak_text(), "19-DAY STREAK", "the page shows the kept streak")
@@ -1095,6 +1106,7 @@ func test_daily_free_sovereign_crown_flow() -> void:
 	daily = main.get_current_screen() as DailyScreen
 	var popup := daily.get_popup()
 	check_eq(popup.page, DailyPopup.Page.CROWN, "100 days in a row: the Sovereign Crown is unlocked")
+	check_eq(main.get_feedback().last_sound, Feedback.Sound.CROWN_EARNED, "with its own warm swell")
 	check(popup.get_texts().has("MYTHIC FRAME · UNLOCKED FREE"), "free, forever")
 	popup.get_primary_button().pressed.emit()
 	check(not popup.visible, "EQUIP NOW closes it")
@@ -1215,6 +1227,7 @@ func test_coins_buy_one_more_move() -> void:
 	check_eq(main.get_shop().coins(), 250, "nothing spent yet")
 	coin.pressed.emit()
 	check_eq(main.get_shop().coins(), 50, "200 coins spent")
+	check_eq(main.get_feedback().last_sound, Feedback.Sound.COIN_SPEND, "the coins are heard leaving")
 	check_eq(game.get_state(), GameScreen.State.PLAYING, "playing again")
 	check_eq(game.get_move_budget().remaining(), 1, "with one more move")
 	check(not panel.visible, "card closed")
@@ -1671,6 +1684,7 @@ func test_arrow_style_chains_and_locks() -> void:
 	main.get_shop().buy(ShopStore.CHAIN_PHOENIX, main.get_hints(), main.get_daily())
 	page.get_tile(ArrowStylePage.Tab.CHAINS, "phoenix_flight").pressed.emit()
 	check_eq(main.get_chain_skin(), "phoenix_flight", "bought, one tap wears it")
+	check_eq(main.get_feedback().last_sound, Feedback.Sound.EQUIP, "with the equip sound")
 	page.show_tab(ArrowStylePage.Tab.LOCKS)
 	check_eq(page.get_shown_name(), "Skin's own", "its locks break its own way")
 	# PREVIEW works on every tab: here the keys leave and the chains break.
@@ -1959,6 +1973,22 @@ func test_avatars_and_everyday_frames_open_after_level_20() -> void:
 	await wait_frames(1)
 	check_eq(main.get_profile().avatar_id, AvatarCatalog.BADGE, "a locked avatar is only tried on, not chosen")
 	check(customize.get_preview_note().contains("Clear level 20"), "the preview says what opens it")
+	# The photo rules come first, once.
+	ProfilePhoto.terms_path = temp_save_path("flow_photo_terms")
+	customize._pick_photo()
+	check(customize.get_photo_rules() != null and not ProfilePhoto.has_agreed(), "the photo rules before the first photo")
+	(customize.get_photo_rules().find_child("PhotoCancel", true, false) as Button).pressed.emit()
+	check(customize.get_photo_rules() == null and not ProfilePhoto.has_agreed(), "Cancel: no photo, not agreed")
+	customize._pick_photo()
+	customize.handle_back()
+	check(customize.get_photo_rules() == null and main.get_current_screen() == customize, "back closes the rules, stays")
+	customize._pick_photo()
+	(customize.get_photo_rules().find_child("PhotoAgree", true, false) as Button).pressed.emit()
+	check(customize.get_photo_rules() == null and ProfilePhoto.has_agreed(), "I agree: kept")
+	customize._pick_photo()
+	check(customize.get_photo_rules() == null, "and not asked again")
+	remove_file(ProfilePhoto.terms_path)
+	ProfilePhoto.terms_path = ProfilePhoto.TERMS_PATH
 	await _shutdown(main)
 	AvatarCatalog.unlock_all = false
 	FrameCatalog.unlock_all = false
@@ -2048,7 +2078,7 @@ func test_theme_preview_shows_its_scenery_and_sells_shop_items() -> void:
 	preview.get_buy_button().pressed.emit()
 	var confirm := panel.get_purchase_confirm()
 	check(confirm.visible, "BUY asks first")
-	check_eq(confirm.get_texts(), PackedStringArray(["Moonlit", "$6.99"]), "naming the theme and its price")
+	check_eq(confirm.get_texts(), PackedStringArray(["Moonlit", "$3.99"]), "naming the theme and its price")
 	confirm.get_cancel_button().pressed.emit()
 	check(not confirm.visible and not main.get_shop().owns(ShopStore.THEME_MOONLIT), "Cancel buys nothing")
 	preview.get_buy_button().pressed.emit()
@@ -2656,4 +2686,44 @@ func test_settings_credits_page() -> void:
 	check_eq(show.text, "Hide licence", "Show licence opens the text")
 	main.handle_back()
 	check(not panel.is_credits_open() and panel.visible, "back closes the page, Settings stays")
+	await _shutdown(main)
+
+
+func test_analytics_switch_and_level_events() -> void:
+	var main: Main = await _boot("flow_analytics")
+	check(Analytics.is_enabled(), "usage data is shared by default")
+	check(not Analytics.has_bridge(), "no bridge on a PC: nothing leaves the machine")
+	main.open_settings()
+	await wait_frames(2)
+	var panel := main.get_settings_panel()
+	panel.get_credits_row().pressed.emit()
+	var page := panel.get_credits_page()
+	var row := page.find_child("share_usage", true, false) as CheckButton
+	check(row != null and row.button_pressed, "Privacy & credits shows the switch, on")
+	row.button_pressed = false
+	check(not Analytics.is_enabled(), "turned off at once")
+	var reloaded := SettingsStore.new(_paths[1])
+	reloaded.load_settings()
+	check(not reloaded.share_usage, "the choice is saved")
+	row.button_pressed = true
+	main.handle_back()
+	main.handle_back()
+	await wait_frames(2)
+	var game: GameScreen = await _open_game(main)
+	await _start_play(game)
+	var start := Analytics.last("level_start")
+	check_eq(int(start.get("params", {}).get("level", 0)), 1, "level_start for level 1")
+	check_eq(start.get("params", {}).get("mode", ""), "level", "a normal level")
+	check(start.get("params", {}).get("tutorial", false), "level 1 is a teaching level")
+	check(await _clear_level(game), "level 1 cleared")
+	var end: Dictionary = Analytics.last("level_end").get("params", {})
+	check(end.get("success", false) and int(end.get("stars", 0)) == 3 and end.get("first_clear", false), "level_end: won, 3 stars, first clear (%s)" % [end])
+	var coins_from_level := false
+	for event: Dictionary in Analytics.sent:
+		if event["name"] == "earn_virtual_currency" and event["params"]["virtual_currency_name"] == ShopStore.COINS and event["params"]["source"] == "level":
+			coins_from_level = true
+	check(coins_from_level, "the level's coins are counted with their source")
+	for event: Dictionary in Analytics.sent:
+		for key: String in event["params"]:
+			check(not key.contains("name") or key in ["virtual_currency_name", "item_name", "screen_name"], "no names sent (%s)" % key)
 	await _shutdown(main)

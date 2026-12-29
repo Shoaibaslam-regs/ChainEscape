@@ -58,6 +58,8 @@ const MEDALS_SHOWN := 5
 const NAME_HELP := "Tap your name to change it"
 const NAME_INVALID := "Use 2 to 16 letters or numbers"
 
+## Plays the soft knock for a name not allowed, if set (Main).
+var feedback: Feedback
 var _profile: ProfileStore
 var _tracker: AchievementTracker
 var _points: int = 0
@@ -547,10 +549,6 @@ func show_tier(tier: int, rank: int) -> void:
 	_layout_hero()
 
 
-func get_tier_button() -> Button:
-	return _tier_button
-
-
 ## A round white button with a pencil (edit).
 func _round_pencil(node_name: String) -> Button:
 	var button := Button.new()
@@ -598,25 +596,6 @@ func _section(heading: String, content: Control) -> Control:
 	column.add_child(label)
 	column.add_child(content)
 	return column
-
-
-## A flat tile: the card's fill and a thin gold edge.
-static func _tile_box(corner: float = 18.0) -> StyleBoxFlat:
-	return DesignKit.box(DesignKit.TILE, DesignKit.EDGE, corner)
-
-
-## A small round medal holding a line icon.
-static func _medallion(icon: Texture2D, side: float, tint: Color) -> Control:
-	var holder := Control.new()
-	holder.custom_minimum_size = Vector2.ONE * DesignKit.px(side)
-	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var disc := DesignKit.panel(DesignKit.box(DesignKit.CREAM, Color.TRANSPARENT, side * 0.5))
-	disc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	DesignKit.place(disc, 0, 0, side, side, holder)
-	var picture := DesignKit.picture(icon, tint)
-	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	DesignKit.place(picture, side * 0.22, side * 0.22, side * 0.56, side * 0.56, holder)
-	return holder
 
 
 ## MY STATS (redesigned 2026-12-27): the wallet as two coloured chips,
@@ -1013,10 +992,6 @@ func _on_country() -> void:
 	_picker.open(_profile.country)
 
 
-func get_country_note() -> String:
-	return _country_label.text
-
-
 func get_country_button() -> Button:
 	return _country_button
 
@@ -1152,6 +1127,8 @@ func _commit_name() -> void:
 		_fit_name()
 		_name_note.text = NAME_INVALID
 		_name_note.visible = true
+		if feedback != null:
+			feedback.play(Feedback.Sound.NOTICE)
 
 
 func _on_facebook_pressed() -> void:

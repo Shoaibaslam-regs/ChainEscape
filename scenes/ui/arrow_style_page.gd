@@ -39,6 +39,8 @@ const ROW_HEIGHT := 82.0
 const GAP := 10.0
 const INNER := 358.0
 
+## Plays the equip sound, if set (SettingsPanel).
+var feedback: Feedback
 var _settings: SettingsStore
 var _profile: ProfileStore
 var _points := 0
@@ -62,7 +64,6 @@ var _tabs := IconTabs.new()
 var _gifts: Array[GiftBadge] = []
 var _scroll := ScrollContainer.new()
 var _pages: Array[Control] = []
-var _page_heights: Array[float] = [0.0, 0.0, 0.0, 0.0]
 ## Per tab: id → its tile.
 var _tiles: Array[Dictionary] = [{}, {}, {}, {}]
 var _lock_previews: Array[LockBreak] = []
@@ -149,10 +150,6 @@ func get_back_button() -> Button:
 
 func get_preview_button() -> Button:
 	return _preview_button
-
-
-func get_shown(tab: Tab) -> String:
-	return _shown[tab]
 
 
 # --- What is owned and worn ---------------------------------------------------
@@ -250,6 +247,10 @@ func _on_tile(tab: Tab, id: String) -> void:
 	if not owns(tab, id):
 		_refresh()
 		return
+	if id != get_chosen(tab):
+		if feedback != null:
+			feedback.play(Feedback.Sound.EQUIP)
+		Analytics.event("equip", {"item_id": id, "kind": ["theme", "trail", "chain", "lock_break"][clampi(int(tab), 0, 3)], "from": "settings"})
 	match tab:
 		Tab.THEME:
 			_settings.arrow_theme = id

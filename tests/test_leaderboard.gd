@@ -139,6 +139,31 @@ func test_join_then_board() -> void:
 	check_eq(asked[0], ShopStore.SOVEREIGN_CROWN, "See in Shop")
 	screen.handle_back()
 	check(not screen.is_card_open(), "back closes the card")
+	# Somebody's own photo: reported with a reason.
+	var hidden_before := PhotoCache.hidden_path
+	var client_before := PhotoCache.client
+	PhotoCache.hidden_path = temp_save_path("board_hidden")
+	PhotoCache.client = null
+	var pictured: Dictionary = screen.get_board()["players"][1].duplicate()
+	pictured["avatar"] = AvatarCatalog.PHOTO
+	pictured["id"] = "pic_test"
+	pictured.erase("me")
+	screen.open_card(pictured)
+	screen.get_button("ReportPhoto").pressed.emit()
+	check(screen.get_report_reasons() != null, "Report photo asks why")
+	check_eq(screen.get_report_reasons().find_children("Reason_*", "Button", true, false).size(), PhotoCache.REASONS.size(), "one button for each reason")
+	screen.handle_back()
+	check(screen.get_report_reasons() == null and screen.is_card_open() and not PhotoCache.is_hidden("pic_test"), "back closes the reasons only, nothing reported")
+	screen.get_button("ReportPhoto").pressed.emit()
+	(screen.get_report_reasons().find_child("Reason_hate", true, false) as Button).pressed.emit()
+	await wait_frames(1)
+	check(screen.get_report_reasons() == null and PhotoCache.is_hidden("pic_test"), "a reason reports it and hides it here")
+	check(screen.get_button("ReportPhoto").disabled, "reported once")
+	screen.close_card()
+	remove_file(PhotoCache.hidden_path)
+	PhotoCache.hidden_path = hidden_before
+	PhotoCache.client = client_before
+	check(PhotoCache.is_reason("spam") and not PhotoCache.is_reason("anything"), "only the listed reasons")
 	var left := [false]
 	screen.back_requested.connect(func() -> void: left[0] = true)
 	screen.handle_back()

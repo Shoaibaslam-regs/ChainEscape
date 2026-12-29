@@ -29,6 +29,8 @@ const CROWNED_TILE_HALF := 37.0
 
 enum Tab { AVATAR, FRAME, PLATE }
 
+## Plays the equip sound, if set (Main).
+var feedback: Feedback
 var _profile: ProfileStore
 var _tracker: AchievementTracker
 var _level: int = 0
@@ -41,6 +43,8 @@ var _shown_plate: String = NamePlate.NONE
 var _vault_prizes := PackedStringArray()
 
 var _preview_picture := TextureRect.new()
+## The photo rules card, while open.
+var _photo_rules: Control
 var _preview_frame := AnimatedFrame.new()
 var _preview_name := Label.new()
 var _preview_note := Label.new()
@@ -107,6 +111,9 @@ func get_frame_gift() -> GiftBadge:
 
 
 func handle_back() -> bool:
+	if _photo_rules != null:
+		_close_photo_rules()
+		return true
 	back_requested.emit()
 	return true
 
@@ -369,6 +376,11 @@ func _make_photo_tile() -> Button:
 
 
 func _pick_photo() -> void:
+	if not ProfilePhoto.has_agreed():
+		_open_photo_rules()
+		return
+	if not ProfilePhoto.can_pick():
+		return
 	ProfilePhoto.pick(func(result: Dictionary) -> void:
 		if not result.get("ok", false):
 			return
@@ -377,13 +389,89 @@ func _pick_photo() -> void:
 		_show_tab(Tab.AVATAR))
 
 
-## TEST: what a picked picture does (the phone's picker skipped).
-func use_photo_bytes(bytes: PackedByteArray) -> Dictionary:
-	var result := ProfilePhoto.save_from_bytes(bytes)
-	if result["ok"]:
-		_on_tile_pressed(AvatarCatalog.PHOTO, true)
-		_show_tab(Tab.AVATAR)
-	return result
+## The photo rules, once, before the first photo: "I agree" opens the
+## phone's pictures, "Cancel" closes.
+func _open_photo_rules() -> void:
+	if _photo_rules != null:
+		return
+	_photo_rules = Control.new()
+	_photo_rules.name = "PhotoRules"
+	_photo_rules.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_photo_rules.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_photo_rules)
+	var shade := ColorRect.new()
+	shade.color = Color(0, 0, 0, 0.55)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_photo_rules.add_child(shade)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_photo_rules.add_child(center)
+	var card := PanelContainer.new()
+	var box := StyleBoxFlat.new()
+	box.bg_color = Palette.CARD
+	box.border_color = Color(Palette.GOLD, 0.4)
+	box.set_border_width_all(2)
+	box.set_corner_radius_all(GameTheme.CARD_RADIUS)
+	box.set_content_margin_all(48)
+	box.anti_aliasing = true
+	card.add_theme_stylebox_override("panel", box)
+	card.custom_minimum_size = Vector2(minf(880.0, size.x - 80.0), 0)
+	center.add_child(card)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 18)
+	card.add_child(column)
+	var title := Label.new()
+	title.text = "Before you share a photo"
+	title.add_theme_font_override("font", GameTheme.font(800))
+	title.add_theme_font_size_override("font_size", 40)
+	title.add_theme_color_override("font_color", Palette.TEXT)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(title)
+	for rule: String in ProfilePhoto.RULES:
+		var line := Label.new()
+		line.text = "•  " + rule
+		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		line.add_theme_font_override("font", GameTheme.font(600))
+		line.add_theme_font_size_override("font_size", 28)
+		line.add_theme_color_override("font_color", Palette.TEXT_SECONDARY)
+		column.add_child(line)
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(0, 12)
+	column.add_child(gap)
+	var agree := Button.new()
+	agree.name = "PhotoAgree"
+	agree.text = "I agree"
+	agree.custom_minimum_size = Vector2(0, 96)
+	agree.focus_mode = Control.FOCUS_NONE
+	agree.add_theme_font_override("font", GameTheme.font(800))
+	agree.add_theme_font_size_override("font_size", 32)
+	PopupStyle.style_primary(agree)
+	agree.pressed.connect(func() -> void:
+		ProfilePhoto.agree()
+		_close_photo_rules()
+		_pick_photo())
+	column.add_child(agree)
+	var cancel := Button.new()
+	cancel.name = "PhotoCancel"
+	cancel.text = "Cancel"
+	cancel.custom_minimum_size = Vector2(0, 84)
+	cancel.focus_mode = Control.FOCUS_NONE
+	cancel.add_theme_font_override("font", GameTheme.font(700))
+	cancel.add_theme_font_size_override("font_size", 28)
+	PopupStyle.style_secondary(cancel)
+	cancel.pressed.connect(_close_photo_rules)
+	column.add_child(cancel)
+
+
+func _close_photo_rules() -> void:
+	if _photo_rules != null:
+		_photo_rules.queue_free()
+		_photo_rules = null
+
+
+## TEST: the open photo rules (null when closed).
+func get_photo_rules() -> Control:
+	return _photo_rules
 
 
 func _make_plate_tile(id: String) -> Button:
@@ -463,6 +551,7 @@ func _on_plate_pressed(id: String) -> void:
 	_see(id)
 	_shown_plate = id
 	if _profile != null and _plate_unlocked(id):
+		_equip_sound(_profile.plate_id != id, "plate", id)
 		_profile.set_plate(id)
 	_refresh()
 
@@ -504,16 +593,27 @@ func _is_unlocked(id: String, is_avatar: bool) -> bool:
 	return AvatarCatalog.is_unlocked(id, _level) if is_avatar else FrameCatalog.is_unlocked(id, _tracker, _level, _vault_prizes)
 
 
+## A soft latch and glint when something new is put on.
+func _equip_sound(changed: bool, kind: String, id: String) -> void:
+	if not changed:
+		return
+	if feedback != null:
+		feedback.play(Feedback.Sound.EQUIP)
+	Analytics.event("equip", {"item_id": id if not id.is_empty() else "none", "kind": kind, "from": "customize"})
+
+
 ## Any tile tries itself on; an unlocked one is chosen and saved too.
 func _on_tile_pressed(id: String, is_avatar: bool) -> void:
 	if is_avatar:
 		_shown_avatar = id
 		if _profile != null and _is_unlocked(id, true):
+			_equip_sound(_profile.avatar_id != id, "avatar", id)
 			_profile.set_avatar(id)
 	else:
 		_see(id)
 		_shown_frame = id
 		if _profile != null and _is_unlocked(id, false):
+			_equip_sound(_profile.frame_id != id, "frame", id)
 			_profile.set_frame(id)
 	_refresh()
 

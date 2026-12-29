@@ -19,6 +19,9 @@ var button_sounds_enabled: bool = true
 var reduced_motion: bool = false
 ## Chosen arrow theme id (see ArrowTheme); used only while unlocked.
 var arrow_theme: String = ArrowTheme.DEFAULT_ID
+## Anonymous play stats and crash reports (Analytics); the player may turn
+## them off in Settings.
+var share_usage: bool = true
 ## Light mode (the default): a warm off-white (#FFFEFA) look; off = dark.
 var light_mode: bool = true
 ## Settings shows a "Dark mode" switch: off (the default) = light.
@@ -47,6 +50,7 @@ func load_settings() -> void:
 	button_sounds_enabled = _read_bool(file, "button_sounds_enabled", button_sounds_enabled)
 	reduced_motion = _read_bool(file, "reduced_motion", reduced_motion)
 	light_mode = _read_bool(file, "light_mode", light_mode)
+	share_usage = _read_bool(file, "share_usage", share_usage)
 	var theme: Variant = file.get_value(SECTION, "arrow_theme", arrow_theme)
 	arrow_theme = theme if theme is String else ArrowTheme.DEFAULT_ID
 
@@ -60,6 +64,7 @@ func save_settings() -> bool:
 	file.set_value(SECTION, "button_sounds_enabled", button_sounds_enabled)
 	file.set_value(SECTION, "reduced_motion", reduced_motion)
 	file.set_value(SECTION, "light_mode", light_mode)
+	file.set_value(SECTION, "share_usage", share_usage)
 	file.set_value(SECTION, "arrow_theme", arrow_theme)
 	var result := file.save(path)
 	if result != OK:

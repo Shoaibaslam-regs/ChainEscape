@@ -256,6 +256,7 @@ func setup(levels: LevelSequence, progress: ProgressStore, achievements: Achieve
 	_achievements = achievements
 	_feedback = feedback
 	_skin_panel.set_feedback(feedback)
+	_complete_panel.feedback = feedback
 	_skin_panel.reduced_motion = reduced_motion
 	_vault_chest.set_feedback(feedback)
 	_reduced_motion = reduced_motion
@@ -289,10 +290,6 @@ func play_challenge(mode: ChallengeMode, level: LevelData) -> void:
 ## True while playing the Daily puzzle (not a numbered level).
 func is_daily() -> bool:
 	return _challenge != null
-
-
-func get_challenge() -> ChallengeMode:
-	return _challenge
 
 
 func _load(level: LevelData, title: String, missing_message: String) -> void:
@@ -356,6 +353,9 @@ func _load(level: LevelData, title: String, missing_message: String) -> void:
 	# The board always comes first; a twist pop-up (if any) rises over it once
 	# the arrows have landed. Play starts when it is dismissed.
 	_unseen_twists = _find_unseen_twists(level)
+	if not test_mode:
+		Analytics.event("level_start", {"level": _analytics_level(), "mode": _analytics_mode(), "twists": ",".join(level.twists), "extreme": level.is_extreme, "tutorial": not is_daily() and _levels != null and not _levels.is_generated(_level_number)})
+		Analytics.note("level %s %d" % [_analytics_mode(), _analytics_level()])
 	_state = State.INTRO if (TwistPopup.is_needed(level) or not _unseen_twists.is_empty() or not _tip.is_empty()) and not is_daily() else State.PLAYING
 	_play_sound(Feedback.Sound.LEVEL_START)
 	if not _reduced_motion:
@@ -446,6 +446,8 @@ func _overline_for(level: LevelData) -> String:
 
 
 func restart() -> void:
+	if not test_mode and _state in [State.PLAYING, State.INTRO, State.PAUSED]:
+		Analytics.event("level_restart", {"level": _analytics_level(), "mode": _analytics_mode()})
 	if is_daily():
 		play_challenge(_challenge, _current_level)
 	else:
@@ -689,6 +691,7 @@ func get_wrong_flash() -> ColorRect:
 func _open_hint_offer() -> void:
 	_state = State.PAUSED
 	_hint_offer.open(_hints.ad_hints_left(), _ads != null and _ads.is_available())
+	_play_sound(Feedback.Sound.NOTICE)
 	_play_sound(Feedback.Sound.BUTTON)
 
 
@@ -699,6 +702,7 @@ func get_hint_offer() -> HintOfferPanel:
 func _on_hint_video_requested() -> void:
 	if _ads == null or not _ads.is_available():
 		_hint_offer.show_unavailable()
+		_play_sound(Feedback.Sound.NOTICE)
 		return
 	_ads.finished.connect(_on_hint_video_finished, CONNECT_ONE_SHOT)
 	_ads.show_ad()
@@ -708,9 +712,11 @@ func _on_hint_video_requested() -> void:
 func _on_hint_video_finished(rewarded: bool) -> void:
 	if not rewarded or _hints == null or not _hints.earn_from_ad():
 		_hint_offer.show_unavailable()
+		_play_sound(Feedback.Sound.NOTICE)
 		return
 	_hint_offer.close()
 	_play_sound(Feedback.Sound.UNLOCK)
+	Analytics.event("ad_reward", {"placement": "hint", "level": _level_number})
 
 
 func _on_hint_offer_closed() -> void:
@@ -751,6 +757,7 @@ func use_hint() -> void:
 		return
 	if not test_mode:
 		_hints.use_hint()
+		Analytics.event("hint_used", {"level": _level_number, "left": _hints.get_hints()})
 	_hinted_id = id
 	# The light leaves the hint bulb and travels to the arrow.
 	var from: Variant = null
@@ -915,8 +922,43 @@ func _praise_point(arrow: Arrow) -> Vector2:
 	return get_global_transform().affine_inverse() * (_board_view.get_global_transform() * on_board)
 
 
+# --- Analytics ---------------------------------------------------------------
+
+## "level", "daily" or "vault" (a Vault's special level).
+func _analytics_mode() -> String:
+	if is_daily():
+		return "daily"
+	return "vault" if VaultTrack.vault_number_at(_level_number) > 0 else "level"
+
+
+## The level's number (the Daily: its date as 20261229).
+func _analytics_level() -> int:
+	if is_daily():
+		var daily := _challenge as DailyMode
+		return int(daily.date_key.replace("-", "")) if daily != null else 0
+	return _level_number
+
+
+## Google's level_end: [param success], why it ended, and how it went.
+func _note_level_end(success: bool, reason: String, first_clear: bool = false) -> void:
+	if test_mode:
+		return
+	var params := {"level": _analytics_level(), "mode": _analytics_mode(), "success": success, "seconds": int(_play_seconds), "wrong_moves": _wrong_taps}
+	if success:
+		params["stars"] = ProgressStore.stars_for(_wrong_taps)
+		params["first_clear"] = first_clear
+		if first_clear:
+			Analytics.set_property("level_reached", str(_level_number))
+	else:
+		params["reason"] = reason
+		var board := _board_view.get_board()
+		params["arrows_left"] = board.arrow_count() if board != null else 0
+	Analytics.event("level_end", params)
+
+
 func _out_of_moves() -> void:
 	_state = State.OUT_OF_MOVES
+	_note_level_end(false, "out_of_moves")
 	# No more taps on the board until a restart or +1 move.
 	_board_view.input_locked = true
 	_release_streak.reset()
@@ -979,14 +1021,17 @@ func _on_ad_finished(rewarded: bool) -> void:
 	if not rewarded:
 		_out_of_moves_panel.show_ad_unavailable()
 		return
+	Analytics.event("ad_reward", {"placement": "extra_move", "level": _level_number})
+	Analytics.event("extra_move", {"level": _analytics_level(), "mode": _analytics_mode(), "source": "ad"})
 	_continue_with_one_more_move()
 
 
 ## Coins for one more move (the button already asked the player).
 func _on_coin_move_requested() -> void:
-	if _state != State.OUT_OF_MOVES or _shop == null or not _shop.spend_coins(ShopStore.MOVE_COINS):
+	if _state != State.OUT_OF_MOVES or _shop == null or not _shop.spend_coins(ShopStore.MOVE_COINS, "extra_move"):
 		return
-	_play_sound(Feedback.Sound.BUTTON)
+	Analytics.event("extra_move", {"level": _analytics_level(), "mode": _analytics_mode(), "source": "coins"})
+	_play_sound(Feedback.Sound.COIN_SPEND)
 	_continue_with_one_more_move()
 
 
@@ -1058,10 +1103,13 @@ func _find_unseen_twists(level: LevelData) -> PackedStringArray:
 ## Explains the level's twist (its debut), or any twist met for the first
 ## time, then remembers them as seen.
 func _open_twist_popup(level: LevelData) -> void:
+	_play_sound(Feedback.Sound.TWIST_NEW)
 	# The first levels: How to play (they bring no twists).
 	if not _tip.is_empty() and not TwistPopup.is_needed(level) and _unseen_twists.is_empty():
 		_twist_popup.open_tip(_tip)
 		return
+	if not _unseen_twists.is_empty():
+		Analytics.event("twist_seen", {"twists": ",".join(_unseen_twists), "level": _level_number})
 	_twist_popup.open(level, _unseen_twists)
 	if _progress != null and not test_mode:
 		_progress.mark_twists_seen(level.twists)
@@ -1178,6 +1226,7 @@ func _on_bomb_exploded(_arrow: Arrow) -> void:
 ## failure card (with Restart).
 func _fail_with_shake(sound: Feedback.Sound, open_card: Callable) -> void:
 	_state = State.EXPLODED
+	_note_level_end(false, "fire" if sound == Feedback.Sound.FIRE_WARNING else "bomb")
 	_release_streak.reset()
 	_hint_glow.stop()
 	_hand.hide_hand()
@@ -1317,6 +1366,11 @@ func get_play_seconds() -> float:
 func _on_board_cleared() -> void:
 	_state = State.COMPLETE
 	var seconds := _play_seconds
+	var first_clear_now := _progress != null and not is_daily() and _level_number > _progress.get_highest_completed_level()
+	_note_level_end(true, "", first_clear_now)
+	# The last hand-made (teaching) level, cleared for the first time.
+	if first_clear_now and _levels != null and not _levels.is_generated(_level_number) and _levels.is_generated(_level_number + 1):
+		Analytics.event("tutorial_complete", {"level": _level_number})
 	_coins_earned = 0
 	if test_mode:
 		_pending_chest = 0
@@ -1329,7 +1383,7 @@ func _on_board_cleared() -> void:
 		# Coins: the day's first solve, plus a streak milestone's bonus.
 		if first_today and _shop != null:
 			_coins_earned = ShopStore.daily_coins(daily.store.current_streak(daily.date_key))
-			_shop.add_coins(_coins_earned)
+			_shop.add_coins(_coins_earned, "daily")
 	elif _progress != null:
 		var first_clear := _level_number > _progress.get_highest_completed_level()
 		var points_before := _progress.get_points()
@@ -1342,7 +1396,7 @@ func _on_board_cleared() -> void:
 		# Coins for a first clear: 5 / 10 / 15 by stars.
 		if first_clear and _shop != null:
 			_coins_earned = ShopStore.level_coins(ProgressStore.stars_for(_wrong_taps))
-			_shop.add_coins(_coins_earned)
+			_shop.add_coins(_coins_earned, "level")
 		if _hints != null:
 			_hints.on_level_cleared(_level_number)
 	var was_challenge := _current_level != null and _current_level.is_challenge and not is_daily()
@@ -1504,7 +1558,7 @@ func _play_sound(sound: Feedback.Sound, pitch: float = 1.0) -> void:
 
 ## USE IT: the new skin goes on right away (main saves the choice).
 func _on_skin_use(theme_id: String) -> void:
-	_play_sound(Feedback.Sound.BUTTON)
+	_play_sound(Feedback.Sound.EQUIP)
 	arrow_theme_chosen.emit(theme_id)
 	_show_next_achievement_or_continue()
 
@@ -1514,10 +1568,10 @@ func _on_skin_use(theme_id: String) -> void:
 func _open_found_chest() -> void:
 	var prize := _progress.open_vault_chest() if _progress != null else {}
 	if prize.get("kind", "") == VaultTrack.KIND_HINTS and _hints != null:
-		_hints.add_hints(int(prize["hints"]))
+		_hints.add_hints(int(prize["hints"]), "vault_chest")
 	elif prize.get("kind", "") == VaultTrack.KIND_WALLET and _shop != null:
-		_shop.add_coins(int(prize["coins"]))
-		_shop.add_diamonds(int(prize["diamonds"]))
+		_shop.add_coins(int(prize["coins"]), "vault_chest")
+		_shop.add_diamonds(int(prize["diamonds"]), "vault_chest")
 	if prize.is_empty():
 		_vault_chest.close()
 		vault_requested.emit()

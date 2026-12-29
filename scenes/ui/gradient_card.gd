@@ -73,13 +73,17 @@ func _init() -> void:
 	material = ShaderMaterial.new()
 	(material as ShaderMaterial).shader = _shader
 	resized.connect(_update)
+	# Told when light/dark mode changes (Palette.set_light), instead of
+	# checking every frame.
+	add_to_group(Palette.MODE_GROUP)
 
 
 func _ready() -> void:
 	_update()
 
 
-func _process(_delta: float) -> void:
+## Palette.set_light: follow the new mode.
+func on_mode_changed() -> void:
 	if _light != Palette.is_light:
 		_update()
 

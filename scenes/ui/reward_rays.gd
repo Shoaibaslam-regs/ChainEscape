@@ -10,7 +10,6 @@ extends Control
 ## Golden motes drifting up through the halo.
 const MOTES := 18
 const RAY_COLOR := Color("F2C14E")
-const GLINT_COLOR := Color("FFF4D2")
 ## Seconds for one slow breath of the halo, and for a mote to rise.
 const SWAY_SECONDS := 7.0
 const GLINT_SECONDS := 2.8

@@ -161,11 +161,6 @@ func is_repainting() -> bool:
 	return not _repaint.is_stopped()
 
 
-func get_net() -> ClothNet:
-	_finish_job()
-	return _net
-
-
 ## Hangs a small padlock from the cloth's tip ([param width] design pixels).
 func hang_lock(texture: Texture2D, width: float) -> void:
 	_lock = DesignKit.picture(texture)

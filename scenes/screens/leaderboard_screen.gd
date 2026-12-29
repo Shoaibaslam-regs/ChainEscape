@@ -106,6 +106,8 @@ var _track_to := 0
 var _reveal: Array[Array] = []
 var _scroll_at_press := 0
 var _card: Control
+## The report reasons over the player card, while open.
+var _reasons: Control
 var _picker: CountryPicker
 var _name_edit: LineEdit
 var _result_rank := 0
@@ -161,6 +163,8 @@ func handle_back() -> bool:
 		_picker.close()
 	elif _name_edit != null and _name_edit.has_focus():
 		_name_edit.release_focus()
+	elif _reasons != null:
+		_close_report_reasons()
 	elif _card != null:
 		close_card()
 	elif _page_kind == Page.TIERS:
@@ -1203,13 +1207,14 @@ func open_card(player: Dictionary) -> void:
 	# once, and for everyone after PhotoCache.HIDE_AT reports).
 	if not mine and String(player.get("avatar", "")) == AvatarCatalog.PHOTO and player.has("id") and not PhotoCache.is_hidden(String(player["id"])):
 		var report := DesignKit.button("ReportPhoto", DesignKit.box(Color.TRANSPARENT, Color.TRANSPARENT, 10))
-		DesignKit.place(report, 21, 318, 134, 28, sheet)
-		var words := LeaderboardKit.text("Report photo", 700, 12.5, LeaderboardKit.SOFT, 0, 0, 134, 28, report)
+		DesignKit.place(report, 230, 318, 140, 28, sheet)
+		var words := LeaderboardKit.text("Report photo", 700, 12.5, LeaderboardKit.SOFT, 4, 0, 136, 28, report, HORIZONTAL_ALIGNMENT_LEFT)
 		words.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_on_press(report, func() -> void:
-			words.text = "Reported · hidden"
-			report.disabled = true
-			PhotoCache.report(String(player["id"])))
+			_open_report_reasons(sheet, func(reason: String) -> void:
+				words.text = "Reported · hidden"
+				report.disabled = true
+				PhotoCache.report(String(player["id"]), reason)))
 	if not _calm:
 		shade.modulate.a = 0.0
 		sheet.position.y = DesignKit.px(_height)
@@ -1302,6 +1307,45 @@ func _drop_card() -> void:
 func _forget_card() -> void:
 	_banners = _banners.filter(func(banner: ClothBanner) -> bool: return not _card.is_ancestor_of(banner))
 	_card = null
+	_reasons = null
+
+
+## "Why report this photo?": the reasons over the player card; [param chosen]
+## gets the reason's id. Cancel (or back) reports nothing.
+func _open_report_reasons(sheet: Control, chosen: Callable) -> void:
+	if _reasons != null:
+		return
+	var shades: Array = LeaderboardKit.SHEET[0 if Palette.is_light else 1]
+	_reasons = LeaderboardKit.gradient(shades[0], shades[1], DesignKit.pick(LeaderboardKit.STAGE_EDGE), 28.0, 1.2)
+	_reasons.name = "ReportReasons"
+	_reasons.mouse_filter = Control.MOUSE_FILTER_STOP
+	DesignKit.place(_reasons, 0, 0, W, CARD_HEIGHT + 40, sheet)
+	LeaderboardKit.text("Why report this photo?", 800, 19, LeaderboardKit.INK, 20, 26, W - 40, 30, _reasons)
+	LeaderboardKit.text("It is hidden for you right away.", 600, 12.5, LeaderboardKit.SOFT, 20, 58, W - 40, 20, _reasons)
+	for index: int in PhotoCache.REASONS.size():
+		var pair: Array = PhotoCache.REASONS[index]
+		var row := DesignKit.button("Reason_" + String(pair[0]), DesignKit.box(LeaderboardKit.CARD, LeaderboardKit.LINE, 14))
+		DesignKit.place(row, 24, 94 + 54 * index, W - 48, 46, _reasons)
+		LeaderboardKit.text(String(pair[1]), 700, 15, LeaderboardKit.INK, 0, 0, W - 48, 46, row).mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var id := String(pair[0])
+		_on_press(row, func() -> void:
+			_close_report_reasons()
+			chosen.call(id))
+	var cancel := DesignKit.button("ReasonCancel", DesignKit.box(Color.TRANSPARENT, Color.TRANSPARENT, 14))
+	DesignKit.place(cancel, 24, 94 + 54 * PhotoCache.REASONS.size() + 4, W - 48, 40, _reasons)
+	LeaderboardKit.text("Cancel", 700, 14, LeaderboardKit.SOFT, 0, 0, W - 48, 40, cancel).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_on_press(cancel, _close_report_reasons)
+
+
+func _close_report_reasons() -> void:
+	if _reasons != null:
+		_reasons.queue_free()
+		_reasons = null
+
+
+## TEST: the open reasons list (null when closed).
+func get_report_reasons() -> Control:
+	return _reasons
 
 
 # --- Joining ----------------------------------------------------------------------------------
@@ -1389,6 +1433,10 @@ func _pick_country() -> void:
 func _join() -> void:
 	_profile.set_player_name(_name_edit.text)
 	_store.join()
+	Analytics.event("leaderboard_join", {"country": _profile.country})
+	# A soft welcome (the daily gift's airy lift).
+	if _feedback != null:
+		_feedback.play(Feedback.Sound.COLLECT)
 	# On the leaderboard the country is kept until the week's results.
 	_profile.lock_country()
 	_ask()
@@ -1483,6 +1531,9 @@ func _leave_results(period: String) -> void:
 # --- No internet -----------------------------------------------------------------------------------
 
 func _show_offline() -> void:
+	# A soft knock when the page turns offline (not on every redraw).
+	if _page_kind != Page.OFFLINE and _feedback != null:
+		_feedback.play(Feedback.Sound.NOTICE)
 	_clear(Page.OFFLINE)
 	_header("Leaderboard")
 	var rod_y := _top() + 78.0

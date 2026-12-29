@@ -49,27 +49,27 @@ func test_coins_and_diamonds_buy_items() -> void:
 	var daily: DailyStore = stores[2]
 	check(shop.buy(ShopStore.HINT_COIN, hints, daily, ShopStore.COINS).is_empty(), "no coins, no hint")
 	check(not shop.can_buy(ShopStore.HINT_COIN), "hints are not sold for money")
-	shop.buy(ShopStore.COINS_500, hints, daily)
-	check_eq(shop.coins(), 500, "a coin pack adds coins")
+	shop.buy(ShopStore.COINS_600, hints, daily)
+	check_eq(shop.coins(), 600, "a coin pack adds coins")
 	var start := hints.get_hints()
 	shop.buy(ShopStore.HINT_COIN, hints, daily, ShopStore.COINS)
-	check(hints.get_hints() == start + 1 and shop.coins() == 400, "a hint for 100 coins")
+	check(hints.get_hints() == start + 1 and shop.coins() == 500, "a hint for 100 coins")
 	shop.buy(ShopStore.FREEZE_COIN, hints, daily, ShopStore.COINS)
-	check(daily.freezes() == 2 and shop.coins() == 0, "a freeze for 400 coins")
-	check_eq(shop.short_of(ShopStore.THEME_MOONLIT, ShopStore.COINS), 5000, "Moonlit needs 5,000 coins")
-	check_eq(shop.short_of(ShopStore.CHAIN_PHOENIX, ShopStore.DIAMONDS), 90, "Phoenix needs 90 more diamonds")
-	check_eq(ShopStore.pack_for(90), ShopStore.GEMS_120, "the smallest pack that covers it")
+	check(daily.freezes() == 2 and shop.coins() == 100, "a freeze for 400 coins")
+	check_eq(shop.short_of(ShopStore.THEME_MOONLIT, ShopStore.COINS), 3400, "Moonlit needs 3,500 coins (100 held)")
+	check_eq(shop.short_of(ShopStore.CHAIN_PHOENIX, ShopStore.DIAMONDS), 60, "Phoenix needs 60 more diamonds")
+	check_eq(ShopStore.pack_for(60), ShopStore.GEMS_85, "the smallest pack that covers it")
 	check(not shop.can_buy(ShopStore.CHAIN_PHOENIX, 0, ShopStore.COINS), "chains are not sold for coins")
-	shop.buy(ShopStore.GEMS_120, hints, daily)
+	shop.buy(ShopStore.GEMS_85, hints, daily)
 	shop.buy(ShopStore.CHAIN_PHOENIX, hints, daily, ShopStore.DIAMONDS)
-	check(shop.owns(ShopStore.CHAIN_PHOENIX) and shop.diamonds() == 30, "Phoenix for 100 diamonds")
+	check(shop.owns(ShopStore.CHAIN_PHOENIX) and shop.diamonds() == 25, "Phoenix for 70 diamonds")
 	check(not shop.can_buy(ShopStore.CHAIN_PHOENIX) and not shop.can_buy(ShopStore.CHAIN_PHOENIX, 0, ShopStore.DIAMONDS), "owned either way")
 	shop.buy(ShopStore.ROYAL_PLATE, hints, daily)
 	check(shop.owns(ShopStore.ROYAL_PLATE), "the plate is sold on its own")
-	check_eq(shop.price_of(ShopStore.ROYAL_SET), "$29.99", "then the set costs the crown's price")
+	check_eq(shop.price_of(ShopStore.ROYAL_SET), "$14.99", "then the set costs the crown's price")
 	var again := ShopStore.new(shop.path)
 	again.load_shop()
-	check(again.diamonds() == 30 and again.coins() == 0, "the wallet is saved")
+	check(again.diamonds() == 25 and again.coins() == 100, "the wallet is saved")
 	check_eq(ShopScreen._amount(13000), "13,000", "numbers with commas")
 	_cleanup("shop_wallet")
 
@@ -89,7 +89,7 @@ func test_purchases_grant_and_one_time_items_stay_owned() -> void:
 	check(shop.ads_removed(), "Remove Ads owned")
 	check(not shop.can_buy(ShopStore.REMOVE_ADS), "Remove Ads only once")
 	check(shop.buy(ShopStore.REMOVE_ADS, hints, daily).is_empty(), "a second buy does nothing")
-	check_eq(shop.price_of(ShopStore.ROYAL_SET), "$32.99", "the Royal Set's full price")
+	check_eq(shop.price_of(ShopStore.ROYAL_SET), "$15.99", "the Royal Set's full price")
 	shop.buy(ShopStore.SOVEREIGN_CROWN, hints, daily)
 	check_eq(shop.price_of(ShopStore.ROYAL_SET), ShopStore.ROYAL_UPGRADE_PRICE, "owning the crown drops the set to the plate's price")
 	check(shop.can_buy(ShopStore.ROYAL_SET), "the set can still be bought for the rest")
@@ -176,3 +176,57 @@ func test_achievements_and_top_weeks_pay_diamonds() -> void:
 	board.tell_tier_news(3, Tiers.LEGEND, Tiers.LEGEND, 2, 900)
 	board.tell_tier_news(4, Tiers.GOLD, Tiers.GOLD, 41, 100)
 	check_eq(won, [30], "a top-10 week pays once; 41st nothing")
+
+
+## The rule: buying an item straight is always cheaper than buying the coins
+## or diamonds for it, whatever mix of packs is used.
+func test_direct_price_beats_buying_the_currency() -> void:
+	for id: String in ShopStore.PRODUCTS:
+		var info: Dictionary = ShopStore.PRODUCTS[id]
+		if not info.has("price"):
+			continue
+		for pay: Array in [["coin_cost", ShopStore.COIN_PACKS, "coins"], ["diamond_cost", ShopStore.GEM_PACKS, "diamonds"]]:
+			var need := int(info.get(pay[0], 0))
+			if need <= 0:
+				continue
+			var direct := _dollars(String(info["price"]))
+			var packs := _cheapest_packs(need, pay[1], pay[2])
+			check(packs > direct, "%s: $%.2f straight < $%.2f for %d %s" % [info["name"], direct, packs, need, pay[2]])
+
+
+func _dollars(price: String) -> float:
+	return price.trim_prefix("$").to_float()
+
+
+## The least money that buys at least [param need] of the currency.
+func _cheapest_packs(need: int, packs: Array, key: String) -> float:
+	var best: Array[float] = []
+	best.resize(need + 1)
+	best.fill(INF)
+	best[0] = 0.0
+	for amount: int in range(1, need + 1):
+		for pack: String in packs:
+			var info: Dictionary = ShopStore.PRODUCTS[pack]
+			var before := maxi(amount - int(info[key]), 0)
+			best[amount] = minf(best[amount], best[before] + _dollars(String(info["price"])))
+	return best[need]
+
+
+func test_analytics_counts_buys_and_spends() -> void:
+	var stores := _stores("shop_analytics")
+	var shop: ShopStore = stores[0]
+	shop.add_coins(5000, "test")
+	check(not shop.buy(ShopStore.THEME_MOONLIT, stores[1], stores[2], ShopStore.COINS).is_empty(), "Moonlit bought with coins")
+	var spent: Dictionary = Analytics.last("spend_virtual_currency")["params"]
+	check(spent["item_name"] == ShopStore.THEME_MOONLIT and int(spent["value"]) == 3500, "the coin buy is counted (%s)" % [spent])
+	check(shop.spend_coins(10, "extra_move"), "spend 10 coins")
+	check_eq(Analytics.last("spend_virtual_currency")["params"]["item_name"], "extra_move", "with what for")
+	shop.buy(ShopStore.COINS_600, stores[1], stores[2])
+	var pack: Dictionary = Analytics.last("earn_virtual_currency")["params"]
+	check(pack["source"] == "shop" and int(pack["value"]) == 600, "pack coins are counted as earned from the shop (%s)" % [pack])
+	(stores[1] as HintStore).add_hints(2, "vault_chest")
+	check_eq(Analytics.last("earn_virtual_currency")["params"]["virtual_currency_name"], "hints", "hints earned are counted too")
+	Analytics.event("long", {"text": "x".repeat(300), "list": [1, 2]})
+	var long: Dictionary = Analytics.last("long")["params"]
+	check(String(long["text"]).length() == Analytics.MAX_TEXT and long["list"] is String, "values are cut to Google's limits")
+	_cleanup("shop_analytics")

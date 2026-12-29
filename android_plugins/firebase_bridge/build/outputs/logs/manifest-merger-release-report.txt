@@ -1,0 +1,68 @@
+-- Merging decision tree log ---
+manifest
+ADDED from /home/amir/MySelf/game/chainescape/android_plugins/firebase_bridge/src/main/AndroidManifest.xml:2:1-20:12
+INJECTED from /home/amir/MySelf/game/chainescape/android_plugins/firebase_bridge/src/main/AndroidManifest.xml:2:1-20:12
+	package
+		INJECTED from /home/amir/MySelf/game/chainescape/android_plugins/firebase_bridge/src/main/AndroidManifest.xml
+	xmlns:tools
+		ADDED from /home/amir/MySelf/game/chainescape/android_plugins/firebase_bridge/src/main/AndroidManifest.xml:3:5-51
+	xmlns:android
+		ADDED from /home/amir/MySelf/game/chainescape/android_plugins/firebase_bridge/src/main/AndroidManifest.xml:2:11-69
+uses-permission#com.google.android.gms.permission.AD_ID
+ADDED from /home/amir/MySelf/game/chainescape/android_plugins/firebase_bridge/src/main/AndroidManifest.xml:6:5-99
+	tools:node
+		ADDED from /home/amir/MySelf/game/chainescape/android_plugins/firebase_bridge/src/main/AndroidManifest.xml:6:77-96
+	android:name
+		ADDED from /home/amir/MySelf/game/chainescape/android_plugins/firebase_bridge/src/main/AndroidManifest.xml:6:22-76
+uses-permission#android.permission.ACCESS_ADSERVICES_ATTRIBUTION
+ADDED from /home/amir/MySelf/game/chainescape/android_plugins/firebase_bridge/src/main/AndroidManifest.xml:7:5-108
+	tools:node
+		ADDED from /home/amir/MySelf/game/chainescape/android_plugins/firebase_bridge/src/main/AndroidManifest.xml:7:86-105
+	android:name
+		ADDED from /home/amir/MySelf/game/chainescape/android_plugins/firebase_bridge/src/main/AndroidManifest.xml:7:22-85
+uses-permission#android.permission.ACCESS_ADSERVICES_AD_ID
+ADDED from /home/amir/MySelf/game/chainescape/android_plugins/firebase_bridge/src/main/AndroidManifest.xml:8:5-102
+	tools:node
+		ADDED from /home/amir/MySelf/game/chainescape/android_plugins/firebase_bridge/src/main/AndroidManifest.xml:8:80-99
+	android:name
+		ADDED from /home/amir/MySelf/game/chainescape/android_plugins/firebase_bridge/src/main/AndroidManifest.xml:8:22-79
+application
+ADDED from /home/amir/MySelf/game/chainescape/android_plugins/firebase_bridge/src/main/AndroidManifest.xml:9:5-19:19
+meta-data#org.godotengine.plugin.v2.FirebaseBridge
+ADDED from /home/amir/MySelf/game/chainescape/android_plugins/firebase_bridge/src/main/AndroidManifest.xml:10:9-12:77
+	android:value
+		ADDED from /home/amir/MySelf/game/chainescape/android_plugins/firebase_bridge/src/main/AndroidManifest.xml:12:13-74
+	android:name
+		ADDED from /home/amir/MySelf/game/chainescape/android_plugins/firebase_bridge/src/main/AndroidManifest.xml:11:13-68
+meta-data#firebase_analytics_collection_enabled
+ADDED from /home/amir/MySelf/game/chainescape/android_plugins/firebase_bridge/src/main/AndroidManifest.xml:15:9-97
+	android:value
+		ADDED from /home/amir/MySelf/game/chainescape/android_plugins/firebase_bridge/src/main/AndroidManifest.xml:15:73-94
+	android:name
+		ADDED from /home/amir/MySelf/game/chainescape/android_plugins/firebase_bridge/src/main/AndroidManifest.xml:15:20-72
+meta-data#firebase_crashlytics_collection_enabled
+ADDED from /home/amir/MySelf/game/chainescape/android_plugins/firebase_bridge/src/main/AndroidManifest.xml:16:9-99
+	android:value
+		ADDED from /home/amir/MySelf/game/chainescape/android_plugins/firebase_bridge/src/main/AndroidManifest.xml:16:75-96
+	android:name
+		ADDED from /home/amir/MySelf/game/chainescape/android_plugins/firebase_bridge/src/main/AndroidManifest.xml:16:20-74
+meta-data#google_analytics_adid_collection_enabled
+ADDED from /home/amir/MySelf/game/chainescape/android_plugins/firebase_bridge/src/main/AndroidManifest.xml:17:9-100
+	android:value
+		ADDED from /home/amir/MySelf/game/chainescape/android_plugins/firebase_bridge/src/main/AndroidManifest.xml:17:76-97
+	android:name
+		ADDED from /home/amir/MySelf/game/chainescape/android_plugins/firebase_bridge/src/main/AndroidManifest.xml:17:20-75
+meta-data#google_analytics_ssaid_collection_enabled
+ADDED from /home/amir/MySelf/game/chainescape/android_plugins/firebase_bridge/src/main/AndroidManifest.xml:18:9-101
+	android:value
+		ADDED from /home/amir/MySelf/game/chainescape/android_plugins/firebase_bridge/src/main/AndroidManifest.xml:18:77-98
+	android:name
+		ADDED from /home/amir/MySelf/game/chainescape/android_plugins/firebase_bridge/src/main/AndroidManifest.xml:18:20-76
+uses-sdk
+INJECTED from /home/amir/MySelf/game/chainescape/android_plugins/firebase_bridge/src/main/AndroidManifest.xml reason: use-sdk injection requested
+INJECTED from /home/amir/MySelf/game/chainescape/android_plugins/firebase_bridge/src/main/AndroidManifest.xml
+INJECTED from /home/amir/MySelf/game/chainescape/android_plugins/firebase_bridge/src/main/AndroidManifest.xml
+	android:targetSdkVersion
+		INJECTED from /home/amir/MySelf/game/chainescape/android_plugins/firebase_bridge/src/main/AndroidManifest.xml
+	android:minSdkVersion
+		INJECTED from /home/amir/MySelf/game/chainescape/android_plugins/firebase_bridge/src/main/AndroidManifest.xml

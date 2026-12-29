@@ -94,6 +94,10 @@ var _bar: GradientCard
 var _bar_share := Vector2.ZERO
 var _theme_shown: bool = false
 var _points: int = 0
+## Ticks while the coins count up.
+const COIN_TICKS := 10
+## Plays the coins' count-up, if set (GameScreen).
+var feedback: Feedback
 ## Coins this clear earned (set before opening; 0 hides them).
 var coins: int = 0
 var _level_number: int = 0
@@ -429,7 +433,17 @@ func _play_entrance() -> void:
 	if coins > 0:
 		var coin_cell := _cells["coins"]
 		coin_cell.text = "+0"
-		tween.tween_method(func(value: int) -> void: coin_cell.text = "+%d" % value, 0, coins, FILL_SECONDS).set_delay(FILL_AT)
+		var ticked := [0]
+		tween.tween_method(func(value: int) -> void:
+			coin_cell.text = "+%d" % value
+			# A tiny tick as it counts (about ten in all), a clink at the end.
+			var step := mini(value * COIN_TICKS / maxi(coins, 1), COIN_TICKS)
+			if feedback != null and step > ticked[0]:
+				ticked[0] = step
+				if value >= coins:
+					feedback.play(Feedback.Sound.COIN_LAND, 1.5)
+				else:
+					feedback.play(Feedback.Sound.COIN_TICK, Feedback.rise(step, COIN_TICKS)), 0, coins, FILL_SECONDS).set_delay(FILL_AT)
 	if _bar != null:
 		CardLook.set_bar(_bar, _bar_share.x)
 		tween.tween_method(_fill_bar, _bar_share.x, _bar_share.y, FILL_SECONDS).set_delay(FILL_AT)
@@ -507,10 +521,6 @@ func get_coins_text() -> String:
 
 func get_points_text() -> String:
 	return _cell_text("points")
-
-
-func get_chains_text() -> String:
-	return _cell_text("chains")
 
 
 func _cell_text(cell: String) -> String:

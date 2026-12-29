@@ -3,7 +3,7 @@ extends Node
 ## Plays sound effects and vibration, respecting the player's settings.
 ## Created once by Main and handed to the screens that need it.
 
-enum Sound { EXIT, BLOCKED, CHAIN_BREAK, UNLOCK, LEVEL_COMPLETE, BUTTON, LEVEL_START, PRAISE, LINK_JOIN, SPLASH_RISE, CHAIN_SLIDE, LOCK_SNAP, TITLE_CHIME, SPINNER_TURN, ICE_CRACK, TWINS_RELEASE, TWIST_ARRIVE, BOMB_TICK, BOMB_DEFUSE, BOMB_EXPLODE, FIRE_CATCH, FIRE_OUT, FIRE_WARNING, CHEST_OPEN, PURCHASE, TICK }
+enum Sound { EXIT, BLOCKED, CHAIN_BREAK, UNLOCK, LEVEL_COMPLETE, BUTTON, LEVEL_START, PRAISE, LINK_JOIN, SPLASH_RISE, CHAIN_SLIDE, LOCK_SNAP, TITLE_CHIME, SPINNER_TURN, ICE_CRACK, TWINS_RELEASE, TWIST_ARRIVE, BOMB_TICK, BOMB_DEFUSE, BOMB_EXPLODE, FIRE_CATCH, FIRE_OUT, FIRE_WARNING, CHEST_OPEN, PURCHASE, TICK, COIN_LAND, GEM_LAND, COIN_TICK, COIN_SPEND, COLLECT, NOTICE, CROWN_EARNED, STREAK_SAVED, TWIST_NEW, EQUIP, COIN_POP, GEM_POP }
 
 const STREAMS: Dictionary[Sound, AudioStream] = {
 	Sound.EXIT: preload("res://assets/audio/exit.wav"),
@@ -37,6 +37,27 @@ const STREAMS: Dictionary[Sound, AudioStream] = {
 	# A Shop item bought: two soft paper poppers, the paper rustling down and
 	# an airy shimmer (art_sources/purchase_sounds/make.py, sound A).
 	Sound.PURCHASE: preload("res://assets/audio/purchase.wav"),
+	# Coins and diamonds (art_sources/coin_sounds/make.py, approved
+	# 2026-12-29): a coin or diamond landing in its counter (pitch rising coin
+	# by coin), the level card's coins counting up, coins spent, the daily
+	# gift collected, and a soft knock for "not enough" and short messages.
+	Sound.COIN_LAND: preload("res://assets/audio/coin_land.wav"),
+	Sound.GEM_LAND: preload("res://assets/audio/gem_land.wav"),
+	Sound.COIN_TICK: preload("res://assets/audio/coin_tick.wav"),
+	Sound.COIN_SPEND: preload("res://assets/audio/coin_spend.wav"),
+	Sound.COLLECT: preload("res://assets/audio/collect.wav"),
+	Sound.NOTICE: preload("res://assets/audio/notice.wav"),
+	# The Daily 100-day Crown page, a Streak Freeze used, a new twist's
+	# card and something put on in Customize (art_sources/coin_sounds/
+	# make_more.py, approved 2026-12-29).
+	Sound.CROWN_EARNED: preload("res://assets/audio/crown_earned.wav"),
+	Sound.STREAK_SAVED: preload("res://assets/audio/streak_saved.wav"),
+	Sound.TWIST_NEW: preload("res://assets/audio/twist_new.wav"),
+	Sound.EQUIP: preload("res://assets/audio/equip.wav"),
+	# Coins or diamonds popping out where they are won, before they fly to
+	# the counter (so the start of a flight is heard, not only the landings).
+	Sound.COIN_POP: preload("res://assets/audio/coin_pop.wav"),
+	Sound.GEM_POP: preload("res://assets/audio/gem_pop.wav"),
 }
 ## The premium themes' own level start and twist arrival sounds
 ## (tools/generate_theme_sounds.py, generate_ember_sounds.py). Arrows leave with the same sound in
@@ -136,6 +157,12 @@ func apply_settings(settings: SettingsStore) -> void:
 	sound_enabled = settings.sound_enabled
 	vibration_enabled = settings.vibration_enabled
 	button_sounds_enabled = settings.button_sounds_enabled
+
+
+## The pitch of the [param index]th of [param count] coins landing: a
+## gentle rise, about a fifth over the whole flight.
+static func rise(index: int, count: int) -> float:
+	return pow(2.0, 7.0 * index / maxf(count - 1, 1) / 12.0)
 
 
 ## Plays [param sound]. [param pitch] scales it (the release sound climbs a

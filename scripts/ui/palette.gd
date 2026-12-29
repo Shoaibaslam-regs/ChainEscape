@@ -43,6 +43,8 @@ const GOLD_OUTLINE := Color(0.91, 0.69, 0.29, 0.3)
 
 
 ## Light mode is on (a warm off-white #FFFEFA background).
+## Nodes told (on_mode_changed) when light/dark mode changes.
+const MODE_GROUP := &"mode_listeners"
 static var is_light: bool = false
 
 ## Every colour that changes between the modes: [dark, light]. Scene files
@@ -89,6 +91,7 @@ const PAIRS: Array[Array] = [
 ## Switches every changeable colour to light or dark mode. Call
 ## GameTheme.refresh() and apply_to_tree() after it.
 static func set_light(light: bool) -> void:
+	var changed := light != is_light
 	is_light = light
 	var index := 1 if light else 0
 	BACKGROUND = PAIRS[0][index]
@@ -103,6 +106,10 @@ static func set_light(light: bool) -> void:
 	TEXT = PAIRS[9][index]
 	TEXT_SECONDARY = PAIRS[11][index]
 	TEXT_TERTIARY = PAIRS[12][index]
+	if changed:
+		var tree := Engine.get_main_loop() as SceneTree
+		if tree != null:
+			tree.call_group(MODE_GROUP, "on_mode_changed")
 
 
 ## [param color] in the current mode: if it is one side of a pair, the

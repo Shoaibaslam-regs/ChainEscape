@@ -15,6 +15,7 @@ config/description="A grid-based arrow escape puzzle game."
 config/version="0.1.0"
 run/main_scene="res://scenes/main/boot.tscn"
 run/low_processor_mode=true
+boot_splash/show_image=false
 boot_splash/bg_color=Color(1, 0.996078, 0.980392, 1)
 boot_splash/image="res://assets/brand/boot_splash.png"
 boot_splash/stretch_mode=1
@@ -47,3 +48,7 @@ renderer/rendering_method.mobile="gl_compatibility"
 rendering_device/driver.windows="d3d12"
 environment/defaults/default_clear_color=Color(0.0431373, 0.0470588, 0.0627451, 1)
 textures/vram_compression/import_etc2_astc=true
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/firebase_bridge/plugin.cfg")
